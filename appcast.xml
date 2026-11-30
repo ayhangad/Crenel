@@ -3,22 +3,24 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.6</title>
-            <pubDate>Mon, 30 Nov 2026 15:06:58 +0300</pubDate>
-            <sparkle:version>193</sparkle:version>
-            <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
+            <title>1.7</title>
+            <pubDate>Mon, 30 Nov 2026 16:23:15 +0300</pubDate>
+            <sparkle:version>196</sparkle:version>
+            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.6
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.7
 
-- **Agent window.** "Continue in Agent" now opens a Crenel window instead of Terminal. Each
-  meeting keeps its own chats as tabs, with their history. The agent reads the transcript and
-  screenshots first, then asks what you'd like to do. Answers stream in as they're written.
-- **Pick the model.** Choose the model in the Agent window or in Settings › AI. Claude Code
-  offers Sonnet, Opus, Fable and Haiku, always the newest of each; Codex lists its own models.
-  Sonnet and the newest Sol are the defaults, and meeting notes use the same choice.
-- The agent only reads the meeting's files. "Open in Terminal" is still in the chat's menu.
+- **A new Agent window.** Chats sit under their meeting on the left, without tabs. Pick the model
+  under the message box: choose Claude Code or Codex, then a model, with a line on what each is
+  good at. Settings › AI has one Model row for the agent you chose above it.
+- **Screenshots you can see.** Screenshots show as images in the chat: the ones shared with the
+  agent, the ones you attach, and the ones the agent talks about. Click any to see it large.
+  Attach a meeting's screenshot from the message box, or from the transcript beside the chat.
+- **Screenshots from the closed notch.** While recording, a small screenshot button sits in the
+  notch even when it's closed. Pressing it turns it green and says "Saved" for a moment.
+- New icons: a wand for AI and a notched speech bubble for the Agent replace the star.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.6/Crenel-1.6.dmg" length="9891542" type="application/octet-stream" sparkle:edSignature="3WnC2q2TSkukp+dbP6TX2ScSjhHMUGFj8bg/nf1YpzWfsKBfSfAxRApbbz3evvGO63f0sBzNsldBzwyxesgrCA=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.7/Crenel-1.7.dmg" length="10103510" type="application/octet-stream" sparkle:edSignature="E8sQyyHC7rnP+pxsAaWzTmClJB879MFD58TEosn+NjqRUfvnL2J+QU2Dswf0soTyCiIqlfm2hB0YuZKXKsQ/DQ=="/>
         </item>
     </channel>
 </rss>
