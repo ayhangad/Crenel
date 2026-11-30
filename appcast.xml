@@ -3,18 +3,23 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.4.4</title>
-            <pubDate>Wed, 25 Nov 2026 13:56:02 +0300</pubDate>
-            <sparkle:version>189</sparkle:version>
-            <sparkle:shortVersionString>1.4.4</sparkle:shortVersionString>
+            <title>1.5</title>
+            <pubDate>Mon, 30 Nov 2026 14:25:02 +0300</pubDate>
+            <sparkle:version>191</sparkle:version>
+            <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.4.4
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.5
 
-- **Codex is back.** Settings › AI can use the Codex you're signed in to on this Mac for meeting
-  notes and tasks, like Claude Code. Codex runs with its tools off; if an installed version
-  can't confirm that, Crenel doesn't send it any text.
+- **Continue in Claude Code or Codex.** When a meeting's notes are ready, one button opens your
+  own agent in Terminal with the meeting already loaded. It reads the transcript and screenshots
+  from the meeting's folder, then asks what you'd like to do.
+- **Screenshots while recording.** The camera next to the mic in the notch saves every screen
+  and links it in the transcript, under what was being said at that moment. macOS asks for
+  Screen Recording access the first time.
+- **Delete audio after transcript.** A new switch in Settings › Recording removes a meeting's
+  audio once its transcript is saved. It's off by default and only applies to new meetings.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.4.4/Crenel-1.4.4.dmg" length="9440982" type="application/octet-stream" sparkle:edSignature="+md59MH0oFnxYinLgxBIjqRRMnhs+PnZz6iiJdY1AHYi9FWGHcCv0hHYyE6l1cM2qxS3D1wZ48q/TdOEAaEiBA=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.5/Crenel-1.5.dmg" length="9530069" type="application/octet-stream" sparkle:edSignature="S8mA9mbfp7eukxpWY/JbnO87Yzb84k+QHBplH207wO/sSkdAcW/1jHb3FoCqu+9p0Qf/YooFSXgVTQ/LLx6HAw=="/>
         </item>
     </channel>
 </rss>
