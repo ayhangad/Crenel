@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		00D3B5C1B693C7FF22473C49 /* FileProcessingJobRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EA04F914DBDB1D043F38B5E /* FileProcessingJobRepository.swift */; };
+		015F3414B2F9798F65C8FCD1 /* AgentTranscriptPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1117B0C121E0AC2BD0FF8270 /* AgentTranscriptPanel.swift */; };
 		0176EC30EC531B6DEB8A5C8A /* AppUpdateCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02E7C31CA0B1EC220698FBD3 /* AppUpdateCoordinator.swift */; };
 		01AF4AEB0208C807C0E04539 /* CrenelNotchController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C389F580C550810F20DA274B /* CrenelNotchController.swift */; };
 		01FE23B851CC3EB63594646B /* TranscriptionProcessingWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = EED3AAF8DA2249BD47D0CD61 /* TranscriptionProcessingWorker.swift */; };
@@ -307,6 +308,7 @@
 		0A9F726DF1FCE6FBFDFF9E15 /* MeetingAnalysisActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAnalysisActions.swift; sourceTree = "<group>"; };
 		0B0A75F5AF387D74D73CC10C /* CrenelShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = CrenelShaders.metal; sourceTree = "<group>"; };
 		0B57FFE8DADB2C89C57BCCEE /* AgentMarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentMarkdownView.swift; sourceTree = "<group>"; };
+		1117B0C121E0AC2BD0FF8270 /* AgentTranscriptPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTranscriptPanel.swift; sourceTree = "<group>"; };
 		11B900A04C5713D576C76EB5 /* NotchShellGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchShellGalleryTests.swift; sourceTree = "<group>"; };
 		13273DFD372F0418E5C58A57 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		1332FB53234ED3C4FCDFEDA3 /* DictationTextProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTextProcessor.swift; sourceTree = "<group>"; };
@@ -894,6 +896,7 @@
 			isa = PBXGroup;
 			children = (
 				0B57FFE8DADB2C89C57BCCEE /* AgentMarkdownView.swift */,
+				1117B0C121E0AC2BD0FF8270 /* AgentTranscriptPanel.swift */,
 				5717289E523AD9427B45BF8C /* AgentWorkspaceModel.swift */,
 				A977814F739BAC3BE23C6018 /* AgentWorkspaceView.swift */,
 			);
@@ -1354,6 +1357,7 @@
 				2AFFB452B2D4AFAC375B77CE /* AgentMeetingSummaryService.swift in Sources */,
 				592D39DFDAAED467D625AE8E /* AgentModelCatalog.swift in Sources */,
 				982D9FA0B40826D43F77FAE1 /* AgentPreferences.swift in Sources */,
+				015F3414B2F9798F65C8FCD1 /* AgentTranscriptPanel.swift in Sources */,
 				2B774D8AB157242F5CD64912 /* AgentWorkspaceModel.swift in Sources */,
 				748EC34583F5B5BA09A801F2 /* AgentWorkspaceView.swift in Sources */,
 				D58D2B592FE837144649CA27 /* AnthropicProvider.swift in Sources */,

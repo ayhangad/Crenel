@@ -379,6 +379,7 @@ private struct LiveRecordingSurface: View {
             ignite: ignite,
             screenshotCount: appState.recordingScreenshotCount,
             screenshotNote: appState.recordingScreenshotNote,
+            screenshotSavedAt: appState.recordingScreenshotSavedAt,
             onScreenshot: actions.takeScreenshot,
             onToggleMicrophone: onToggleMicrophone,
             onStop: onStop,

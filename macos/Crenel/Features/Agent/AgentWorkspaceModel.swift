@@ -12,6 +12,7 @@ final class AgentWorkspaceModel: ObservableObject {
         var loadPreferences: () async -> AgentPreferences
         var locate: @Sendable (CLIAgentTool) -> URL? = { CLIToolLocator.locate($0) }
         var codexModels: () async -> [AgentModelOption] = { await AgentModelCatalog.codexModels() }
+        var loadTranscription: (UUID) async -> StoredTranscription? = { _ in nil }
         var openInTerminal: (AgentChat) -> Void = { _ in }
         var revealFolder: (UUID) -> Void = { _ in }
     }
@@ -24,6 +25,11 @@ final class AgentWorkspaceModel: ObservableObject {
     @Published private(set) var codexModels: [AgentModelOption] = []
     @Published private(set) var isLoaded = false
     @Published var drafts: [UUID: String] = [:]
+    /// The transcript beside the chat.
+    @Published var showsTranscript = true
+    /// A screenshot shown over the whole window.
+    @Published var preview: URL?
+    private var transcriptions: [UUID: StoredTranscription] = [:]
 
     private let dependencies: Dependencies
     private var preferences = AgentPreferences.default
@@ -158,6 +164,21 @@ final class AgentWorkspaceModel: ObservableObject {
     }
 
     func folder(of meetingID: UUID) async -> URL { await dependencies.meetingFolder(meetingID) }
+
+    func transcription(of meetingID: UUID) async -> StoredTranscription? {
+        if let cached = transcriptions[meetingID] { return cached }
+        let loaded = await dependencies.loadTranscription(meetingID)
+        if let loaded { transcriptions[meetingID] = loaded }
+        return loaded
+    }
+
+    /// "Ask" on a screenshot: the open chat's message starts with it.
+    func askAbout(screenshot fileName: String, at offset: TimeInterval) {
+        guard let chatID = selectedChatID else { return }
+        let reference = "The screenshot at \(TranscriptTextFormatter.timestamp(offset)) (screenshots/\(fileName)): "
+        let current = drafts[chatID] ?? ""
+        drafts[chatID] = current.isEmpty ? reference : current + "\n" + reference
+    }
     func openInTerminal(_ chat: AgentChat) { dependencies.openInTerminal(chat) }
     func revealFolder(_ meetingID: UUID) { dependencies.revealFolder(meetingID) }
 

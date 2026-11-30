@@ -584,15 +584,17 @@ struct CrenelNotchRootView: View {
                                 }
                                 // The ears open the panel on click; a strip's buttons sit
                                 // below them and keep their own clicks.
-                                .overlay(alignment: .top) {
+                                .overlayPreferenceValue(NotchPassThroughKey.self, alignment: .top) { anchors in
+                                    GeometryReader { proxy in
                                     Color.clear
-                                        .frame(height: max(metrics.hardware.height, 1))
-                                        .contentShape(Rectangle())
+                                        .contentShape(NotchEarTapShape(height: max(metrics.hardware.height, 1),
+                                                                       holes: anchors.map { proxy[$0] }), eoFill: true)
                                         .onTapGesture(perform: onRequestExpand)
                                         .accessibilityElement()
                                         .accessibilityLabel("Open Crenel")
                                         .accessibilityAddTraits(.isButton)
                                         .accessibilityAction(.default, onRequestExpand)
+                                    }
                                 }
                                 .transition(.asymmetric(
                                     insertion: .opacity.animation(contentAnimation),

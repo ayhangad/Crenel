@@ -153,6 +153,10 @@ final class TodaySurfaceGalleryTests: XCTestCase {
             microphoneLevel: 0.44, callLevel: 0.4, levels: levels, now: Self.now, screenshotCount: 3
         ), "o-recording-screenshots")
         try export(RecordingSurface(
+            startedAt: Self.now.addingTimeInterval(-768), title: "Design review", plannedLength: 3_600, microphone: .open,
+            microphoneLevel: 0.44, callLevel: 0.4, levels: levels, now: Self.now, screenshotCount: 3, screenshotSavedAt: Date()
+        ), "o-recording-screenshot-saved")
+        try export(RecordingSurface(
             startedAt: Self.now.addingTimeInterval(-768), title: "Design review", plannedLength: 3_600, microphone: .unknown,
             callLevel: 0.14, callFailed: true, levels: levels, muteFollows: "Zoom",
             warnings: [

@@ -586,6 +586,13 @@ bitiş yalnız kullanıcıya sorulur. Manuel başlat/durdur her durumda kullanı
   Anthropic tarafında her zaman ailenin en yenisine gider; Codex listesi `codex debug models`
   ile canlı okunur (yoksa `~/.codex/models_cache.json`). Varsayılan Sonnet ve listedeki ilk Sol.
   `AgentPreferences.claudeCodeModelID` / `codexModelID` özetlerde de kullanılır.
+- Kapalı notch kayıt sırasında sağ kulakta `NotchScreenshotButton` gösterir. Kulakların paneli
+  açan dokunuş katmanı `NotchPassThroughKey` ile toplanan düğme çerçevelerini `NotchEarTapShape`
+  (even-odd) ile dışarıda bırakır. "Saved" süresi notch saatinden hesaplanır, çünkü kapalı notch
+  her saniye yeniden kurulur ve görünüm durumu kalıcı değildir.
+- Agent penceresinin sağında `AgentTranscriptPanel` transkripti gösterir; ekran görüntüleri
+  `MeetingMarkdownFormatter.placement` ile ilgili bölümün altına yerleşir. Küçük resimler
+  `AgentImageCache` ile ana iş parçacığı dışında küçültülür ve önbellekten ilk çizimde gelir.
 - Agent penceresindeki "Open in Terminal" (`MeetingAgentLauncher`) kullanıcının kendi etkileşimli
   agent'ını Terminal'de açar; özet için kullanılan araçsız `CLIAgentProvider`'dan ayrıdır.
   Çalışma klasörü `Meetings/` köküdür (klasör güveni bir kez sorulur). İlk istem transkripti

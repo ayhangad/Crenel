@@ -23,6 +23,18 @@ final class AgentWindowGalleryTests: XCTestCase {
         for meeting in stored {
             try FileManager.default.createDirectory(at: meetings.appending(path: meeting.id.uuidString), withIntermediateDirectories: true)
         }
+        // A real screenshot file for the transcript panel and the chat.
+        let shots = meetings.appending(path: stored[0].id.uuidString).appending(path: "screenshots")
+        try FileManager.default.createDirectory(at: shots, withIntermediateDirectories: true)
+        try Self.chart().write(to: shots.appending(path: "001.png"))
+        let transcript = Transcript(text: "", languageCode: "en", segments: [
+            TranscriptSegment(speakerID: "speaker_0", speakerName: "Ece", startTime: 2, endTime: 10,
+                              text: "Let's look at where we are on the roadmap before we decide anything."),
+            TranscriptSegment(speakerID: "speaker_1", speakerName: "Deniz", startTime: 10, endTime: 40,
+                              text: "Here is the chart. Q3 is the big jump, forty thousand active users."),
+            TranscriptSegment(speakerID: "speaker_0", speakerName: "Ece", startTime: 40, endTime: 70,
+                              text: "Then we ship the redesign on Friday and keep the old onboarding one more week.")
+        ])
         let appState = AppState()
         appState.replaceStoredMeetings(stored)
         let model = AgentWorkspaceModel(AgentWorkspaceModel.Dependencies(
@@ -31,7 +43,8 @@ final class AgentWindowGalleryTests: XCTestCase {
             meetingFolder: { meetings.appending(path: $0.uuidString) },
             loadPreferences: { AgentPreferences(provider: .claudeCode) },
             locate: { URL(filePath: "/usr/bin/\($0.rawValue)") },
-            codexModels: { [AgentModelOption(id: "gpt-6.2-sol", title: "GPT-6.2-Sol")] }
+            codexModels: { [AgentModelOption(id: "gpt-6.2-sol", title: "GPT-6.2-Sol")] },
+            loadTranscription: { _ in StoredTranscription(transcript: transcript) }
         ))
         await model.open(meeting: stored[0].id)
         for _ in 0..<100 where !model.running.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -41,11 +54,36 @@ final class AgentWindowGalleryTests: XCTestCase {
         for _ in 0..<100 where !model.running.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         model.drafts[chatID] = "And what was on the chart?"
 
+        // Loads off the main thread; the render must not race it.
+        let thumbnail = await AgentImageCache.thumbnail(shots.appending(path: "001.png"))
+        XCTAssertNotNil(thumbnail, "screenshots load as thumbnails")
+        _ = await AgentImageCache.thumbnail(shots.appending(path: "001.png"), maxPixels: 3_200)
         try export(AgentWorkspaceView(model: model).environmentObject(appState), "agent-window")
+        model.preview = shots.appending(path: "001.png")
+        try export(AgentWorkspaceView(model: model).environmentObject(appState), "agent-preview")
+    }
+
+    /// A small bar chart, as a stand-in screenshot.
+    private static func chart() throws -> Data {
+        let size = NSSize(width: 1_280, height: 800)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor(white: 0.96, alpha: 1).setFill(); rect.fill()
+            NSColor(white: 0.2, alpha: 1).setFill()
+            NSString(string: "Active users by quarter").draw(at: NSPoint(x: 80, y: 700),
+                withAttributes: [.font: NSFont.systemFont(ofSize: 44, weight: .semibold)])
+            for (index, height) in [180.0, 260, 330, 560].enumerated() {
+                (index == 3 ? NSColor.systemOrange : NSColor.systemBlue).setFill()
+                NSBezierPath(roundedRect: NSRect(x: 140 + Double(index) * 260, y: 100, width: 170, height: height),
+                             xRadius: 10, yRadius: 10).fill()
+            }
+            return true
+        }
+        let tiff = try XCTUnwrap(image.tiffRepresentation)
+        return try XCTUnwrap(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
     }
 
     private func export(_ view: some View, _ name: String) throws {
-        let size = CGSize(width: 1_180, height: 780)
+        let size = CGSize(width: 1_320, height: 800)
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
         host.appearance = NSAppearance(named: .darkAqua)
         host.frame = CGRect(origin: .zero, size: size)
@@ -74,7 +112,7 @@ private struct GalleryRunner: AgentChatRunning {
                 continuation.yield(.session("s"))
                 continuation.yield(.step("Read meeting.md"))
                 continuation.yield(.step("Read 001-00-12.png"))
-                continuation.yield(.text("I read the transcript and the screenshot of the roadmap chart.\n\nWhat would you like to do with this meeting?"))
+                continuation.yield(.text("I read the transcript and the screenshot of the roadmap chart.\n\n![Screenshot · 00:12](screenshots/001.png)\n\nWhat would you like to do with this meeting?"))
             } else {
                 continuation.yield(.step("Searched the meeting’s files"))
                 continuation.yield(.text("""

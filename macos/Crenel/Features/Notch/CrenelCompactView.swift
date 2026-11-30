@@ -28,7 +28,12 @@ struct CrenelCompactView: View {
                 now: context.date,
                 level: level(for: state),
                 targetAppName: targetAppName(for: state),
-                actions: resolvedActions
+                actions: resolvedActions,
+                screenshot: NotchScreenshotEar(
+                    count: appState.recordingScreenshotCount,
+                    savedAt: appState.recordingScreenshotSavedAt,
+                    failed: appState.recordingScreenshotNote != nil
+                )
             )
             // Content appears after the shape has started to move.
             .id(state.identity)

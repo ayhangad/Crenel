@@ -267,7 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             restartToUpdate: { [weak self] in self?.updateCoordinator.restartToUpdate() },
             dismissUpdateReady: { [weak self] in self?.appState.dismissUpdateReady() },
             acknowledgeUpdateDuringRecording: { [weak self] in self?.appState.acknowledgeUpdateDuringRecording() },
-            showReleaseNotes: { [weak self] version in self?.updateCoordinator.showReleaseNotes(version) }
+            showReleaseNotes: { [weak self] version in self?.updateCoordinator.showReleaseNotes(version) },
+            takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() }
         )
     }
 
@@ -1214,6 +1215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store: agentChatStore,
             meetingFolder: { await repository.meetingDirectoryURL(for: $0) },
             loadPreferences: { [weak self] in await self?.loadCrenelPreferences().agent ?? .default },
+            loadTranscription: { try? await repository.loadTranscription(for: $0) },
             openInTerminal: { [weak self] chat in self?.openChatInTerminal(chat) },
             revealFolder: { meetingID in
                 Task { @MainActor in

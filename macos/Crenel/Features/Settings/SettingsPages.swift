@@ -261,7 +261,7 @@ extension SettingsView {
                         }
                     ))
                 }
-                SettingsRow(glyph: .camera, title: "Screenshots",
+                SettingsRow(glyph: .screenshot, title: "Screenshots",
                             detail: Text("The camera in the notch while recording")) {
                     if CGPreflightScreenCaptureAccess() {
                         HudStatusWord(.ok, "Allowed")

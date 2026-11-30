@@ -7,6 +7,7 @@ struct AgentMarkdownView: View {
     let text: String
     /// Relative image paths resolve against this folder.
     var folder: URL?
+    var onOpenImage: (URL) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -54,16 +55,10 @@ struct AgentMarkdownView: View {
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(white: 1, opacity: 0.04)))
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Hud.Layer.ring))
         case .image(let alt, let path):
-            if let image = image(at: path) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxWidth: 480, maxHeight: 300, alignment: .leading)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Hud.Layer.ring))
-                    if !alt.isEmpty { Text(verbatim: alt).hud(.micro, Hud.Ink.ink3) }
-                }
+            if let url = imageURL(at: path) {
+                AgentScreenshotThumbnail(url: url, caption: alt.isEmpty ? nil : alt, maxHeight: 220,
+                                         onOpen: { onOpenImage(url) })
+                    .frame(maxWidth: 360, alignment: .leading)
             } else {
                 inline("![\(alt)](\(path))").font(Hud.font(13.5, .regular)).foregroundStyle(Hud.Ink.ink2)
             }
@@ -80,7 +75,7 @@ struct AgentMarkdownView: View {
         return Text(verbatim: text)
     }
 
-    private func image(at path: String) -> NSImage? {
+    private func imageURL(at path: String) -> URL? {
         let url: URL
         if path.hasPrefix("/") {
             url = URL(fileURLWithPath: path)
@@ -90,8 +85,9 @@ struct AgentMarkdownView: View {
             return nil
         }
         // Only files of this meeting.
-        guard let folder, url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path) else { return nil }
-        return NSImage(contentsOf: url)
+        guard let folder, url.standardizedFileURL.path.hasPrefix(folder.standardizedFileURL.path),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
     }
 }
 

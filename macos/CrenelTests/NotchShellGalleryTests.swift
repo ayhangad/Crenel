@@ -305,6 +305,11 @@ final class NotchShellGalleryTests: XCTestCase {
             microphone: AudioSourceStatus(connectionState: .ready, level: 0.6),
             systemAudio: AudioSourceStatus(connectionState: .ready, level: 0.4)))
         try render(compact: AnyView(CrenelCompactView().environmentObject(recording)), name: "live-recording")
+        recording.screenshotSaved(at: Date().addingTimeInterval(-10))
+        recording.screenshotSaved(at: Date().addingTimeInterval(-10))
+        try render(compact: AnyView(CrenelCompactView().environmentObject(recording)), name: "live-recording-screenshots")
+        recording.screenshotSaved()
+        try render(compact: AnyView(CrenelCompactView().environmentObject(recording)), name: "live-recording-screenshot-saved")
 
         // A screen without a notch: the ears sit side by side on the floating panel.
         let model = CrenelNotchModel()

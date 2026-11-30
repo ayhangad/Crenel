@@ -1,5 +1,78 @@
 import SwiftUI
 
+/// What the recording ear's screenshot control shows.
+struct NotchScreenshotEar: Equatable {
+    var count: Int
+    /// When the last one saved; the control says "Saved" for a moment after.
+    var savedAt: Date?
+    /// The last press didn't save (no Screen Recording access).
+    var failed = false
+}
+
+/// A small screenshot glyph in the closed notch's right ear. The ears' "open the panel" tap
+/// leaves its frame alone (`NotchPassThroughKey`), so a click here takes the screenshot.
+struct NotchScreenshotButton: View {
+    let ear: NotchScreenshotEar
+    /// The notch's clock (it ticks every second); "Saved" shows for two ticks.
+    var now: Date
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let savedDuration: TimeInterval = 2
+
+    private var showsSaved: Bool {
+        guard let savedAt = ear.savedAt else { return false }
+        let age = max(now, Date()).timeIntervalSince(savedAt)
+        return age >= -1 && age < Self.savedDuration
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                HudIcon(.screenshot, size: 14)
+                    .foregroundStyle(showsSaved ? Hud.Ink.ok : (ear.failed ? Hud.Ink.signal : (hovering ? Hud.Ink.ink1 : Hud.Ink.ink3)))
+                    .scaleEffect(showsSaved && !reduceMotion ? 1.12 : 1)
+                if showsSaved {
+                    Text("Saved").hud(.meta, Hud.Ink.ok).fixedSize()
+                        .transition(.opacity)
+                } else if ear.count > 0 {
+                    Text(verbatim: "\(ear.count)").hud(.meta, Hud.Ink.ink3).fixedSize()
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsSaved)
+        .help(ear.failed ? "Allow Crenel in Screen Recording to take screenshots" : "Screenshot every screen into the transcript")
+        .accessibilityLabel("Take screenshot")
+        .anchorPreference(key: NotchPassThroughKey.self, value: .bounds) { [$0] }
+    }
+}
+
+/// Frames inside the closed notch's ears that keep their own clicks.
+struct NotchPassThroughKey: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value += nextValue()
+    }
+}
+
+/// The ears' tap area with holes where controls sit.
+struct NotchEarTapShape: Shape {
+    var height: CGFloat
+    var holes: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: height))
+        for hole in holes { path.addRect(hole.insetBy(dx: -3, dy: -3)) }
+        return path
+    }
+}
+
 /// What the strip's buttons do. The app wires these to the same actions the panel uses.
 struct NotchStripActions {
     /// Join ↩ on "Starting now".
@@ -36,6 +109,8 @@ struct NotchStripActions {
     var acknowledgeUpdateDuringRecording: () -> Void = {}
     /// What's new ↩ on "You're on Crenel 1.2".
     var showReleaseNotes: (AppUpdateVersion) -> Void = { _ in }
+    /// The screenshot glyph in the recording ear.
+    var takeScreenshot: () -> Void = {}
 }
 
 /// The closed notch for one state: two equal ears beside the camera — what on the left,
@@ -50,6 +125,8 @@ struct NotchClosedView: View {
     var actions = NotchStripActions()
     /// False inside the open panel, where only the strip's line is shown under the band.
     var showsEars = true
+    /// The screenshot control in the recording ear; nil hides it.
+    var screenshot: NotchScreenshotEar?
 
     @Environment(\.crenelNotchMetrics) private var metrics
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -224,6 +301,9 @@ struct NotchClosedView: View {
             HudLamp(.amber, loop: .blink)
             word(String(localized: "On a call"), lit: true)
         case .recording(let recording, let prompt):
+            if let screenshot, prompt == nil {
+                NotchScreenshotButton(ear: screenshot, now: now, action: actions.takeScreenshot)
+            }
             switch recording.microphoneState {
             case .open:
                 EmptyView()

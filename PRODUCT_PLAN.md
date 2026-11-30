@@ -347,6 +347,19 @@ sekmeler ve model seçici, ortada konuşma. Sohbetler toplantı klasöründe
 - [ ] Cihaz kabulü: Agent penceresinde gerçek toplantıyla Claude Code ve Codex sohbeti, model
   değiştirme, uygulamayı kapatıp açınca geçmiş. Kullanıcı doğrulayacak.
 
+### C16 · Ekran görüntüsü geri bildirimi ve transkript paneli (2026-11-30)
+
+Kullanıcı isteği (2026-11-30). Karar: yayın yalnızca kullanıcı onayıyla çıkar.
+
+- [x] Ekran görüntüsü ikonu (köşeli çerçeve içinde kamera) kamera ikonunun yerine. — ✅ 2026-11-30
+- [x] Kapalı notch'ta kayıt sırasında sağ kulakta küçük ekran görüntüsü düğmesi ve sayısı; basınca
+  iki saniye yeşil "Saved". Kulakların "paneli aç" dokunuşu düğmenin çerçevesini boş bırakır. — ✅ 2026-11-30 (render incelendi; tıklama alanı testi)
+- [x] Açık panelde düğme küçük; basınca yeşil yanar ve "Screenshot saved" yazar. — ✅ 2026-11-30 (render incelendi)
+- [x] Agent penceresinde transkript paneli: her ekran görüntüsü çekildiği anda konuşulanın altında,
+  tıklayınca büyük önizleme, üstüne gelince "Ask" ile mesaja eklenir. Yanıtlardaki görüntüler de
+  tıklanınca büyür. — ✅ 2026-11-30 (render incelendi; otomatik test)
+- [ ] 1.7 yayını. — Kullanıcı onayı bekleniyor.
+
 ### C8 — Gerçek cihaz kabulü
 
 Otomatik testler gerçek izinleri, EventKit/Hatırlatıcılar hesaplarını, event tap'i,

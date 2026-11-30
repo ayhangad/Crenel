@@ -67,6 +67,8 @@ final class AppState: ObservableObject {
     @Published private(set) var recordingScreenshotCount = 0
     /// Why the last screenshot didn't save (no Screen Recording access); nil when it did.
     @Published private(set) var recordingScreenshotNote: String?
+    /// When the last screenshot saved: the notch says "Saved" for a moment.
+    @Published private(set) var recordingScreenshotSavedAt: Date?
     /// The coding agent "Continue in …" opens; nil when neither Claude Code nor Codex is installed.
     @Published private(set) var meetingAgentTool: CLIAgentTool?
 
@@ -126,12 +128,14 @@ final class AppState: ObservableObject {
     func recordingStarted(_ session: RecordingSession) {
         recordingScreenshotCount = 0
         recordingScreenshotNote = nil
+        recordingScreenshotSavedAt = nil
         send(.recordingStarted(at: session.startedAt))
     }
 
-    func screenshotSaved() {
+    func screenshotSaved(at date: Date = Date()) {
         recordingScreenshotCount += 1
         recordingScreenshotNote = nil
+        recordingScreenshotSavedAt = date
     }
 
     func screenshotFailed(_ note: String) {

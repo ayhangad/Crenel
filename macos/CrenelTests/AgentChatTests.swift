@@ -221,6 +221,33 @@ final class AgentChatTests: XCTestCase {
         XCTAssertEqual(reloaded.first?.messages.count, 4)
     }
 
+    @MainActor
+    func testAskOnAScreenshotStartsTheMessageWithIt() async throws {
+        let meetings = root.appending(path: "Meetings")
+        let meetingID = UUID()
+        try FileManager.default.createDirectory(at: meetings.appending(path: meetingID.uuidString), withIntermediateDirectories: true)
+        let model = AgentWorkspaceModel(AgentWorkspaceModel.Dependencies(
+            store: AgentChatStore(meetingsDirectory: { meetings }),
+            runner: ScriptedRunner(),
+            meetingFolder: { meetings.appending(path: $0.uuidString) },
+            loadPreferences: { AgentPreferences() },
+            locate: { URL(filePath: "/usr/bin/\($0.rawValue)") },
+            codexModels: { [] }
+        ))
+        await model.open(meeting: meetingID)
+        let chatID = try XCTUnwrap(model.selectedChatID)
+        model.askAbout(screenshot: "001-01-35.png", at: 95)
+        XCTAssertEqual(model.drafts[chatID], "The screenshot at 01:35 (screenshots/001-01-35.png): ")
+    }
+
+    func testTheEarTapAreaLeavesAHoleForTheScreenshotButton() {
+        let shape = NotchEarTapShape(height: 32, holes: [CGRect(x: 200, y: 5, width: 30, height: 22)])
+        let path = shape.path(in: CGRect(x: 0, y: 0, width: 300, height: 60))
+        XCTAssertTrue(path.contains(CGPoint(x: 50, y: 16), eoFill: true))
+        XCTAssertFalse(path.contains(CGPoint(x: 215, y: 16), eoFill: true), "a click on the button doesn't open the panel")
+        XCTAssertFalse(path.contains(CGPoint(x: 50, y: 50), eoFill: true))
+    }
+
     // MARK: Markdown
 
     func testMarkdownBlocks() {

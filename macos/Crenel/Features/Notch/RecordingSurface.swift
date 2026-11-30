@@ -34,6 +34,8 @@ struct RecordingSurface: View {
     /// Screenshots taken so far, and why the last one failed (nil when it saved).
     var screenshotCount = 0
     var screenshotNote: String?
+    /// When the last one saved: the knob and the line say so for a moment.
+    var screenshotSavedAt: Date?
     var onScreenshot: () -> Void = {}
     var onToggleMicrophone: () -> Void = {}
     var onStop: () -> Void = {}
@@ -86,13 +88,18 @@ struct RecordingSurface: View {
                     }
                     .accessibilityElement(children: .combine)
                 } else if screenshotCount > 0 {
+                    savedClock { showsSaved in
                     HStack(spacing: 12) {
-                        HudIcon(.camera).foregroundStyle(Hud.Ink.ink3)
+                        HudIcon(.screenshot).foregroundStyle(showsSaved ? Hud.Ink.ok : Hud.Ink.ink3)
+                        if showsSaved {
+                            Text("Screenshot saved").hudTrimmed(.meta, Hud.Ink.ok)
+                        }
                         Text(screenshotCount == 1 ? "1 screenshot, linked in the transcript" : "\(screenshotCount) screenshots, linked in the transcript")
                             .hudTrimmed(.meta)
                         Spacer(minLength: 0)
                     }
                     .accessibilityElement(children: .combine)
+                    }
                 }
                 ForEach(warnings) { warning in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -147,8 +154,13 @@ struct RecordingSurface: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .hudBleed(Hud.Ink.live)
 
-            HudKnob(.camera, help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
-                .accessibilityLabel("Take screenshot")
+            savedClock { showsSaved in
+                HudKnob(.screenshot, tint: showsSaved ? Hud.Ink.ok : Hud.Ink.ink2, small: true,
+                        help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
+                    .scaleEffect(showsSaved && !reduceMotion ? 1.08 : 1)
+                    .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsSaved)
+                    .accessibilityLabel("Take screenshot")
+            }
             if let microphone {
                 microphoneKnob(microphone)
             }
@@ -157,6 +169,19 @@ struct RecordingSurface: View {
                     Button("Delete recording", role: .destructive, action: onDelete)
                 }
                 .accessibilityLabel("Stop recording")
+        }
+    }
+
+    /// Whether a screenshot saved in the last two seconds, re-checked twice a second.
+    @ViewBuilder
+    private func savedClock<Content: View>(@ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
+        if let screenshotSavedAt {
+            TimelineView(.periodic(from: screenshotSavedAt, by: 0.5)) { context in
+                let age = max(context.date, Date()).timeIntervalSince(screenshotSavedAt)
+                content(age < 2)
+            }
+        } else {
+            content(false)
         }
     }
 

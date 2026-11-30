@@ -5,11 +5,11 @@ import SwiftUI
 
 final class AgentWindowController: NSWindowController, NSWindowDelegate {
     let model: AgentWorkspaceModel
-    static let minimumSize = NSSize(width: 920, height: 600)
+    static let minimumSize = NSSize(width: 1_000, height: 600)
 
     init(model: AgentWorkspaceModel, appState: AppState) {
         self.model = model
-        let size = NSSize(width: 1_180, height: 780)
+        let size = NSSize(width: 1_320, height: 800)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -74,6 +74,13 @@ struct AgentWorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Hud.Layer.window)
         }
+        .overlay {
+            if let url = model.preview {
+                AgentImagePreview(url: url) { model.preview = nil }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: model.preview)
         .background(Hud.Layer.window)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -237,20 +244,30 @@ private struct AgentMeetingPane: View {
     @State private var folder: URL?
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            AgentTabBar(model: model, meetingID: meeting.id)
-            Rectangle().fill(Hud.Layer.ring).frame(height: 1)
-            if let chat = model.selectedChat {
-                AgentConversation(model: model, chat: chat, folder: folder)
-            } else {
-                AgentEmptyState(glyph: .spark, title: "Ask about this meeting",
-                                message: "Start a chat: the agent reads the transcript and screenshots first.") {
-                    HudButton("New chat", glyph: .plus, kind: .primary) { Task { await model.newChat(for: meeting.id) } }
-                        .disabled(model.availableTools.isEmpty)
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                AgentTabBar(model: model, meetingID: meeting.id)
+                Rectangle().fill(Hud.Layer.ring).frame(height: 1)
+                if let chat = model.selectedChat {
+                    AgentConversation(model: model, chat: chat, folder: folder)
+                } else {
+                    AgentEmptyState(glyph: .spark, title: "Ask about this meeting",
+                                    message: "Start a chat: the agent reads the transcript and screenshots first.") {
+                        HudButton("New chat", glyph: .plus, kind: .primary) { Task { await model.newChat(for: meeting.id) } }
+                            .disabled(model.availableTools.isEmpty)
+                    }
                 }
             }
+            if model.showsTranscript {
+                Rectangle().fill(Hud.Layer.ring).frame(width: 1)
+                AgentTranscriptPanel(model: model, meeting: meeting, folder: folder)
+                    .frame(width: 330)
+                    .background(Hud.Layer.sheet)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: model.showsTranscript)
         .task(id: meeting.id) { folder = await model.folder(of: meeting.id) }
     }
 
@@ -262,11 +279,15 @@ private struct AgentMeetingPane: View {
                     HudChip(AgentMeetingRow.date(meeting.startedAt), style: .tag) { HudIcon(.calendar, size: 11) }
                     HudChip(DesktopFormat.minutes(meeting.duration), style: .tag) { HudIcon(.clock, size: 11) }
                     if let count = meeting.screenshots?.count, count > 0 {
-                        HudChip("\(count) screenshot\(count == 1 ? "" : "s")", style: .tag) { HudIcon(.camera, size: 11) }
+                        HudChip("\(count) screenshot\(count == 1 ? "" : "s")", style: .tag) { HudIcon(.screenshot, size: 11) }
                     }
                 }
             }
             Spacer(minLength: 12)
+            HudIconButton(.transcript, framed: true, small: true, isOn: model.showsTranscript,
+                          help: model.showsTranscript ? "Hide transcript" : "Show transcript") {
+                model.showsTranscript.toggle()
+            }
             if let chat = model.selectedChat {
                 AgentModelPicker(model: model, chat: chat)
                 Menu {
@@ -396,7 +417,8 @@ private struct AgentConversation: View {
                     LazyVStack(alignment: .leading, spacing: 22) {
                         ForEach(chat.messages) { message in
                             AgentMessageView(message: message, folder: folder,
-                                             isLive: isRunning && message.id == chat.messages.last(where: { $0.role == .assistant })?.id)
+                                             isLive: isRunning && message.id == chat.messages.last(where: { $0.role == .assistant })?.id,
+                                             onOpenImage: { model.preview = $0 })
                                 .id(message.id)
                         }
                         if isRunning, chat.messages.last?.role != .assistant {
@@ -489,6 +511,7 @@ private struct AgentMessageView: View {
     let message: AgentChatMessage
     let folder: URL?
     let isLive: Bool
+    var onOpenImage: (URL) -> Void = { _ in }
 
     var body: some View {
         switch message.role {
@@ -517,7 +540,7 @@ private struct AgentMessageView: View {
                     if message.text.isEmpty, isLive {
                         AgentThinking(inline: true)
                     } else {
-                        AgentMarkdownView(text: message.text, folder: folder)
+                        AgentMarkdownView(text: message.text, folder: folder, onOpenImage: onOpenImage)
                     }
                 }
                 .padding(.top, 3)
