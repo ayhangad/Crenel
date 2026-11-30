@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import XCTest
 @testable import Crenel
@@ -278,6 +279,63 @@ final class FileMeetingRepositoryTests: XCTestCase {
         _ = try await repository.flagLegacySummaries()
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: ".legacy-summary-scan-v1").path))
+    }
+
+    func testScreenshotsTakenWhileRecordingAreSavedAndLinkedUnderTheirSegment() async throws {
+        let capture = try makeCapture(title: "Review", startedAt: .now)
+        let recordingDirectory = capture.session.audioFileURL!.deletingLastPathComponent()
+        try MeetingScreenshotStore.append([Self.image()], offset: 12, to: recordingDirectory)
+        try MeetingScreenshotStore.append([Self.image(), Self.image()], offset: 95, to: recordingDirectory)
+
+        let meeting = try await repository.saveCapture(capture)
+
+        XCTAssertEqual(meeting.screenshots?.map(\.offset), [12, 95])
+        XCTAssertEqual(meeting.screenshots?.last?.fileNames.count, 2)
+        let folder = root.appending(path: "Meetings/\(meeting.id.uuidString)/screenshots")
+        for name in meeting.screenshots?.flatMap(\.fileNames) ?? [] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appending(path: name).path))
+        }
+
+        let transcript = Transcript(text: "a b c", languageCode: "en", segments: [
+            TranscriptSegment(speakerID: "speaker_0", startTime: 0, endTime: 10, text: "Opening."),
+            TranscriptSegment(speakerID: "speaker_1", startTime: 10, endTime: 60, text: "Here is the chart."),
+            TranscriptSegment(speakerID: "speaker_0", startTime: 60, endTime: 120, text: "And the numbers.")
+        ])
+        _ = try await repository.saveTranscription(TranscriptionResult(transcript: transcript), summary: nil, for: meeting)
+        let loadedMarkdown = try await repository.loadMarkdown(for: meeting.id)
+        let markdown = try XCTUnwrap(loadedMarkdown)
+        let first = try XCTUnwrap(meeting.screenshots?.first?.fileNames.first)
+        let chart = try XCTUnwrap(markdown.range(of: "Here is the chart."))
+        let firstShot = try XCTUnwrap(markdown.range(of: "](screenshots/\(first))"))
+        let numbers = try XCTUnwrap(markdown.range(of: "And the numbers."))
+        XCTAssertTrue(chart.upperBound < firstShot.lowerBound && firstShot.upperBound < numbers.lowerBound)
+        XCTAssertTrue(markdown.contains("![Screenshot · 00:12](screenshots/\(first))"))
+        XCTAssertTrue(markdown.contains("![Screenshot 2 · 01:35]"))
+    }
+
+    func testDeletingAudioKeepsAFinishedMeetingLoadableButNeverAnUnfinishedOne() async throws {
+        let meeting = try await repository.saveCapture(try makeCapture(title: "Audio", startedAt: .now))
+        try await repository.deleteAudio(for: meeting)
+        let audio = await repository.audioFileURL(for: meeting)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: audio.path), "no transcript yet: audio stays")
+
+        let transcript = Transcript(text: "Hello", languageCode: "en", segments: [])
+        let completed = try await repository.saveTranscription(TranscriptionResult(transcript: transcript), summary: nil, for: meeting)
+        try await repository.deleteAudio(for: completed)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: audio.path))
+        let reloaded = try await FileMeetingRepository(rootURL: root).loadAll()
+        XCTAssertEqual(reloaded.map(\.id), [meeting.id])
+        let recovery = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Recovery").path)
+        XCTAssertTrue(recovery.isEmpty)
+    }
+
+    private static func image() -> CGImage {
+        let context = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return context.makeImage()!
     }
 
     private func makeCapture(title: String, startedAt: Date) throws -> RecordingCaptureResult {

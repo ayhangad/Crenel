@@ -78,6 +78,36 @@ final class TranscriptionProcessingWorkerTests: XCTestCase {
         )
     }
 
+    func testWorkerDeletesAudioAfterTranscriptOnlyWhenAsked() async throws {
+        for deletes in [false, true] {
+            let meetingRepository = FileMeetingRepository(rootURL: root)
+            let meeting = try await meetingRepository.saveCapture(try makeCapture())
+            let queue = ProcessingQueue(repository: FileProcessingJobRepository(rootURL: root))
+            _ = try await queue.enqueue(meetingID: meeting.id)
+            let settings = UserDefaultsAppSettingsRepository(defaults: defaults, storageKey: "preferences")
+            var preferences = AppPreferences.default
+            preferences.crenel.meetingProcessing.deletesAudioAfterTranscript = deletes
+            try await settings.save(preferences)
+            let worker = TranscriptionProcessingWorker(
+                queue: queue,
+                meetingRepository: meetingRepository,
+                settingsRepository: settings,
+                transcriptionService: WorkerStubTranscriptionService(mode: .success),
+                retryPolicy: TranscriptionRetryPolicy(maximumAttempts: 1, baseDelay: 0)
+            )
+
+            await worker.drain()
+
+            let audioURL = await meetingRepository.audioFileURL(for: meeting)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: audioURL.path), !deletes)
+            // The meeting still loads after a restart, with its transcript and notes.
+            let reloaded = try await FileMeetingRepository(rootURL: root).load(id: meeting.id)
+            XCTAssertEqual(reloaded?.processingStatus, .completed)
+            let markdown = try await meetingRepository.loadMarkdown(for: meeting.id)
+            XCTAssertNotNil(markdown)
+        }
+    }
+
     func testWorkerPersistsNormalizedFailureAndLeavesAudioForRetry() async throws {
         let meetingRepository = FileMeetingRepository(rootURL: root)
         let meeting = try await meetingRepository.saveCapture(try makeCapture())

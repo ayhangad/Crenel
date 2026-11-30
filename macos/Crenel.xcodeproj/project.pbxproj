@@ -113,6 +113,7 @@
 		555029060A2A45EEEE4A811D /* AudioProcessMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2868B8D7AF1A6DB2F2C80A3B /* AudioProcessMonitorTests.swift */; };
 		56819F1858EFFD30C266FBFD /* MicrophoneLevelMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A36477D830353831414065 /* MicrophoneLevelMonitor.swift */; };
 		5693281AC10754BA8BC7F820 /* MeetingSessionAcceptanceAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A09B891D87F543A3B34E7E /* MeetingSessionAcceptanceAuditTests.swift */; };
+		5768DA173EAEEA4A424CEF17 /* MeetingAgentLauncherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB7640AD692A17C04A098D5 /* MeetingAgentLauncherTests.swift */; };
 		5C0F89476E20E1A082FD06BA /* CrenelDesignGalleryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6937FB7FBC16D4B0B00E26 /* CrenelDesignGalleryTests.swift */; };
 		5CE81AEB035E18F44A4036F8 /* CrenelTaskTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F944E2B1AD0D5127F5E026 /* CrenelTaskTests.swift */; };
 		60C698AE70AF81A365A6DF31 /* PrivacyCanaryFileAuditorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A990AB350036D88F2837022 /* PrivacyCanaryFileAuditorTests.swift */; };
@@ -152,8 +153,10 @@
 		82BE9284431EE94AB1BF6BD7 /* MeetingRetentionCleanupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4B3DCD82C6A94AE8FAC97B /* MeetingRetentionCleanupServiceTests.swift */; };
 		82C131F0A1C5BA054DA5B670 /* MeetingNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51C941F17B8D59EC359C9A90 /* MeetingNotificationService.swift */; };
 		82E9D45668CC3FF230A6B715 /* MeetingSummaryServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661D48C8FC1F837FD450540D /* MeetingSummaryServiceTests.swift */; };
+		832FA2E8FE3A27D572387F21 /* ScreenshotCapturer.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE42076F5F10038DE15800B7 /* ScreenshotCapturer.swift */; };
 		833445EC3DD52ECD65C9159E /* AudioTrackMixer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C83C5807E952196B79972623 /* AudioTrackMixer.swift */; };
 		85A9F6EA175B4104B9962374 /* DictationTextProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1332FB53234ED3C4FCDFEDA3 /* DictationTextProcessor.swift */; };
+		86EA08B5B36B48D73CFA70E1 /* MeetingAgentLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22624B3F92D233E96C7DB7A1 /* MeetingAgentLauncher.swift */; };
 		87317EE85DE3FC3E9AF322E4 /* MeetingOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37A6D7A4363009D7B9FD66B3 /* MeetingOwner.swift */; };
 		88182211E1BF12D861938007 /* CrenelNotchShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 417F568F82FD528E3E8C4AF6 /* CrenelNotchShape.swift */; };
 		8A168E03A59B2E93131DD162 /* MeetingFlowState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB8E11C89719615D355B56CE /* MeetingFlowState.swift */; };
@@ -190,6 +193,7 @@
 		A7D7CAD4F064F6664184504A /* EventKitReminderStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78E47A78857130EFA570EA74 /* EventKitReminderStore.swift */; };
 		A86C9CA288BB8F86F1DD3459 /* DictationTriggerMatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442E083DBC8A8E012D8BB03B /* DictationTriggerMatcherTests.swift */; };
 		AA31DE46D8567C973565AD1B /* TodaySurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30B950008F6443F3A969350A /* TodaySurface.swift */; };
+		AAB59DCC7480690958B93596 /* MeetingScreenshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D6528513CA4C51A31EB0AA /* MeetingScreenshotStore.swift */; };
 		AC5DE8A85ECFB650D526D914 /* CLIAgentProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89BAC1D86584B13A37DE90D5 /* CLIAgentProvider.swift */; };
 		AD1AD6222CCFA6CA8D627DB1 /* AppLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35B968B9B7DC9810C6231C1D /* AppLogger.swift */; };
 		AE102EAF0E7D516132B5C089 /* SystemAudioCaptureScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98652C61C81AA84FD36BB499 /* SystemAudioCaptureScopeTests.swift */; };
@@ -307,6 +311,7 @@
 		1F09ACCA4EDEEB74F1E66F56 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		203511B071F16DB33D8C4071 /* DictationDailyWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationDailyWords.swift; sourceTree = "<group>"; };
 		21BE417E39212E4978CA4619 /* GlobalHotKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKeyMonitor.swift; sourceTree = "<group>"; };
+		22624B3F92D233E96C7DB7A1 /* MeetingAgentLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAgentLauncher.swift; sourceTree = "<group>"; };
 		22A7A86DD02C6CE722A43DC1 /* Crenel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Crenel.entitlements; sourceTree = "<group>"; };
 		24BD460C75A6ED80BB59F5F2 /* RecordingsGalleryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsGalleryTests.swift; sourceTree = "<group>"; };
 		2868B8D7AF1A6DB2F2C80A3B /* AudioProcessMonitorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioProcessMonitorTests.swift; sourceTree = "<group>"; };
@@ -324,6 +329,7 @@
 		32395E874A23012614C13CA5 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
 		32D1B7FBF484AB6A52938154 /* SetupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoordinator.swift; sourceTree = "<group>"; };
 		33B4E5B35340C5FA25EB30E5 /* KeychainAPIKeyRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainAPIKeyRepository.swift; sourceTree = "<group>"; };
+		33D6528513CA4C51A31EB0AA /* MeetingScreenshotStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingScreenshotStore.swift; sourceTree = "<group>"; };
 		345A1A5FD457110A57A3A06C /* AppStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStateTests.swift; sourceTree = "<group>"; };
 		34E38334891F592279D9A78D /* NotchPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchPresentationTests.swift; sourceTree = "<group>"; };
 		3566F2FC7236FDA8F4033A05 /* TranscriptionFileValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionFileValidator.swift; sourceTree = "<group>"; };
@@ -513,6 +519,7 @@
 		EB898026FF875D37668EBF69 /* MeetingDetailPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingDetailPresentationTests.swift; sourceTree = "<group>"; };
 		EC450062247F5428B8F22378 /* StoredMeeting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredMeeting.swift; sourceTree = "<group>"; };
 		ECD7328556DF5AD78D47A052 /* LocalMeetingTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMeetingTranscriptionService.swift; sourceTree = "<group>"; };
+		EE42076F5F10038DE15800B7 /* ScreenshotCapturer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotCapturer.swift; sourceTree = "<group>"; };
 		EE4C13E2519876A02CCA16E3 /* MeetingMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingMonitor.swift; sourceTree = "<group>"; };
 		EED3AAF8DA2249BD47D0CD61 /* TranscriptionProcessingWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionProcessingWorker.swift; sourceTree = "<group>"; };
 		F23579CF05AF7EBE8A724BCA /* TranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionService.swift; sourceTree = "<group>"; };
@@ -533,6 +540,7 @@
 		FDB1FEA0ED89F4D707108255 /* AudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCapture.swift; sourceTree = "<group>"; };
 		FF0238CDA9ECF87ABD8B0D44 /* MeetingRetentionCleanupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingRetentionCleanupService.swift; sourceTree = "<group>"; };
 		FF26D641AB72ED8E1B42514C /* CrenelComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrenelComponents.swift; sourceTree = "<group>"; };
+		FFB7640AD692A17C04A098D5 /* MeetingAgentLauncherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingAgentLauncherTests.swift; sourceTree = "<group>"; };
 		FFBF80A0429DC748C944DB9E /* MeetingDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingDetailView.swift; sourceTree = "<group>"; };
 		FFFA76CD2F81A44C51493C18 /* DeepgramTranscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepgramTranscriptionService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -592,6 +600,7 @@
 				75888C80DBC1C67E19B9536D /* KeychainAPIKeyRepositoryTests.swift */,
 				83B58164769171E488BFD152 /* LegacyIdentityMigrationTests.swift */,
 				4956C69795CC6C5B86B2FFCD /* LocalMeetingProcessingTests.swift */,
+				FFB7640AD692A17C04A098D5 /* MeetingAgentLauncherTests.swift */,
 				4197B9A704B8B3BCC2079EAD /* MeetingClientAdapterTests.swift */,
 				EB898026FF875D37668EBF69 /* MeetingDetailPresentationTests.swift */,
 				970FD321627D112D37EAA50B /* MeetingExportTests.swift */,
@@ -719,6 +728,7 @@
 				E7AA893415382D45EA8789D1 /* DictationRefiner.swift */,
 				1332FB53234ED3C4FCDFEDA3 /* DictationTextProcessor.swift */,
 				E5F30F585A4DC48FF848658D /* FoundationModelsProvider.swift */,
+				22624B3F92D233E96C7DB7A1 /* MeetingAgentLauncher.swift */,
 				50EFBCFEEC40DAB1EAD41C8B /* OpenAIProvider.swift */,
 			);
 			path = Agent;
@@ -814,6 +824,7 @@
 				6D84F7B2195F7A285CF6A873 /* MeetingClientAdapter.swift */,
 				1D1873184777B40F356ADE42 /* MeetingSessionAcceptanceAudit.swift */,
 				7FFB6EE0C6F7FA0775BE8D99 /* MeetingSessionCoordinator.swift */,
+				EE42076F5F10038DE15800B7 /* ScreenshotCapturer.swift */,
 			);
 			path = Meeting;
 			sourceTree = "<group>";
@@ -960,6 +971,7 @@
 				C36FFB13BC6AAF3FA81C4FC0 /* LegacyIdentityMigration.swift */,
 				F7131C265FA1B4D91364726C /* MeetingFileName.swift */,
 				FF0238CDA9ECF87ABD8B0D44 /* MeetingRetentionCleanupService.swift */,
+				33D6528513CA4C51A31EB0AA /* MeetingScreenshotStore.swift */,
 				D8993AA6D4D78B7484FEE0E4 /* UserDefaultsAppSettingsRepository.swift */,
 			);
 			path = Persistence;
@@ -1245,6 +1257,7 @@
 				1F565904635AE3AC23FAD007 /* KeychainAPIKeyRepositoryTests.swift in Sources */,
 				C3F7A333296EEA4FC41E1945 /* LegacyIdentityMigrationTests.swift in Sources */,
 				6E70E7EA6EA79BE498458125 /* LocalMeetingProcessingTests.swift in Sources */,
+				5768DA173EAEEA4A424CEF17 /* MeetingAgentLauncherTests.swift in Sources */,
 				9ACCCEE9A3BA3F2C1B585070 /* MeetingClientAdapterTests.swift in Sources */,
 				0C9150CC57EBA3ED5302F628 /* MeetingDetailPresentationTests.swift in Sources */,
 				14DF43C493C2B7BD846AC470 /* MeetingExportTests.swift in Sources */,
@@ -1381,6 +1394,7 @@
 				073E3BAA1EAFC69BFE2F0A48 /* LocalMeetingTranscriptionService.swift in Sources */,
 				798D2A6FEB889A03C3F73D5B /* LocalSpeechTranscriber.swift in Sources */,
 				9F20F6DAC6FD671C2511D98D /* Meeting.swift in Sources */,
+				86EA08B5B36B48D73CFA70E1 /* MeetingAgentLauncher.swift in Sources */,
 				078487148785DF86F819AD0E /* MeetingAnalysisActions.swift in Sources */,
 				67D5B5C6AF917DACD9630BD4 /* MeetingClientAdapter.swift in Sources */,
 				129AF24AA44B809ABD5E3ABC /* MeetingDetailSections.swift in Sources */,
@@ -1400,6 +1414,7 @@
 				6643CAFE54937864A2538FA2 /* MeetingProcessingEngine.swift in Sources */,
 				222E397C42EDF54A39AF93BB /* MeetingReminder.swift in Sources */,
 				1E2966E9B7AFB261A605AEF2 /* MeetingRetentionCleanupService.swift in Sources */,
+				AAB59DCC7480690958B93596 /* MeetingScreenshotStore.swift in Sources */,
 				927E3F2081E257BB4E12E056 /* MeetingSession.swift in Sources */,
 				918A8A7C5665E1F48258F821 /* MeetingSessionAcceptanceAudit.swift in Sources */,
 				935C0B43B1672FAFAA36C905 /* MeetingSessionCoordinator.swift in Sources */,
@@ -1438,6 +1453,7 @@
 				6E04D6CF1175CE614F083D27 /* ReminderTaskMapping.swift in Sources */,
 				81122D4B99DD8D7DBCA72E69 /* RemindersTaskRepository.swift in Sources */,
 				097713F0185262FBE5183456 /* SampleBufferAudioWriter.swift in Sources */,
+				832FA2E8FE3A27D572387F21 /* ScreenshotCapturer.swift in Sources */,
 				6C7E7A433851FFD8E35E0405 /* SettingsKit.swift in Sources */,
 				DC312160C9C62CCB9425CAE9 /* SettingsPages.swift in Sources */,
 				14A4A97453B31645FECEF085 /* SettingsView.swift in Sources */,

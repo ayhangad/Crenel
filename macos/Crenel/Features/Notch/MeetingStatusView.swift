@@ -20,6 +20,7 @@ enum TodayIgnition {
 struct MeetingStatusView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.crenelActions) private var crenelActions
     @State private var showsCancelConfirmation = false
     @State private var resultStats: MeetingResultStats?
     /// True only right after the panel opened from closed (set by the notch shell).
@@ -138,7 +139,9 @@ struct MeetingStatusView: View {
                     recorded: meeting.map { $0.endedAt.timeIntervalSince($0.startedAt) },
                     stats: resultStats,
                     onDone: appState.resetFlow,
-                    onOpen: meeting.map { meeting in { onOpenStoredMeeting(meeting) } }
+                    onOpen: meeting.map { meeting in { onOpenStoredMeeting(meeting) } },
+                    agentName: appState.meetingAgentTool.map(MeetingAgentLauncher.displayName),
+                    onContinueInAgent: meeting.map { meeting in { crenelActions.continueInAgent(meeting) } }
                 )
 
             case .failed(let failure):
@@ -348,6 +351,7 @@ struct CancelConfirmationSurface: View {
 /// the Today tab keeps while the panel is closed.
 private struct LiveRecordingSurface: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.crenelActions) private var actions
     @ObservedObject var memory: TodayFlowMemory
     let startedAt: Date
     let ignite: Bool
@@ -373,6 +377,9 @@ private struct LiveRecordingSurface: View {
             warnings: RecordingSurface.warnings(gate: gate, clientName: clientName, capture: capture,
                                                 safetyMessage: appState.recordingSafetyMessage),
             ignite: ignite,
+            screenshotCount: appState.recordingScreenshotCount,
+            screenshotNote: appState.recordingScreenshotNote,
+            onScreenshot: actions.takeScreenshot,
             onToggleMicrophone: onToggleMicrophone,
             onStop: onStop,
             onDelete: onDelete

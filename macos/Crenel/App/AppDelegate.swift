@@ -1136,6 +1136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyCrenelPreferences(_ preferences: AppPreferences) {
+        refreshMeetingAgentTool(preferred: preferences.crenel.agent.provider)
         agentResolution.apply(preferences.crenel, microphoneID: preferences.selectedMicrophoneID) { [weak self] crenel, microphoneID in
             self?.dictationCoordinator.apply(crenel, microphoneID: microphoneID)
         }
@@ -1147,6 +1148,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appliedTaskStorage = storage
             Task { await self.taskCoordinator.activate(preferReminders: storage == .reminders) }
         }
+    }
+
+    // MARK: Screenshots and "Continue in agent"
+
+    private let screenshotter: any ScreenshotCapturing = ScreenCaptureKitScreenshotter()
+    private var screenshotTask: Task<Void, Never>?
+
+    /// The notch's screenshot knob: every display, saved with the running recording at its
+    /// time on the transcript's clock.
+    func takeRecordingScreenshot() {
+        guard appState.meetingFlow.isRecording, screenshotTask == nil,
+              let recording = recordingCoordinator.activeRecording else { return }
+        guard screenshotter.hasAccess() else {
+            // First time: the system prompt. After a refusal: System Settings.
+            if !screenshotter.requestAccess() {
+                appState.screenshotFailed("Allow Crenel in Screen Recording, then try again")
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            return
+        }
+        let offset = Date().timeIntervalSince(recording.startedAt)
+        let screenshotter = self.screenshotter
+        screenshotTask = Task { [weak self] in
+            defer { self?.screenshotTask = nil }
+            do {
+                let images = try await screenshotter.captureDisplays()
+                // The recording may have stopped while the screen was read; its folder is
+                // then being saved or gone.
+                guard let self, self.recordingCoordinator.activeRecording?.directory == recording.directory else { return }
+                try MeetingScreenshotStore.append(images, offset: offset, to: recording.directory)
+                self.appState.screenshotSaved()
+            } catch {
+                AppLogger.recordingOperationFailed(operation: "screenshot", error: error)
+                self?.appState.screenshotFailed("Couldn’t take the screenshot")
+            }
+        }
+    }
+
+    /// Finds Claude Code or Codex off the main thread; the login-shell lookup can take seconds.
+    private func refreshMeetingAgentTool(preferred: AgentProviderKind) {
+        Task { [weak self] in
+            let tool = await Task.detached(priority: .utility) {
+                MeetingAgentLauncher.resolveTool(preferred: preferred)?.tool
+            }.value
+            self?.appState.updateMeetingAgentTool(tool)
+        }
+    }
+
+    func continueMeetingInAgent(_ meeting: StoredMeeting) {
+        Task { [weak self] in
+            guard let self else { return }
+            let preferences = (try? await self.appSettingsRepository.load()) ?? .default
+            let provider = preferences.crenel.agent.provider
+            let resolved = await Task.detached(priority: .userInitiated) {
+                MeetingAgentLauncher.resolveTool(preferred: provider)
+            }.value
+            self.appState.updateMeetingAgentTool(resolved?.tool)
+            guard let resolved else {
+                self.showAgentLaunchAlert("Install Claude Code or Codex",
+                    "Crenel opens the meeting in the coding agent on this Mac. Install Claude Code or Codex and try again.")
+                return
+            }
+            let folder = await self.meetingRepository.meetingDirectoryURL(for: meeting.id)
+            let workingDirectory = await self.meetingRepository.meetingsDirectoryURL()
+            let current = (try? await self.meetingRepository.load(id: meeting.id)) ?? meeting
+            do {
+                try MeetingAgentLauncher.launch(
+                    tool: resolved.tool,
+                    executable: resolved.executable,
+                    meetingFolder: folder,
+                    workingDirectory: workingDirectory,
+                    title: current.title,
+                    screenshotCount: current.screenshots?.count ?? 0
+                )
+            } catch MeetingAgentLauncher.LaunchError.notesMissing {
+                self.showAgentLaunchAlert("No transcript yet", "Open this meeting in the agent once its transcript is ready.")
+            } catch {
+                AppLogger.persistenceFailed(operation: "continue-in-agent", error: error)
+                self.showAgentLaunchAlert("Couldn’t open Terminal", "Try again, or open the meeting folder from the meeting’s menu.")
+            }
+        }
+    }
+
+    private func showAgentLaunchAlert(_ title: String, _ message: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        alert.runModal()
     }
 
     /// A key was added or removed: `.automatic` may now resolve to a different provider.
@@ -1485,7 +1577,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 undoLast: { [weak self] in self?.dictationCoordinator.undoLastDictation() }
             ),
             restartToUpdate: { [weak self] in self?.updateCoordinator.restartToUpdate() },
-            checkForUpdates: { [weak self] in self?.updateCoordinator.checkForUpdates() }
+            checkForUpdates: { [weak self] in self?.updateCoordinator.checkForUpdates() },
+            takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() },
+            continueInAgent: { [weak self] meeting in self?.continueMeetingInAgent(meeting) }
         )
     }
 

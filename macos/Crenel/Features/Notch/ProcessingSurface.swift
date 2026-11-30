@@ -159,6 +159,9 @@ struct ReadySurface: View {
     var onDone: () -> Void = {}
     /// nil when the meeting is no longer stored.
     var onOpen: (() -> Void)?
+    /// "Claude Code" or "Codex"; nil when neither is installed.
+    var agentName: String?
+    var onContinueInAgent: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
@@ -189,10 +192,15 @@ struct ReadySurface: View {
             .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
 
             HudActions {
-                Text("Kept in Recordings")
+                if agentName == nil || onContinueInAgent == nil { Text("Kept in Recordings") }
             } buttons: {
                 HudButton("Done", key: "esc", action: onDone)
                     .hudShortcut(.cancelAction)
+                if let agentName, let onContinueInAgent {
+                    HudButton("\(agentName)", glyph: .spark, action: onContinueInAgent)
+                        .help("Continue in \(agentName): it opens with this meeting’s transcript and screenshots")
+                        .accessibilityLabel("Continue in \(agentName)")
+                }
                 if let onOpen {
                     HudButton("Open notes", key: "↩", kind: .primary, action: onOpen)
                         .hudShortcut(.defaultAction)

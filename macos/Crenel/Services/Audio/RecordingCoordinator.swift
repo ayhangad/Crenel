@@ -145,6 +145,12 @@ final class RecordingCoordinator {
         return result
     }
 
+    /// The running recording's folder and start, for screenshots; nil when not recording.
+    var activeRecording: (directory: URL, startedAt: Date)? {
+        guard let session, let sessionDirectory else { return nil }
+        return (sessionDirectory, session.startedAt)
+    }
+
     func cancel() async {
         stopStorageSafetyMonitoring()
         await microphone?.cancel()

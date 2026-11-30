@@ -559,6 +559,26 @@ bitiş yalnız kullanıcıya sorulur. Manuel başlat/durdur her durumda kullanı
   açılabilen `meeting.md` üretir. Markdown toplantı metadata'sı, kısa notlar, kararlar,
   aksiyonlar ve konuşmacı-zaman damgalı tam transkripti aynı UUID altında taşır.
 - Repository formatları şema sürümü taşır.
+- Kayıt sırasında notch'taki kamera düğmesi (2026-11-30) `ScreenCaptureKitScreenshotter` ile
+  bağlı her ekranı Crenel'in kendi pencereleri hariç PNG olarak alır. Görüntüler kaydın geçici
+  klasöründe `screenshots/` altına, kayıt başlangıcına göre saniye cinsinden zamanıyla
+  `screenshots/screenshots.json` listesine yazılır (`MeetingScreenshotStore`). `saveCapture`
+  klasörü toplantıya kopyalar ve listeyi `StoredMeeting.screenshots` alanına koyar (eksik alan
+  eski belgelerde `nil`). `meeting.md` her görüntüyü, çekildiği anda konuşulan bölümün altına
+  `![Screenshot · 12:34](screenshots/…png)` göreli yoluyla bağlar. Ekran Kaydı izni ilk basışta
+  istenir; izin yoksa kayıt etkilenmez, notch tek satırla söyler.
+- Ayarlar › Recording › "Delete audio after transcript" (`MeetingProcessingPreferences.deletesAudioAfterTranscript`,
+  varsayılan kapalı) açıksa worker, transkript ve notlar kaydedildikten sonra
+  `MeetingRepository.deleteAudio` ile birleşik sesi siler. Silme yalnız tamamlanmış ve
+  `transcript.json`'ı olan toplantıda çalışır; tamamlanmış toplantı sesi olmadan da yüklenir.
+  Masaüstü detay sesi olmayan toplantıda oynatıcı, yeniden transkripsiyon ve ses menülerini gizler.
+- "Continue in Claude Code / Codex" (`MeetingAgentLauncher`) kullanıcının kendi etkileşimli
+  agent'ını Terminal'de açar; özet için kullanılan araçsız `CLIAgentProvider`'dan ayrıdır.
+  Çalışma klasörü `Meetings/` köküdür (klasör güveni bir kez sorulur). İlk istem transkripti
+  taşımaz; toplantı klasörünün yolunu, `meeting.md` ve `screenshots/` dosyalarını söyler ve
+  agent'tan okuyup kullanıcıya ne yapmak istediğini sormasını ister. Tercih Codex ise Codex,
+  değilse kurulu olan (önce Claude Code) açılır. Terminal'e verilen `.command` betiği kendini
+  siler; tüm değerler tek tırnakla kaçırılır.
 - Tek ElevenLabs API anahtarı generic-password öğesi olarak yalnız macOS Keychain'deki
   `elevenlabs-api-key` hesabında ve `ThisDeviceOnly` erişilebilirlik sınıfında tutulur. Eski
   provider kimlikli `elevenLabs` hesabı yeni öğe başarıyla yazıldıktan sonra kayıpsız

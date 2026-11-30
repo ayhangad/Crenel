@@ -63,6 +63,12 @@ final class AppState: ObservableObject {
     @Published private(set) var meetingMicrophoneGate: MeetingMicrophoneGate?
     @Published private(set) var recordingSafetyMessage: String?
     @Published private(set) var accessibilityPermissionGranted = false
+    /// Screenshots taken during the running recording.
+    @Published private(set) var recordingScreenshotCount = 0
+    /// Why the last screenshot didn't save (no Screen Recording access); nil when it did.
+    @Published private(set) var recordingScreenshotNote: String?
+    /// The coding agent "Continue in …" opens; nil when neither Claude Code nor Codex is installed.
+    @Published private(set) var meetingAgentTool: CLIAgentTool?
 
     private var flowMachine: MeetingFlowMachine
     private var suppressedReminderKey: String?
@@ -118,7 +124,23 @@ final class AppState: ObservableObject {
     }
 
     func recordingStarted(_ session: RecordingSession) {
+        recordingScreenshotCount = 0
+        recordingScreenshotNote = nil
         send(.recordingStarted(at: session.startedAt))
+    }
+
+    func screenshotSaved() {
+        recordingScreenshotCount += 1
+        recordingScreenshotNote = nil
+    }
+
+    func screenshotFailed(_ note: String) {
+        recordingScreenshotNote = note
+    }
+
+    func updateMeetingAgentTool(_ tool: CLIAgentTool?) {
+        guard meetingAgentTool != tool else { return }
+        meetingAgentTool = tool
     }
 
     func recordingSaved(_ result: RecordingCaptureResult, storedMeeting: StoredMeeting? = nil) {

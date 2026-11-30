@@ -101,6 +101,15 @@ actor TranscriptionProcessingWorker {
                 stored.transcriptionJobID = canResume ? (existing?.transcriptionJobID ?? job.id) : job.id
                 let updatedMeeting = try await meetingRepository.saveAnalysis(stored, for: meeting)
                 try await queue.complete(meetingID: job.meetingID)
+                if preferences.crenel.meetingProcessing.deletesAudioAfterTranscript,
+                   !result.transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || !result.transcript.segments.isEmpty {
+                    do {
+                        try await meetingRepository.deleteAudio(for: updatedMeeting)
+                    } catch {
+                        AppLogger.persistenceFailed(operation: "delete-audio-after-transcript", error: error)
+                    }
+                }
                 await onEvent(.completed(updatedMeeting, actionItemCount: stored.summary?.actionItems.count))
             } catch is CancellationError {
                 if let failedJob = try? await queue.markFailed(

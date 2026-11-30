@@ -31,6 +31,10 @@ struct RecordingSurface: View {
     var now: Date?
     /// Meters start full and fall: only when the panel opens from closed.
     var ignite = false
+    /// Screenshots taken so far, and why the last one failed (nil when it saved).
+    var screenshotCount = 0
+    var screenshotNote: String?
+    var onScreenshot: () -> Void = {}
     var onToggleMicrophone: () -> Void = {}
     var onStop: () -> Void = {}
     var onDelete: () -> Void = {}
@@ -70,6 +74,22 @@ struct RecordingSurface: View {
                     HStack(spacing: 12) {
                         HudTelltale(.accessibility, .teal).padding(-Hud.Layout.glyphInset)
                         Text("Your mic follows mute in \(muteFollows)").hudTrimmed(.meta)
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if let screenshotNote {
+                    HStack(spacing: 12) {
+                        HudStatusShape(.warn).frame(width: 13)
+                        Text(verbatim: screenshotNote).hud(.meta, Hud.Ink.ink2)
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else if screenshotCount > 0 {
+                    HStack(spacing: 12) {
+                        HudIcon(.camera).foregroundStyle(Hud.Ink.ink3)
+                        Text(screenshotCount == 1 ? "1 screenshot, linked in the transcript" : "\(screenshotCount) screenshots, linked in the transcript")
+                            .hudTrimmed(.meta)
                         Spacer(minLength: 0)
                     }
                     .accessibilityElement(children: .combine)
@@ -127,6 +147,8 @@ struct RecordingSurface: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .hudBleed(Hud.Ink.live)
 
+            HudKnob(.camera, help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
+                .accessibilityLabel("Take screenshot")
             if let microphone {
                 microphoneKnob(microphone)
             }

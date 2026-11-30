@@ -20,6 +20,12 @@ protocol MeetingRepository: MeetingRetentionRepository {
     func loadMarkdown(for meetingID: UUID) async throws -> String?
     func audioFileURL(for meeting: StoredMeeting) async -> URL
     func recoveryDirectoryURL() async -> URL
+    /// Removes a finished meeting's audio; the transcript, notes and screenshots stay.
+    func deleteAudio(for meeting: StoredMeeting) async throws
+    /// The meeting's own folder (`meeting.md`, `screenshots/`, audio).
+    func meetingDirectoryURL(for meetingID: UUID) async -> URL
+    /// The folder that holds every meeting's folder.
+    func meetingsDirectoryURL() async -> URL
     /// Flags notes written by the old offline extractor so they can be written again
     /// with AI. Returns how many meetings it flagged; running it twice flags nothing.
     func flagLegacySummaries() async throws -> Int
@@ -37,6 +43,13 @@ extension MeetingRepository {
         throw MeetingRepositoryError.meetingNotFound
     }
     func flagLegacySummaries() async throws -> Int { 0 }
+    func deleteAudio(for meeting: StoredMeeting) async throws {}
+    func meetingsDirectoryURL() async -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "Meetings", directoryHint: .isDirectory)
+    }
+    func meetingDirectoryURL(for meetingID: UUID) async -> URL {
+        await meetingsDirectoryURL().appending(path: meetingID.uuidString, directoryHint: .isDirectory)
+    }
 }
 
 enum MeetingRepositoryError: LocalizedError, Equatable {
@@ -141,6 +154,11 @@ actor FileMeetingRepository: MeetingRepository {
                 from: capture.tracks,
                 to: stagingDirectory
             )
+            let screenshots = try MeetingScreenshotStore.copy(
+                from: temporaryAudioURL.deletingLastPathComponent(),
+                to: stagingDirectory,
+                fileManager: fileManager
+            )
             let meeting = StoredMeeting(
                 id: capture.session.id,
                 title: title,
@@ -149,7 +167,8 @@ actor FileMeetingRepository: MeetingRepository {
                 sourceMeeting: capture.session.sourceMeeting,
                 audioFileName: audioFileName,
                 microphoneFileName: microphoneFileName,
-                systemAudioFileName: systemAudioFileName
+                systemAudioFileName: systemAudioFileName,
+                screenshots: screenshots
             )
             let metadataURL = stagingDirectory.appending(path: "metadata.json")
             try encoder.encode(meeting).write(to: metadataURL, options: .atomic)
@@ -207,7 +226,8 @@ actor FileMeetingRepository: MeetingRepository {
               meeting.systemAudioFileName.map(isSafeFileName) ?? true else {
             throw MeetingRepositoryError.missingFinalAudio
         }
-        guard fileManager.fileExists(
+        // A finished meeting may have had its audio deleted on purpose (Settings › Recording).
+        guard meeting.processingStatus == .completed || fileManager.fileExists(
             atPath: directory.appending(path: meeting.audioFileName).path
         ) else {
             throw MeetingRepositoryError.missingFinalAudio
@@ -320,6 +340,25 @@ actor FileMeetingRepository: MeetingRepository {
             .appending(path: "meeting.md")
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func deleteAudio(for meeting: StoredMeeting) async throws {
+        let directory = layout.meetings.appending(path: meeting.id.uuidString, directoryHint: .isDirectory)
+        guard try readMetadata(in: directory).processingStatus == .completed,
+              fileManager.fileExists(atPath: directory.appending(path: "transcript.json").path) else { return }
+        for name in [meeting.audioFileName, meeting.microphoneFileName, meeting.systemAudioFileName].compactMap({ $0 })
+        where isSafeFileName(name) {
+            let url = directory.appending(path: name)
+            if fileManager.fileExists(atPath: url.path) { try fileManager.removeItem(at: url) }
+        }
+    }
+
+    func meetingDirectoryURL(for meetingID: UUID) async -> URL {
+        layout.meetings.appending(path: meetingID.uuidString, directoryHint: .isDirectory)
+    }
+
+    func meetingsDirectoryURL() async -> URL {
+        layout.meetings
     }
 
     func delete(id: UUID) throws {

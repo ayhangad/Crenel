@@ -249,6 +249,29 @@ extension SettingsView {
                 SettingsRow(title: "Muted in Zoom or Meet") { SettingsValue("Your mic isn’t recorded") }
                 SettingsRow(title: "By hand") { SettingsValue("Notch or ⌥⌘M") }
             }
+
+            SettingsGroup("After the meeting") {
+                SettingsRow(glyph: .trash, title: "Delete audio after transcript",
+                            detail: Text("Keeps the transcript, notes and screenshots. Earlier meetings keep their audio")) {
+                    SettingsToggle("Delete audio after transcript", isOn: Binding(
+                        get: { crenel.preferences.meetingProcessing.deletesAudioAfterTranscript },
+                        set: { value in
+                            crenel.preferences.meetingProcessing.deletesAudioAfterTranscript = value
+                            crenel.save(crenelSettings)
+                        }
+                    ))
+                }
+                SettingsRow(glyph: .camera, title: "Screenshots",
+                            detail: Text("The camera in the notch while recording")) {
+                    if CGPreflightScreenCaptureAccess() {
+                        HudStatusWord(.ok, "Allowed")
+                    } else {
+                        HudStatusWord(.off(), "Asks on first use")
+                        HudButton("Allow", size: .small) { _ = CGRequestScreenCaptureAccess() }
+                            .accessibilityLabel("Allow Screen Recording")
+                    }
+                }
+            }
         }
     }
 

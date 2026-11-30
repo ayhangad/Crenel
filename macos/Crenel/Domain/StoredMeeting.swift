@@ -21,6 +21,8 @@ struct StoredMeeting: Identifiable, Codable, Equatable, Sendable {
     let systemAudioFileName: String?
     var processingStatus: ProcessingStatus
     var summaryNeedsAttention: Bool? = nil
+    /// Screenshots taken from the notch while recording, oldest first; nil when none.
+    var screenshots: [MeetingScreenshot]? = nil
 
     init(
         schemaVersion: Int = Self.currentSchemaVersion,
@@ -32,7 +34,8 @@ struct StoredMeeting: Identifiable, Codable, Equatable, Sendable {
         audioFileName: String,
         microphoneFileName: String? = nil,
         systemAudioFileName: String? = nil,
-        processingStatus: ProcessingStatus = .recorded
+        processingStatus: ProcessingStatus = .recorded,
+        screenshots: [MeetingScreenshot]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.id = id
@@ -44,9 +47,20 @@ struct StoredMeeting: Identifiable, Codable, Equatable, Sendable {
         self.microphoneFileName = microphoneFileName
         self.systemAudioFileName = systemAudioFileName
         self.processingStatus = processingStatus
+        self.screenshots = screenshots
     }
 
     var duration: TimeInterval {
         max(0, endedAt.timeIntervalSince(startedAt))
     }
+}
+
+/// One press of the screenshot button during a recording: every display, saved as PNG in
+/// the meeting's `screenshots` folder.
+struct MeetingScreenshot: Codable, Equatable, Sendable {
+    /// Seconds from the start of the recording, on the transcript's clock.
+    var offset: TimeInterval
+    var takenAt: Date
+    /// File names inside `screenshots/`, one per display.
+    var fileNames: [String]
 }

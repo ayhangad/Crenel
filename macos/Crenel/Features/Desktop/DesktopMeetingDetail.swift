@@ -176,8 +176,12 @@ struct DesktopMeetingDetail: View {
     @FocusState private var speakerFieldFocused: Bool
     @Namespace private var transcriptSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var appState: AppState
 
     static let inlineSelectionLimit = 80
+
+    /// False once the audio was deleted after its transcript (Settings › Recording).
+    private var hasAudio: Bool { FileManager.default.fileExists(atPath: content.audioURL.path) }
 
     init(content: MeetingDetailContent, actions: DesktopActions, isProcessing: Bool, importedActionIDs: Set<UUID>,
          openSettings: @escaping (SettingsCategory) -> Void, onChanged: @escaping () -> Void) {
@@ -199,10 +203,21 @@ struct DesktopMeetingDetail: View {
             header
                 .padding(.horizontal, Hud.Layout.edge)
                 .padding(.top, Hud.Layout.edge)
-            DesktopPlayerWell(player: player, audioURL: content.audioURL,
-                              lane: stored.map { DesktopStats.lane($0.transcript, duration: meeting.duration) } ?? [])
+            if hasAudio {
+                DesktopPlayerWell(player: player, audioURL: content.audioURL,
+                                  lane: stored.map { DesktopStats.lane($0.transcript, duration: meeting.duration) } ?? [])
+                    .padding(.horizontal, Hud.Layout.edge)
+                    .padding(.top, Hud.Layout.block)
+            } else {
+                HStack(spacing: 12) {
+                    HudIcon(.waveform).foregroundStyle(Hud.Ink.ink3)
+                    Text("Audio deleted after the transcript was saved").hudTrimmed(.meta)
+                    Spacer(minLength: 0)
+                }
                 .padding(.horizontal, Hud.Layout.edge)
                 .padding(.top, Hud.Layout.block)
+                .accessibilityElement(children: .combine)
+            }
             ScrollView {
                 HStack(alignment: .top, spacing: Hud.Space.x8) {
                     // Rows bleed `rowPad` past the text, which stays on the sheet's edge.
@@ -260,6 +275,11 @@ struct DesktopMeetingDetail: View {
             HStack(spacing: 8) {
                 moreMenu
                 exportMenu
+                if stored != nil, let tool = appState.meetingAgentTool {
+                    let name = MeetingAgentLauncher.displayName(tool)
+                    HudButton("Continue in \(name)", glyph: .spark, size: .small) { actions.continueInAgent(meeting) }
+                        .help("Open this meeting in \(name) with its transcript and screenshots")
+                }
                 HudButton(copied ? "Copied" : "Copy notes", glyph: .copy, key: "⇧⌘C", size: .small) {
                     guard let text = notesText else { return }
                     actions.copyText(text)
@@ -315,8 +335,12 @@ struct DesktopMeetingDetail: View {
                 Button("Save as PDF") { actions.exportMeeting(.pdf, meeting, stored) }
                 Button("Save as plain text") { actions.exportMeeting(.plainText, meeting, stored) }
             }
-            Button("Show audio in Finder") { actions.revealAudio(content.audioURL) }
-            if stored != nil {
+            if hasAudio {
+                Button("Show audio in Finder") { actions.revealAudio(content.audioURL) }
+            } else {
+                Button("Show meeting folder in Finder") { actions.revealAudio(content.audioURL.deletingLastPathComponent()) }
+            }
+            if stored != nil, hasAudio {
                 Button("Transcribe again…") { confirmingRetranscription = true }
                     .disabled(isProcessing || savingSpeaker)
             }
@@ -345,8 +369,10 @@ struct DesktopMeetingDetail: View {
                 Button("PDF…") { actions.exportMeeting(.pdf, meeting, stored) }
                 Button("Plain text…") { actions.exportMeeting(.plainText, meeting, stored) }
             }
-            Divider()
-            Button("Audio in Finder") { actions.revealAudio(content.audioURL) }
+            if hasAudio {
+                Divider()
+                Button("Audio in Finder") { actions.revealAudio(content.audioURL) }
+            }
         } label: {
             HudButtonLabel("Export", glyph: .share, trailingGlyph: .chevronDown)
         }

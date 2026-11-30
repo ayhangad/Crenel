@@ -53,21 +53,26 @@ enum MeetingSummaryEngine: String, Codable, CaseIterable, Equatable, Sendable {
 struct MeetingProcessingPreferences: Codable, Equatable, Sendable {
     var transcription: MeetingTranscriptionEngine
     var summary: MeetingSummaryEngine
+    /// Deletes the meeting's audio once its transcript is saved. Off by default.
+    var deletesAudioAfterTranscript: Bool
 
     static let `default` = MeetingProcessingPreferences()
 
-    init(transcription: MeetingTranscriptionEngine = .onDevice, summary: MeetingSummaryEngine = .agent) {
+    init(transcription: MeetingTranscriptionEngine = .onDevice, summary: MeetingSummaryEngine = .agent,
+         deletesAudioAfterTranscript: Bool = false) {
         self.transcription = transcription
         self.summary = summary
+        self.deletesAudioAfterTranscript = deletesAudioAfterTranscript
     }
 
-    private enum CodingKeys: String, CodingKey { case transcription, summary }
+    private enum CodingKeys: String, CodingKey { case transcription, summary, deletesAudioAfterTranscript }
 
     /// Missing keys in older documents use defaults. A malformed preference blocks processing.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         transcription = try container.decodeIfPresent(MeetingTranscriptionEngine.self, forKey: .transcription) ?? .onDevice
         summary = try container.decodeIfPresent(MeetingSummaryEngine.self, forKey: .summary) ?? .agent
+        deletesAudioAfterTranscript = try container.decodeIfPresent(Bool.self, forKey: .deletesAudioAfterTranscript) ?? false
     }
 }
 

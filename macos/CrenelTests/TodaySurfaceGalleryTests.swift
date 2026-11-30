@@ -149,6 +149,10 @@ final class TodaySurfaceGalleryTests: XCTestCase {
             microphoneLevel: 0.44, callLevel: 0.4, levels: levels, muteFollows: "Zoom", now: Self.now
         ), "o-recording-micoff")
         try export(RecordingSurface(
+            startedAt: Self.now.addingTimeInterval(-768), title: "Design review", plannedLength: 3_600, microphone: .open,
+            microphoneLevel: 0.44, callLevel: 0.4, levels: levels, now: Self.now, screenshotCount: 3
+        ), "o-recording-screenshots")
+        try export(RecordingSurface(
             startedAt: Self.now.addingTimeInterval(-768), title: "Design review", plannedLength: 3_600, microphone: .unknown,
             callLevel: 0.14, callFailed: true, levels: levels, muteFollows: "Zoom",
             warnings: [
@@ -181,6 +185,8 @@ final class TodaySurfaceGalleryTests: XCTestCase {
     func testResultGallery() throws {
         try export(ReadySurface(title: "Design review", recorded: 2_892, stats: MeetingResultStats(speakers: 3, actionItems: 3),
                                 onOpen: {}), "o-ready")
+        try export(ReadySurface(title: "Design review", recorded: 2_892, stats: MeetingResultStats(speakers: 3, actionItems: 3),
+                                onOpen: {}, agentName: "Claude Code", onContinueInAgent: {}), "o-ready-agent")
         try export(FlowOutcomeSurface(
             status: .err, tint: Hud.Ink.live, title: "Couldn’t reach transcription",
             message: "ElevenLabs didn’t answer. Your 48 minutes of audio are saved.",

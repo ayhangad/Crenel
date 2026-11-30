@@ -305,6 +305,26 @@ ritmi (başlık ↔ meta 7, öğeden öğeye 20, etiket → grup 20, bölüm 28,
 - [ ] Kullanıcının uygulamada gözden geçirmesi.
 - [x] 1.3 yayını: imzalı ve noter onaylı DMG, GitHub Release (`Crenel.dmg` dahil), appcast. — ✅ 2026-11-22 (v1.3 Latest; `release-availability-test.py 1.3` geçti)
 
+### C14 · Agent'ta devam, ekran görüntüsü, ses silme (2026-11-30)
+
+Kullanıcı isteği (2026-11-30). Her toplantı zaten kendi klasöründe (`Meetings/<id>/`):
+`meeting.md`, `transcript.json`, ses ve artık `screenshots/`.
+
+- [x] "Continue in Claude Code / Codex": toplantı hazır olunca (notch Ready ekranı ve masaüstü
+  detay) Terminal'de seçili agent toplantı klasöründe etkileşimli açılır; ilk istem
+  otomatik gönderilir. İstem transkripti değil `meeting.md` ve `screenshots/` yolunu verir,
+  agent dosyaları okuyup kullanıcıya ne sormak istediğini sorar. Agent tercihi Claude Code
+  veya Codex ise o, değilse kurulu olan açılır. — ✅ 2026-11-30 (otomatik test: araç seçimi, istem, zsh'ta gerçek betik koşusu)
+- [x] Kayıt sırasında notch'ta ekran görüntüsü butonu: Crenel'in kendi pencereleri hariç tüm
+  ekranlar (ScreenCaptureKit, Ekran Kaydı izni ilk basışta istenir) kayıt başlangıcına göre
+  zamanla `screenshots/` altına yazılır; `meeting.md` transkriptinde görüntü, o anda konuşulan
+  bölümün altına bağlanır. — ✅ 2026-11-30 (otomatik test: kayıt, kopyalama, Markdown yerleşimi; notch render incelendi)
+- [x] Ayarlar › Recording › "Delete audio after transcript" (varsayılan kapalı): açıkken
+  transkript başarıyla kaydedilince birleşik ses silinir; sesi olmayan tamamlanmış toplantı
+  yüklenmeye devam eder. Ayar ileriye dönüktür, eski kayıtların sesine dokunmaz. — ✅ 2026-11-30 (otomatik test; tam koşu 691 test, 6 atlama, 0 hata)
+- [ ] Cihaz kabulü: Ekran Kaydı izin istemi ve gerçek ekran görüntüsü; Terminal'de Claude Code ve
+  Codex'in istemi alıp dosyaları okuması; ses silme açıkken gerçek toplantı. Kullanıcı doğrulayacak.
+
 ### C8 — Gerçek cihaz kabulü
 
 Otomatik testler gerçek izinleri, EventKit/Hatırlatıcılar hesaplarını, event tap'i,
