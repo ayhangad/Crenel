@@ -3,23 +3,22 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.5</title>
-            <pubDate>Mon, 30 Nov 2026 14:25:02 +0300</pubDate>
-            <sparkle:version>191</sparkle:version>
-            <sparkle:shortVersionString>1.5</sparkle:shortVersionString>
+            <title>1.6</title>
+            <pubDate>Mon, 30 Nov 2026 15:06:58 +0300</pubDate>
+            <sparkle:version>193</sparkle:version>
+            <sparkle:shortVersionString>1.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.5
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.6
 
-- **Continue in Claude Code or Codex.** When a meeting's notes are ready, one button opens your
-  own agent in Terminal with the meeting already loaded. It reads the transcript and screenshots
-  from the meeting's folder, then asks what you'd like to do.
-- **Screenshots while recording.** The camera next to the mic in the notch saves every screen
-  and links it in the transcript, under what was being said at that moment. macOS asks for
-  Screen Recording access the first time.
-- **Delete audio after transcript.** A new switch in Settings › Recording removes a meeting's
-  audio once its transcript is saved. It's off by default and only applies to new meetings.
+- **Agent window.** "Continue in Agent" now opens a Crenel window instead of Terminal. Each
+  meeting keeps its own chats as tabs, with their history. The agent reads the transcript and
+  screenshots first, then asks what you'd like to do. Answers stream in as they're written.
+- **Pick the model.** Choose the model in the Agent window or in Settings › AI. Claude Code
+  offers Sonnet, Opus, Fable and Haiku, always the newest of each; Codex lists its own models.
+  Sonnet and the newest Sol are the defaults, and meeting notes use the same choice.
+- The agent only reads the meeting's files. "Open in Terminal" is still in the chat's menu.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.5/Crenel-1.5.dmg" length="9530069" type="application/octet-stream" sparkle:edSignature="S8mA9mbfp7eukxpWY/JbnO87Yzb84k+QHBplH207wO/sSkdAcW/1jHb3FoCqu+9p0Qf/YooFSXgVTQ/LLx6HAw=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.6/Crenel-1.6.dmg" length="9891542" type="application/octet-stream" sparkle:edSignature="3WnC2q2TSkukp+dbP6TX2ScSjhHMUGFj8bg/nf1YpzWfsKBfSfAxRApbbz3evvGO63f0sBzNsldBzwyxesgrCA=="/>
         </item>
     </channel>
 </rss>
