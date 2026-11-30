@@ -118,9 +118,9 @@ enum AgentProviderFactory {
                 keys: anthropicKeys, http: http
             )
         case .claudeCode:
-            return CLIAgentProvider(tool: .claudeCode)
+            return CLIAgentProvider(tool: .claudeCode, model: preferences.modelID(for: .claudeCode))
         case .codex:
-            return CLIAgentProvider(tool: .codex)
+            return CLIAgentProvider(tool: .codex, model: preferences.modelID(for: .codex))
         }
     }
 }

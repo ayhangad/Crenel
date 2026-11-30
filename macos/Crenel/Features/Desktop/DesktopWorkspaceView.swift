@@ -111,7 +111,7 @@ final class DesktopWindowController: NSWindowController, NSWindowDelegate {
         // The notch and background recording continue after the workspace closes.
         navigation.isVisible = false
         NotificationCenter.default.post(name: .desktopDidClose, object: nil)
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.returnToAccessoryIfNoWindows(closing: window)
     }
 }
 

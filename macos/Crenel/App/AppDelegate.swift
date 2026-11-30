@@ -1137,6 +1137,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyCrenelPreferences(_ preferences: AppPreferences) {
         refreshMeetingAgentTool(preferred: preferences.crenel.agent.provider)
+        if agentWindowController != nil {
+            let model = agentWorkspaceModel
+            Task { await model.reloadPreferences() }
+        }
         agentResolution.apply(preferences.crenel, microphoneID: preferences.selectedMicrophoneID) { [weak self] crenel, microphoneID in
             self?.dictationCoordinator.apply(crenel, microphoneID: microphoneID)
         }
@@ -1198,37 +1202,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: Agent window
+
+    private lazy var agentChatStore = AgentChatStore(meetingsDirectory: { [meetingRepository] in
+        await meetingRepository.meetingsDirectoryURL()
+    })
+
+    private lazy var agentWorkspaceModel: AgentWorkspaceModel = {
+        let repository = meetingRepository
+        return AgentWorkspaceModel(AgentWorkspaceModel.Dependencies(
+            store: agentChatStore,
+            meetingFolder: { await repository.meetingDirectoryURL(for: $0) },
+            loadPreferences: { [weak self] in await self?.loadCrenelPreferences().agent ?? .default },
+            openInTerminal: { [weak self] chat in self?.openChatInTerminal(chat) },
+            revealFolder: { meetingID in
+                Task { @MainActor in
+                    let folder = await repository.meetingDirectoryURL(for: meetingID)
+                    NSWorkspace.shared.activateFileViewerSelecting([folder.appending(path: "meeting.md")])
+                }
+            }
+        ))
+    }()
+
+    private var agentWindowController: AgentWindowController?
+
+    func showAgentWindow() {
+        if agentWindowController == nil {
+            agentWindowController = AgentWindowController(model: agentWorkspaceModel, appState: appState)
+        }
+        agentWindowController?.present()
+    }
+
+    /// "Continue in Agent": the Agent window, on this meeting's latest chat or a new one.
     func continueMeetingInAgent(_ meeting: StoredMeeting) {
+        showAgentWindow()
+        let model = agentWorkspaceModel
+        Task { await model.open(meeting: meeting.id) }
+    }
+
+    /// The chat's tool in Terminal, fully interactive, in the meeting's folder.
+    private func openChatInTerminal(_ chat: AgentChat) {
         Task { [weak self] in
             guard let self else { return }
-            let preferences = (try? await self.appSettingsRepository.load()) ?? .default
-            let provider = preferences.crenel.agent.provider
-            let resolved = await Task.detached(priority: .userInitiated) {
-                MeetingAgentLauncher.resolveTool(preferred: provider)
-            }.value
-            self.appState.updateMeetingAgentTool(resolved?.tool)
-            guard let resolved else {
-                self.showAgentLaunchAlert("Install Claude Code or Codex",
-                    "Crenel opens the meeting in the coding agent on this Mac. Install Claude Code or Codex and try again.")
-                return
-            }
-            let folder = await self.meetingRepository.meetingDirectoryURL(for: meeting.id)
-            let workingDirectory = await self.meetingRepository.meetingsDirectoryURL()
-            let current = (try? await self.meetingRepository.load(id: meeting.id)) ?? meeting
+            let tool = chat.tool
+            guard let executable = await Task.detached(priority: .userInitiated, operation: { CLIToolLocator.locate(tool) }).value else { return }
+            let folder = await self.meetingRepository.meetingDirectoryURL(for: chat.meetingID)
+            let root = await self.meetingRepository.meetingsDirectoryURL()
+            let meeting = try? await self.meetingRepository.load(id: chat.meetingID)
             do {
-                try MeetingAgentLauncher.launch(
-                    tool: resolved.tool,
-                    executable: resolved.executable,
-                    meetingFolder: folder,
-                    workingDirectory: workingDirectory,
-                    title: current.title,
-                    screenshotCount: current.screenshots?.count ?? 0
-                )
-            } catch MeetingAgentLauncher.LaunchError.notesMissing {
-                self.showAgentLaunchAlert("No transcript yet", "Open this meeting in the agent once its transcript is ready.")
+                try MeetingAgentLauncher.launch(tool: tool, executable: executable, meetingFolder: folder,
+                    workingDirectory: root, title: meeting?.title ?? "Meeting",
+                    screenshotCount: meeting?.screenshots?.count ?? 0)
             } catch {
-                AppLogger.persistenceFailed(operation: "continue-in-agent", error: error)
-                self.showAgentLaunchAlert("Couldn’t open Terminal", "Try again, or open the meeting folder from the meeting’s menu.")
+                AppLogger.persistenceFailed(operation: "open-chat-in-terminal", error: error)
+                self.showAgentLaunchAlert("Couldn’t open Terminal", "Try again from the chat’s menu.")
             }
         }
     }

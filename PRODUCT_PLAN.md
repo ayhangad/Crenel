@@ -326,6 +326,26 @@ Kullanıcı isteği (2026-11-30). Her toplantı zaten kendi klasöründe (`Meeti
 - [ ] Cihaz kabulü: Ekran Kaydı izin istemi ve gerçek ekran görüntüsü; Terminal'de Claude Code ve
   Codex'in istemi alıp dosyaları okuması; ses silme açıkken gerçek toplantı. Kullanıcı doğrulayacak.
 
+### C15 · Agent penceresi (2026-11-30)
+
+Kullanıcı isteği (2026-11-30): "Continue in" Terminal yerine Crenel'in kendi Agent penceresinde
+açılır. Kullanıcı ayrı pencere düzenini seçti: solda toplantılar ve altlarında sohbetler, üstte
+sekmeler ve model seçici, ortada konuşma. Sohbetler toplantı klasöründe
+(`chats/<id>.json`) saklanır, toplantıyla birlikte silinir. Agent yalnız okur: Claude Code
+`Read/Glob/Grep` araçlarıyla, Codex `read-only` sandbox ile; kullanıcı ayarları ve MCP kapalı.
+
+- [x] Model kataloğu: Claude Code takma adları (Sonnet, Opus, Fable, Haiku; her biri en yeni
+  sürüme gider), Codex modelleri `codex debug models` listesinden canlı. Varsayılan Sonnet ve en
+  yeni Sol. Ayarlar › AI'da sağlayıcı başına model seçimi; özetler de bu modeli kullanır. — ✅ 2026-11-30 (otomatik test)
+- [x] Sohbet motoru: Claude Code `stream-json` (kelime kelime akış, `--session-id`/`--resume`),
+  Codex `exec --json` (`exec resume <thread>`); ilk tur dosyaları okutup ne yapılacağını sorar;
+  durdurma. — ✅ 2026-11-30 (gerçek Claude Code ve Codex ile akış, devam ve salt okuma denendi; ayrıştırıcı ve süreç testleri)
+- [x] Sohbet deposu ve Agent penceresi: toplantı listesi, toplantı başına sohbet sekmeleri,
+  geçmiş, model ve araç seçici, Markdown yanıtlar, yeni sohbet, silme. "Continue in" butonları
+  pencereyi açar. — ✅ 2026-11-30 (tam koşu 702 test, 6 atlama, 0 hata; pencere render'ı incelendi)
+- [ ] Cihaz kabulü: Agent penceresinde gerçek toplantıyla Claude Code ve Codex sohbeti, model
+  değiştirme, uygulamayı kapatıp açınca geçmiş. Kullanıcı doğrulayacak.
+
 ### C8 — Gerçek cihaz kabulü
 
 Otomatik testler gerçek izinleri, EventKit/Hatırlatıcılar hesaplarını, event tap'i,

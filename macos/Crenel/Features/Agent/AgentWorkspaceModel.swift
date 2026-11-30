@@ -1,0 +1,264 @@
+import Foundation
+import SwiftUI
+
+/// The Agent window's state: which meeting and chat are open, the chats of each meeting,
+/// and the turns running. Turns keep running when you switch chats.
+@MainActor
+final class AgentWorkspaceModel: ObservableObject {
+    struct Dependencies {
+        var store: AgentChatStore
+        var runner: any AgentChatRunning = CLIAgentChatRunner()
+        var meetingFolder: (UUID) async -> URL
+        var loadPreferences: () async -> AgentPreferences
+        var locate: @Sendable (CLIAgentTool) -> URL? = { CLIToolLocator.locate($0) }
+        var codexModels: () async -> [AgentModelOption] = { await AgentModelCatalog.codexModels() }
+        var openInTerminal: (AgentChat) -> Void = { _ in }
+        var revealFolder: (UUID) -> Void = { _ in }
+    }
+
+    @Published var selectedMeetingID: UUID?
+    @Published private(set) var chats: [UUID: [AgentChat]] = [:]
+    @Published private var selectedChats: [UUID: UUID] = [:]
+    @Published private(set) var running: Set<UUID> = []
+    @Published private(set) var tools: [CLIAgentTool: URL] = [:]
+    @Published private(set) var codexModels: [AgentModelOption] = []
+    @Published private(set) var isLoaded = false
+    @Published var drafts: [UUID: String] = [:]
+
+    private let dependencies: Dependencies
+    private var preferences = AgentPreferences.default
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+
+    init(_ dependencies: Dependencies) {
+        self.dependencies = dependencies
+    }
+
+    // MARK: Reading
+
+    var selectedChatID: UUID? {
+        get { selectedMeetingID.flatMap { selectedChats[$0] } }
+        set { if let meeting = selectedMeetingID { selectedChats[meeting] = newValue } }
+    }
+
+    var selectedChat: AgentChat? {
+        guard let meeting = selectedMeetingID, let id = selectedChats[meeting] else { return nil }
+        return chats[meeting]?.first { $0.id == id }
+    }
+
+    func chats(of meetingID: UUID) -> [AgentChat] { chats[meetingID] ?? [] }
+
+    var availableTools: [CLIAgentTool] { CLIAgentTool.allCases.filter { tools[$0] != nil } }
+
+    func modelOptions(for tool: CLIAgentTool) -> [AgentModelOption] {
+        AgentModelCatalog.options(for: tool, codex: codexModels)
+    }
+
+    // MARK: Loading
+
+    func load() async {
+        preferences = await dependencies.loadPreferences()
+        let locate = dependencies.locate
+        tools = await Task.detached(priority: .userInitiated) {
+            var found: [CLIAgentTool: URL] = [:]
+            for tool in CLIAgentTool.allCases { found[tool] = locate(tool) }
+            return found
+        }.value
+        if tools[.codex] != nil { codexModels = await dependencies.codexModels() }
+        isLoaded = true
+    }
+
+    /// Settings changed: new chats use the new defaults.
+    func reloadPreferences() async {
+        preferences = await dependencies.loadPreferences()
+    }
+
+    func select(meeting meetingID: UUID) async {
+        selectedMeetingID = meetingID
+        if chats[meetingID] == nil {
+            chats[meetingID] = await dependencies.store.chats(for: meetingID)
+        }
+        if selectedChats[meetingID] == nil { selectedChats[meetingID] = chats[meetingID]?.last?.id }
+    }
+
+    /// "Continue in Agent": the meeting's latest chat, or a new one that starts reading.
+    func open(meeting meetingID: UUID) async {
+        if !isLoaded { await load() }
+        await select(meeting: meetingID)
+        if chats(of: meetingID).isEmpty { await newChat(for: meetingID) }
+    }
+
+    // MARK: Chats
+
+    var defaultTool: CLIAgentTool? {
+        if preferences.provider == .codex, tools[.codex] != nil { return .codex }
+        if preferences.provider == .claudeCode, tools[.claudeCode] != nil { return .claudeCode }
+        return availableTools.first
+    }
+
+    func defaultModel(for tool: CLIAgentTool) -> String {
+        let saved = tool == .claudeCode ? preferences.claudeCodeModelID : preferences.codexModelID
+        return AgentModelCatalog.resolvedModel(for: tool, saved: saved, codex: codexModels)
+    }
+
+    func newChat(for meetingID: UUID) async {
+        guard let tool = defaultTool else { return }
+        if chats[meetingID] == nil { chats[meetingID] = await dependencies.store.chats(for: meetingID) }
+        var chat = AgentChat(meetingID: meetingID, tool: tool, model: defaultModel(for: tool))
+        let folder = await dependencies.meetingFolder(meetingID)
+        let count = MeetingScreenshotStore.load(from: folder).count
+        let shared = count > 0 ? "Shared meeting.md and \(count) screenshot\(count == 1 ? "" : "s")" : "Shared meeting.md"
+        chat.messages.append(AgentChatMessage(role: .context, text: shared))
+        chats[meetingID, default: []].append(chat)
+        selectedMeetingID = meetingID
+        selectedChats[meetingID] = chat.id
+        persist(chat)
+        startTurn(chatID: chat.id, meetingID: meetingID, prompt: AgentChatTurn.opening(screenshotCount: count))
+    }
+
+    func send(in chatID: UUID) {
+        guard let meetingID = meeting(of: chatID), !running.contains(chatID) else { return }
+        let text = (drafts[chatID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        drafts[chatID] = ""
+        mutate(chatID) { chat in
+            if chat.title == AgentChat.untitled { chat.title = AgentChat.title(for: text) }
+            chat.messages.append(AgentChatMessage(role: .user, text: text))
+        }
+        startTurn(chatID: chatID, meetingID: meetingID, prompt: text)
+    }
+
+    func stop(_ chatID: UUID) {
+        tasks[chatID]?.cancel()
+    }
+
+    func delete(_ chat: AgentChat) {
+        stop(chat.id)
+        chats[chat.meetingID]?.removeAll { $0.id == chat.id }
+        if selectedChats[chat.meetingID] == chat.id { selectedChats[chat.meetingID] = chats[chat.meetingID]?.last?.id }
+        let store = dependencies.store
+        Task { try? await store.delete(chat) }
+    }
+
+    /// The tool can change until a session exists; the model any time (it applies from the
+    /// next message).
+    func canChangeTool(_ chat: AgentChat) -> Bool { chat.sessionID == nil && !running.contains(chat.id) }
+
+    func setTool(_ tool: CLIAgentTool, for chatID: UUID) {
+        mutate(chatID) { chat in
+            guard chat.sessionID == nil, chat.tool != tool else { return }
+            chat.tool = tool
+            chat.model = defaultModel(for: tool)
+        }
+        if let chat = chat(chatID) { persist(chat) }
+    }
+
+    func setModel(_ model: String, for chatID: UUID) {
+        mutate(chatID) { $0.model = model }
+        if let chat = chat(chatID) { persist(chat) }
+    }
+
+    func folder(of meetingID: UUID) async -> URL { await dependencies.meetingFolder(meetingID) }
+    func openInTerminal(_ chat: AgentChat) { dependencies.openInTerminal(chat) }
+    func revealFolder(_ meetingID: UUID) { dependencies.revealFolder(meetingID) }
+
+    // MARK: Turns
+
+    private func startTurn(chatID: UUID, meetingID: UUID, prompt: String) {
+        guard let chat = chat(chatID) else { return }
+        guard let executable = tools[chat.tool] else {
+            mutate(chatID) { $0.messages.append(AgentChatMessage(role: .error, text: "\(chat.tool.displayName) isn’t installed on this Mac.")) }
+            return
+        }
+        let assistant = AgentChatMessage(role: .assistant, text: "")
+        mutate(chatID) { $0.messages.append(assistant) }
+        running.insert(chatID)
+        let runner = dependencies.runner
+        let folderFor = dependencies.meetingFolder
+        tasks[chatID] = Task { [weak self] in
+            let folder = await folderFor(meetingID)
+            let resumes = chat.sessionID != nil
+            var images: [URL] = []
+            if chat.tool == .codex, !resumes {
+                images = MeetingScreenshotStore.load(from: folder).flatMap { shot in
+                    shot.fileNames.map { folder.appending(path: MeetingScreenshotStore.folderName).appending(path: $0) }
+                }
+                images = Array(images.prefix(12))
+            }
+            let turn = AgentChatTurn(
+                tool: chat.tool, model: chat.model,
+                sessionID: chat.sessionID ?? (chat.tool == .claudeCode ? UUID().uuidString.lowercased() : nil),
+                resumes: resumes, meetingFolder: folder, prompt: prompt, images: images
+            )
+            for await event in runner.run(turn, executable: executable) {
+                guard let self else { return }
+                self.apply(event, to: chatID, message: assistant.id)
+            }
+            guard let self else { return }
+            self.finishTurn(chatID: chatID, message: assistant.id, cancelled: Task.isCancelled)
+        }
+    }
+
+    private func apply(_ event: AgentChatEvent, to chatID: UUID, message: UUID) {
+        mutate(chatID) { chat in
+            guard let index = chat.messages.firstIndex(where: { $0.id == message }) else { return }
+            switch event {
+            case .session(let id):
+                chat.sessionID = id
+            case .text(let text):
+                chat.messages[index].text += text
+            case .textBreak:
+                if !chat.messages[index].text.isEmpty, !chat.messages[index].text.hasSuffix("\n\n") {
+                    chat.messages[index].text += "\n\n"
+                }
+            case .step(let step):
+                if chat.messages[index].steps.last != step { chat.messages[index].steps.append(step) }
+            case .failed(let reason):
+                chat.messages.append(AgentChatMessage(role: .error, text: reason))
+            }
+        }
+    }
+
+    private func finishTurn(chatID: UUID, message: UUID, cancelled: Bool) {
+        running.remove(chatID)
+        tasks[chatID] = nil
+        mutate(chatID) { chat in
+            guard let index = chat.messages.firstIndex(where: { $0.id == message }) else { return }
+            chat.messages[index].text = chat.messages[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cancelled { chat.messages.append(AgentChatMessage(role: .context, text: "Stopped")) }
+            if chat.messages[index].text.isEmpty, chat.messages[index].steps.isEmpty { chat.messages.remove(at: index) }
+        }
+        if let chat = chat(chatID) { persist(chat) }
+    }
+
+    // MARK: Helpers
+
+    private func meeting(of chatID: UUID) -> UUID? {
+        chats.first { $0.value.contains { $0.id == chatID } }?.key
+    }
+
+    private func chat(_ chatID: UUID) -> AgentChat? {
+        guard let meeting = meeting(of: chatID) else { return nil }
+        return chats[meeting]?.first { $0.id == chatID }
+    }
+
+    private func mutate(_ chatID: UUID, _ change: (inout AgentChat) -> Void) {
+        guard let meeting = meeting(of: chatID),
+              let index = chats[meeting]?.firstIndex(where: { $0.id == chatID }) else { return }
+        var chat = chats[meeting]![index]
+        change(&chat)
+        chat.updatedAt = Date()
+        chats[meeting]![index] = chat
+    }
+
+    private var lastSave: Task<Void, Never>?
+
+    /// Saves in order, so an older snapshot never lands after a newer one.
+    private func persist(_ chat: AgentChat) {
+        let store = dependencies.store
+        let previous = lastSave
+        lastSave = Task {
+            await previous?.value
+            try? await store.save(chat)
+        }
+    }
+}

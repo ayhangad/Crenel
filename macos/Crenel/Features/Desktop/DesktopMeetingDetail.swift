@@ -275,10 +275,9 @@ struct DesktopMeetingDetail: View {
             HStack(spacing: 8) {
                 moreMenu
                 exportMenu
-                if stored != nil, let tool = appState.meetingAgentTool {
-                    let name = MeetingAgentLauncher.displayName(tool)
-                    HudButton("Continue in \(name)", glyph: .spark, size: .small) { actions.continueInAgent(meeting) }
-                        .help("Open this meeting in \(name) with its transcript and screenshots")
+                if stored != nil, appState.meetingAgentTool != nil {
+                    HudButton("Continue in Agent", glyph: .spark, size: .small) { actions.continueInAgent(meeting) }
+                        .help("Ask about this meeting, its transcript and screenshots, in the Agent window")
                 }
                 HudButton(copied ? "Copied" : "Copy notes", glyph: .copy, key: "⇧⌘C", size: .small) {
                     guard let text = notesText else { return }

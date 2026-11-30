@@ -140,7 +140,7 @@ struct MeetingStatusView: View {
                     stats: resultStats,
                     onDone: appState.resetFlow,
                     onOpen: meeting.map { meeting in { onOpenStoredMeeting(meeting) } },
-                    agentName: appState.meetingAgentTool.map(MeetingAgentLauncher.displayName),
+                    agentName: appState.meetingAgentTool == nil ? nil : "Agent",
                     onContinueInAgent: meeting.map { meeting in { crenelActions.continueInAgent(meeting) } }
                 )
 

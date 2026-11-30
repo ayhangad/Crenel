@@ -40,7 +40,8 @@ enum AgentProviderKind: String, Codable, CaseIterable, Equatable, Sendable {
         switch self {
         case .openAI: OpenAIProvider.defaultModel
         case .anthropic: AnthropicProvider.defaultModel
-        case .automatic, .onDevice, .claudeCode, .codex, .off: nil
+        case .claudeCode: AgentModelCatalog.claudeDefault
+        case .automatic, .onDevice, .codex, .off: nil
         }
     }
 
@@ -58,6 +59,10 @@ struct AgentPreferences: Codable, Equatable, Sendable {
     var anthropicModelID: String?
     var cleanupEnabled: Bool
     var commandModeEnabled: Bool
+    /// Claude Code model alias ("sonnet", "opus"…); nil uses `AgentModelCatalog.claudeDefault`.
+    var claudeCodeModelID: String? = nil
+    /// Codex model slug; nil uses the newest Sol in Codex's own list.
+    var codexModelID: String? = nil
 
     static let `default` = AgentPreferences()
 
@@ -80,7 +85,9 @@ struct AgentPreferences: Codable, Equatable, Sendable {
         let override: String? = switch kind {
         case .openAI: openAIModelID
         case .anthropic: anthropicModelID
-        case .automatic, .onDevice, .claudeCode, .codex, .off: nil
+        case .claudeCode: claudeCodeModelID
+        case .codex: codexModelID
+        case .automatic, .onDevice, .off: nil
         }
         let trimmed = override?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let trimmed, !trimmed.isEmpty { return trimmed }
@@ -89,6 +96,7 @@ struct AgentPreferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case provider, openAIModelID, anthropicModelID, cleanupEnabled, commandModeEnabled
+        case claudeCodeModelID, codexModelID
     }
 
     init(from decoder: Decoder) throws {
@@ -100,5 +108,7 @@ struct AgentPreferences: Codable, Equatable, Sendable {
         cleanupEnabled = try container.decodeIfPresent(Bool.self, forKey: .cleanupEnabled) ?? fallback.cleanupEnabled
         commandModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .commandModeEnabled)
             ?? fallback.commandModeEnabled
+        claudeCodeModelID = try container.decodeIfPresent(String.self, forKey: .claudeCodeModelID)
+        codexModelID = try container.decodeIfPresent(String.self, forKey: .codexModelID)
     }
 }

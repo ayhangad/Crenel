@@ -572,7 +572,21 @@ bitiş yalnız kullanıcıya sorulur. Manuel başlat/durdur her durumda kullanı
   `MeetingRepository.deleteAudio` ile birleşik sesi siler. Silme yalnız tamamlanmış ve
   `transcript.json`'ı olan toplantıda çalışır; tamamlanmış toplantı sesi olmadan da yüklenir.
   Masaüstü detay sesi olmayan toplantıda oynatıcı, yeniden transkripsiyon ve ses menülerini gizler.
-- "Continue in Claude Code / Codex" (`MeetingAgentLauncher`) kullanıcının kendi etkileşimli
+- Agent penceresi (2026-11-30, `Features/Agent`): "Continue in Agent" Terminal yerine Crenel'in
+  kendi penceresini açar. `AgentWorkspaceModel` toplantı başına sohbetleri tutar; her sohbet
+  `Meetings/<id>/chats/<sohbet>.json` dosyasıdır (`AgentChatStore`, sıralı atomik yazım),
+  toplantıyla birlikte silinir. Her tur ayrı bir süreçtir (`CLIAgentChatRunner`): Claude Code
+  `-p --output-format stream-json --include-partial-messages`, ilk turda `--session-id`, sonra
+  `--resume`; Codex `exec --json`, sonra `exec resume <thread>`. Agent yalnız okur: Claude Code
+  `--tools Read,Glob,Grep`, `--setting-sources ""`, `--strict-mcp-config`; Codex `read-only`
+  sandbox, `--ignore-user-config`, `--ignore-rules`, web araması kapalı, ekran görüntüleri ilk
+  turda `--image` ile. İlk tur dosyaları okutup ne yapılacağını sordurur. Araç, oturum
+  başlayana kadar değişebilir; model her mesajda değişebilir.
+- Model kataloğu (`AgentModelCatalog`): Claude Code takma adları (sonnet, opus, fable, haiku)
+  Anthropic tarafında her zaman ailenin en yenisine gider; Codex listesi `codex debug models`
+  ile canlı okunur (yoksa `~/.codex/models_cache.json`). Varsayılan Sonnet ve listedeki ilk Sol.
+  `AgentPreferences.claudeCodeModelID` / `codexModelID` özetlerde de kullanılır.
+- Agent penceresindeki "Open in Terminal" (`MeetingAgentLauncher`) kullanıcının kendi etkileşimli
   agent'ını Terminal'de açar; özet için kullanılan araçsız `CLIAgentProvider`'dan ayrıdır.
   Çalışma klasörü `Meetings/` köküdür (klasör güveni bir kez sorulur). İlk istem transkripti
   taşımaz; toplantı klasörünün yolunu, `meeting.md` ve `screenshots/` dosyalarını söyler ve

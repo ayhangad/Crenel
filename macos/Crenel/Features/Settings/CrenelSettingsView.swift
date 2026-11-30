@@ -198,6 +198,9 @@ struct AgentSettingsView<Extra: View>: View {
     @State private var toolInstalled: Bool?
     @State private var keyMessage: String?
     @State private var keyFailed = false
+    /// Codex's own model list; empty while loading or when Codex isn't installed.
+    @State private var codexModels: [AgentModelOption] = []
+    @State private var installedTools: Set<CLIAgentTool> = []
 
     private var provider: AgentProviderKind { model.preferences.agent.provider }
 
@@ -263,6 +266,36 @@ struct AgentSettingsView<Extra: View>: View {
                 guard let tool = CLIAgentTool.allCases.first(where: { $0.kind == kind }) else { toolInstalled = nil; return }
                 toolInstalled = nil
                 toolInstalled = await Task.detached { CLIToolLocator.locate(tool) != nil }.value
+            }
+
+            SettingsGroup("Agent models") {
+                SettingsRow(glyph: .spark, title: "Claude Code",
+                            detail: installedTools.contains(.claudeCode) ? Text("Always the newest of the family") : Text("Not installed")) {
+                    HudSelect(selection: Binding(
+                        get: { AgentModelCatalog.resolvedModel(for: .claudeCode, saved: model.preferences.agent.claudeCodeModelID, codex: []) },
+                        set: { model.preferences.agent.claudeCodeModelID = $0; model.save(actions) }
+                    ), options: AgentModelCatalog.claude.map { ($0.id, $0.title) })
+                    .disabled(!installedTools.contains(.claudeCode))
+                    .accessibilityLabel("Claude Code model")
+                }
+                SettingsRow(title: "Codex",
+                            detail: codexModels.isEmpty ? Text(installedTools.contains(.codex) ? "Reading Codex’s models…" : "Not installed")
+                                : Text("From Codex’s own list, newest first")) {
+                    if !codexModels.isEmpty {
+                        let current = AgentModelCatalog.resolvedModel(for: .codex, saved: model.preferences.agent.codexModelID, codex: codexModels)
+                        HudSelect(selection: Binding(
+                            get: { current },
+                            set: { model.preferences.agent.codexModelID = $0; model.save(actions) }
+                        ), options: codexModels.map { ($0.id, $0.title) })
+                        .accessibilityLabel("Codex model")
+                    }
+                }
+            }
+            .task {
+                installedTools = await Task.detached {
+                    Set(CLIAgentTool.allCases.filter { CLIToolLocator.locate($0) != nil })
+                }.value
+                if installedTools.contains(.codex) { codexModels = await AgentModelCatalog.codexModels() }
             }
 
             extra()

@@ -17,6 +17,10 @@ struct CrenelApp: App {
                 appDelegate.showDesktop()
             }
 
+            Button("Open Agent", systemImage: "sparkles") {
+                appDelegate.showAgentWindow()
+            }
+
             Button("Show Notch", systemImage: "rectangle.topthird.inset.filled") {
                 appDelegate.showCrenel()
             }

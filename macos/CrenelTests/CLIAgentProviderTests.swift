@@ -172,7 +172,7 @@ final class CLIAgentProviderTests: XCTestCase {
         XCTAssertEqual(service.profile, .cloud)
         XCTAssertTrue(AgentProviderKind.claudeCode.usesLocalCLI)
         XCTAssertFalse(AgentProviderKind.claudeCode.isCloud)
-        XCTAssertNil(AgentPreferences(provider: .claudeCode).modelID(for: .claudeCode))
+        XCTAssertEqual(AgentPreferences(provider: .claudeCode).modelID(for: .claudeCode), "sonnet")
     }
 
     func testLocatorSearchesNvmFoldersNewestFirst() throws {
