@@ -273,6 +273,7 @@ aşağıdaki “Mikrofon gizlilik sözleşmesi”ndeki varsayılan kapalı kural
   kök neden log ile doğrulanacak.
 - [x] Recording ayarı her açılışta "Needs checking / Call audio off": sistem sesi
   doğrulaması yalnız bellekteydi; artık kalıcı, kayıt tap'i reddedilince siliniyor. — ✅ 2026-11-24
+- [x] 1.7 yayını: yeni Agent penceresi, ekran görüntüleri, ikonlar. — ✅ 2026-11-30 (`release-availability-test.py 1.7` geçti)
 - [x] 1.6 yayını: Agent penceresi ve model seçimi. — ✅ 2026-11-30 (`release-availability-test.py 1.6` geçti; site 1.6 gösteriyor)
 - [x] 1.5 yayını: agent'ta devam, kayıt sırasında ekran görüntüsü, transkript sonrası ses silme. — ✅ 2026-11-30 (`release-availability-test.py 1.5` geçti; site 1.5 gösteriyor)
 - [x] 1.4.4 yayını: Codex sağlayıcısı. — ✅ 2026-11-25 (`release-availability-test.py 1.4.4` geçti)
@@ -369,7 +370,7 @@ Kullanıcı isteği (2026-11-30). Karar: yayın yalnızca kullanıcı onayıyla 
   Yazma kutusundan toplantının ekran görüntüleri eklenebilir. — ✅ 2026-11-30 (render incelendi; otomatik test)
 - [x] Ayarlar › AI: iki ayrı model seçici kalktı; seçili sağlayıcı Claude Code ya da Codex ise altında tek
   "Model" satırı, aynı model listesiyle. — ✅ 2026-11-30
-- [ ] 1.7 yayını. — Kullanıcı onayı bekleniyor.
+- [x] 1.7 yayını. — ✅ 2026-11-30 (kullanıcı onayladı; `release-availability-test.py 1.7` geçti)
 
 ### C8 — Gerçek cihaz kabulü
 
