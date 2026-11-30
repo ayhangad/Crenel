@@ -197,7 +197,7 @@ struct ReadySurface: View {
                 HudButton("Done", key: "esc", action: onDone)
                     .hudShortcut(.cancelAction)
                 if let agentName, let onContinueInAgent {
-                    HudButton("\(agentName)", glyph: .spark, action: onContinueInAgent)
+                    HudButton("\(agentName)", glyph: .agent, action: onContinueInAgent)
                         .help("Continue in \(agentName): ask about this meeting, its transcript and screenshots")
                         .accessibilityLabel("Continue in \(agentName)")
                 }

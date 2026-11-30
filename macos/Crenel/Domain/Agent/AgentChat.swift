@@ -65,14 +65,38 @@ struct AgentChatMessage: Identifiable, Codable, Equatable, Sendable {
     var text: String
     /// What the agent did on the way ("Read meeting.md").
     var steps: [String]
+    /// Screenshots attached to the message, as file names in `screenshots/`.
+    var attachments: [String]
     var createdAt: Date
 
-    init(id: UUID = UUID(), role: Role, text: String, steps: [String] = [], createdAt: Date = Date()) {
+    init(id: UUID = UUID(), role: Role, text: String, steps: [String] = [], attachments: [String] = [], createdAt: Date = Date()) {
         self.id = id
         self.role = role
         self.text = text
         self.steps = steps
+        self.attachments = attachments
         self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, role, text, steps, attachments, createdAt }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        role = try container.decode(Role.self, forKey: .role)
+        text = try container.decode(String.self, forKey: .text)
+        steps = try container.decodeIfPresent([String].self, forKey: .steps) ?? []
+        attachments = try container.decodeIfPresent([String].self, forKey: .attachments) ?? []
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+    }
+
+    /// Screenshot files a text points at: `screenshots/001-00-12.png`, in order, once each.
+    static func screenshotReferences(in text: String) -> [String] {
+        var seen = Set<String>()
+        return text.matches(of: /screenshots\/([A-Za-z0-9._-]+\.png)/).compactMap { match in
+            let name = String(match.1)
+            return seen.insert(name).inserted ? name : nil
+        }
     }
 }
 

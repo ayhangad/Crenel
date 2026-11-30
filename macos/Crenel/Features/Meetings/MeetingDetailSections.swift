@@ -233,7 +233,7 @@ struct MeetingSummarySection: View {
                     }
                     .transition(.opacity)
                 } else if let onRewrite {
-                    Button(action: onRewrite) { HudButtonLabel("Rewrite", glyph: .spark) }
+                    Button(action: onRewrite) { HudButtonLabel("Rewrite", glyph: .ai) }
                         .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
                         .disabled(isDisabled)
                         .help("Write the notes again")

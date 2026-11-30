@@ -58,7 +58,8 @@ struct AgentChatTurn: Sendable {
                 "-m", model
             ]
             if resumes, let sessionID {
-                return ["exec", "resume"] + common + ["-c", #"sandbox_mode="read-only""#, sessionID, "-"]
+                return ["exec", "resume"] + common + ["-c", #"sandbox_mode="read-only""#]
+                    + images.map { "--image=\($0.path)" } + [sessionID, "-"]
             }
             return ["exec"] + common + ["--sandbox", "read-only", "--color", "never"]
                 + images.map { "--image=\($0.path)" } + ["-"]

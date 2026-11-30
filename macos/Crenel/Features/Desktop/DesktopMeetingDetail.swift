@@ -276,7 +276,8 @@ struct DesktopMeetingDetail: View {
                 moreMenu
                 exportMenu
                 if stored != nil, appState.meetingAgentTool != nil {
-                    HudButton("Continue in Agent", glyph: .spark, size: .small) { actions.continueInAgent(meeting) }
+                    HudButton("Agent", glyph: .agent, size: .small) { actions.continueInAgent(meeting) }
+                        .fixedSize()
                         .help("Ask about this meeting, its transcript and screenshots, in the Agent window")
                 }
                 HudButton(copied ? "Copied" : "Copy notes", glyph: .copy, key: "⇧⌘C", size: .small) {
@@ -286,6 +287,7 @@ struct DesktopMeetingDetail: View {
                 }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(notesText == nil)
+                .fixedSize()
             }
             // The buttons centre on the title's line without making it taller.
             .frame(height: Hud.Style.page.size - 2 * Hud.Style.page.trim)
@@ -443,7 +445,7 @@ struct DesktopMeetingDetail: View {
             HStack(spacing: 8) {
                 if isProcessing { HudBusy() }
                 Button { actions.retryProcessing(meeting) } label: {
-                    HudButtonLabel(stored.summary == nil ? "Write notes" : "Rewrite", glyph: .spark)
+                    HudButtonLabel(stored.summary == nil ? "Write notes" : "Rewrite", glyph: .ai)
                 }
                 .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
                 .disabled(isProcessing || savingSpeaker)

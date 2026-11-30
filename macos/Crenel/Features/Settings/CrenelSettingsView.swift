@@ -200,16 +200,16 @@ struct AgentSettingsView<Extra: View>: View {
     @State private var keyFailed = false
     /// Codex's own model list; empty while loading or when Codex isn't installed.
     @State private var codexModels: [AgentModelOption] = []
-    @State private var installedTools: Set<CLIAgentTool> = []
+    @State private var showsModels = false
 
     private var provider: AgentProviderKind { model.preferences.agent.provider }
 
     var body: some View {
-        SettingsPageHeader(glyph: .spark, title: "AI", sentence: "One provider for writing, one for voice.")
+        SettingsPageHeader(glyph: .ai, title: "AI", sentence: "One provider for writing, one for voice.")
 
         SettingsCard {
             SettingsGroup("General AI") {
-                SettingsRow(glyph: .spark, title: "Provider", detail: providerDetail) {
+                SettingsRow(glyph: .ai, title: "Provider", detail: providerDetail) {
                     providerStatus
                     HudSelect(selection: providerBinding, options: providerOptions)
                         .accessibilityLabel("General AI provider")
@@ -243,6 +243,10 @@ struct AgentSettingsView<Extra: View>: View {
                             show(result)
                         }
                     )
+                case .claudeCode, .codex:
+                    if let tool = CLIAgentTool.allCases.first(where: { $0.kind == provider }) {
+                        modelRow(tool)
+                    }
                 default:
                     EmptyView()
                 }
@@ -261,6 +265,9 @@ struct AgentSettingsView<Extra: View>: View {
                 onDeviceStatus = await actions.onDeviceModelStatus()
             }
             .task(id: provider) {
+                if provider == .codex, codexModels.isEmpty { codexModels = await AgentModelCatalog.codexModels() }
+            }
+            .task(id: provider) {
                 keyMessage = nil
                 let kind = provider
                 guard let tool = CLIAgentTool.allCases.first(where: { $0.kind == kind }) else { toolInstalled = nil; return }
@@ -268,37 +275,36 @@ struct AgentSettingsView<Extra: View>: View {
                 toolInstalled = await Task.detached { CLIToolLocator.locate(tool) != nil }.value
             }
 
-            SettingsGroup("Agent models") {
-                SettingsRow(glyph: .spark, title: "Claude Code",
-                            detail: installedTools.contains(.claudeCode) ? Text("Always the newest of the family") : Text("Not installed")) {
-                    HudSelect(selection: Binding(
-                        get: { AgentModelCatalog.resolvedModel(for: .claudeCode, saved: model.preferences.agent.claudeCodeModelID, codex: []) },
-                        set: { model.preferences.agent.claudeCodeModelID = $0; model.save(actions) }
-                    ), options: AgentModelCatalog.claude.map { ($0.id, $0.title) })
-                    .disabled(!installedTools.contains(.claudeCode))
-                    .accessibilityLabel("Claude Code model")
-                }
-                SettingsRow(title: "Codex",
-                            detail: codexModels.isEmpty ? Text(installedTools.contains(.codex) ? "Reading Codex’s models…" : "Not installed")
-                                : Text("From Codex’s own list, newest first")) {
-                    if !codexModels.isEmpty {
-                        let current = AgentModelCatalog.resolvedModel(for: .codex, saved: model.preferences.agent.codexModelID, codex: codexModels)
-                        HudSelect(selection: Binding(
-                            get: { current },
-                            set: { model.preferences.agent.codexModelID = $0; model.save(actions) }
-                        ), options: codexModels.map { ($0.id, $0.title) })
-                        .accessibilityLabel("Codex model")
-                    }
-                }
-            }
-            .task {
-                installedTools = await Task.detached {
-                    Set(CLIAgentTool.allCases.filter { CLIToolLocator.locate($0) != nil })
-                }.value
-                if installedTools.contains(.codex) { codexModels = await AgentModelCatalog.codexModels() }
-            }
 
             extra()
+        }
+    }
+
+    // MARK: Model
+
+    /// The chosen agent's model; the same list the Agent window shows. Meeting notes and new
+    /// Agent chats use it.
+    @ViewBuilder
+    private func modelRow(_ tool: CLIAgentTool) -> some View {
+        let options = AgentModelCatalog.options(for: tool, codex: codexModels)
+        let saved = tool == .claudeCode ? model.preferences.agent.claudeCodeModelID : model.preferences.agent.codexModelID
+        let current = AgentModelCatalog.resolvedModel(for: tool, saved: saved, codex: codexModels)
+        let detail = options.first { $0.id == current }?.detail
+        SettingsRow(title: "Model", detail: detail.map { Text(verbatim: $0) } ?? Text("For notes, tasks and the Agent")) {
+            if options.isEmpty {
+                HudSpinner()
+            } else {
+                AgentModelPill(tool: tool, title: AgentModelCatalog.title(of: current, tool: tool, codex: codexModels),
+                               isOpen: showsModels) { showsModels.toggle() }
+                    .popover(isPresented: $showsModels, arrowEdge: .bottom) {
+                        AgentModelMenu(tools: [tool], tool: tool, canChangeTool: false, models: options, selected: current) { id in
+                            if tool == .claudeCode { model.preferences.agent.claudeCodeModelID = id }
+                            else { model.preferences.agent.codexModelID = id }
+                            model.save(actions)
+                            showsModels = false
+                        }
+                    }
+            }
         }
     }
 

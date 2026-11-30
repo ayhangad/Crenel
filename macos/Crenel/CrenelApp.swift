@@ -17,7 +17,7 @@ struct CrenelApp: App {
                 appDelegate.showDesktop()
             }
 
-            Button("Open Agent", systemImage: "sparkles") {
+            Button("Open Agent", systemImage: "text.bubble") {
                 appDelegate.showAgentWindow()
             }
 

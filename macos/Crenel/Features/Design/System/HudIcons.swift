@@ -7,9 +7,10 @@ import SwiftUI
 enum HudGlyph: String, CaseIterable, Sendable {
     case calendar, queue, mic, micOff, speaker, video, window, pin, history, tape, repeats
     case record, stop, chevronRight, chevronLeft, chevronDown, arrowRight, plus, close
-    case spark, link, bell, place, transcript, sliders, shield, warning, people, keyboard
+    case link, bell, place, transcript, sliders, shield, warning, people, keyboard
     case edit, copy, trash, more, play, pause, waveform, search, archive, accessibility
     case sun, gauge, clock, globe, share, download, camera, screenshot
+    case agent, ai
 
     /// True when the glyph has a lit, solid form (`f-*`).
     var hasSolid: Bool { HudGlyphArt.solid[self] != nil }
@@ -86,7 +87,6 @@ enum HudGlyphArt {
         .arrowRight: [stroke("M2.75 8H13M9 4L13 8L9 12")],
         .plus: [stroke("M8 3V13M3 8H13")],
         .close: [stroke("M4.25 4.25L11.75 11.75M11.75 4.25L4.25 11.75")],
-        .spark: [stroke("M8 1.75L9.5 6.5L14.25 8L9.5 9.5L8 14.25L6.5 9.5L1.75 8L6.5 6.5Z")],
         .link: [stroke("M9.75 2.25H13.75V6.25M13.25 2.75L7.75 8.25M11.75 9.75V13.75H2.25V4.25H6.25")],
         .bell: [stroke("M3.75 11.25V6.5L6 3.25H10L12.25 6.5V11.25L13.5 12.5H2.5Z"), stroke("M6.75 14.25H9.25")],
         .place: [stroke("M8 14.25L3.25 9V5.25L5.75 2.25H10.25L12.75 5.25V9Z"), rect(7, 5.25, 2, 2)],
@@ -115,6 +115,20 @@ enum HudGlyphArt {
         .globe: [stroke("M5.5 1.75H10.5L14.25 5.5V10.5L10.5 14.25H5.5L1.75 10.5V5.5ZM1.75 8H14.25M8 1.75L10.5 8L8 14.25L5.5 8Z")],
         .share: [stroke("M8 10V2.5M5.25 5.25L8 2.5L10.75 5.25M4.75 7.25H2.25V13.75H13.75V7.25H11.25")],
         .download: [stroke("M8 2.25V10.5M5.25 7.75L8 10.5L10.75 7.75M2.25 13.75H13.75")],
+        // The agent (chat) icon: a speech bubble with Crenel's notch in its top edge.
+        .agent: [
+            stroke("M2.25 2.75H5.75L6.75 4.25H9.25L10.25 2.75H13.75V10.75H8.75L5.75 13.25V10.75H2.25Z"),
+            rect(5.25, 6.75, 1.5, 1.5), rect(9.25, 6.75, 1.5, 1.5)
+        ],
+        // AI: a magic wand in our line language (square caps, 45° ends, pixel glints): a
+        // diagonal wand with a band near its tip, a plus glint either side and one spark.
+        .ai: [
+            stroke("M1.4 12.85L12.85 1.4L14.6 3.15L3.15 14.6Z"),
+            stroke("M9.6 4.65L11.35 6.4"),
+            stroke("M3.75 2.75V5.75M2.25 4.25H5.25"),
+            stroke("M12.5 9.75V12.75M11 11.25H14"),
+            rect(7.25, 1.25, 1.5, 1.5)
+        ],
         .screenshot: [
             stroke("M1.75 5V1.75H5M11 1.75H14.25V5M14.25 11V14.25H11M5 14.25H1.75V11"),
             stroke("M5.75 5.75H7L7.5 4.75H8.5L9 5.75H10.25V10.25H5.75Z"),
@@ -139,7 +153,6 @@ enum HudGlyphArt {
         .video: [fill("M2.5 3.75H9.75L11 5V11L9.75 12.25H2.5L1.25 11V5ZM11.75 6.75L14.75 4.75V11.25L11.75 9.25Z")],
         .tape: [fill("M2.5 2.5H13.5L15 4V13.5H1V4ZM3.5 5.5H6.5V8.5H3.5ZM9.5 5.5H12.5V8.5H9.5ZM5 13.5L5.75 11H10.25L11 13.5Z")],
         .transcript: [fill("M2.5 1H9.75L13.5 4.75V15H2.5ZM5 7.5H11V9H5ZM5 10.5H9V12H5Z")],
-        .spark: [fill("M8 .75L9.9 6.1L15.25 8L9.9 9.9L8 15.25L6.1 9.9L.75 8L6.1 6.1Z")],
         .keyboard: [fill("M2 3H14L15 4V12L14 13H2L1 12V4ZM3.75 5.75H5.25V7.25H3.75ZM6.25 5.75H7.75V7.25H6.25ZM8.75 5.75H10.25V7.25H8.75ZM11.25 5.75H12.75V7.25H11.25ZM4.5 9H11.5V10.5H4.5Z")],
         .accessibility: [rect(6.75, 0.75, 2.5, 2.5), stroke("M2.5 5.5H13.5M8 5.5V9.5M8 9.5L5.25 14.5M8 9.5L10.75 14.5", width: 2.25)],
         .gauge: [fill("M2.25 12.75L1.25 8.75L2.75 4.5L6 1.75H10L13.25 4.5L14.75 8.75L13.75 12.75ZM7.25 9.5L10.6 5.4L11.4 6L8.6 10.5Z")],

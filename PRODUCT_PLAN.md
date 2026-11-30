@@ -358,6 +358,17 @@ Kullanıcı isteği (2026-11-30). Karar: yayın yalnızca kullanıcı onayıyla 
 - [x] Agent penceresinde transkript paneli: her ekran görüntüsü çekildiği anda konuşulanın altında,
   tıklayınca büyük önizleme, üstüne gelince "Ask" ile mesaja eklenir. Yanıtlardaki görüntüler de
   tıklanınca büyür. — ✅ 2026-11-30 (render incelendi; otomatik test)
+- [x] Kullanıcı geri bildirimi (2026-11-30): yıldız ikonu her yerden kalktı. Sohbet ve agent için üst
+  kenarında çentik olan konuşma balonu (`.agent`); genel AI için gerçek setlerdeki (Lucide
+  wand-sparkles) örnekten uygulamanın çizgi diliyle çizilmiş sihirli değnek (`.ai`). — ✅ 2026-11-30
+- [x] Agent penceresi Mobbin'deki sohbet ekranlarına göre yeniden düzenlendi: sekmeler kalktı
+  (sohbetler kenar çubuğunda), üstte tek satır (sohbet adı menüsü, toplantı adı, transkript
+  düğmesi), model seçici yazma kutusunun alt satırında; açılınca agent seçimi ve her modelin
+  açıklaması. Ekran görüntüleri mesajlarda küçük resim: paylaşılanlar kartında, eklenenler
+  kullanıcı mesajının üstünde, agent'ın adını verdikleri yanıtın altında; tıklayınca büyür.
+  Yazma kutusundan toplantının ekran görüntüleri eklenebilir. — ✅ 2026-11-30 (render incelendi; otomatik test)
+- [x] Ayarlar › AI: iki ayrı model seçici kalktı; seçili sağlayıcı Claude Code ya da Codex ise altında tek
+  "Model" satırı, aynı model listesiyle. — ✅ 2026-11-30
 - [ ] 1.7 yayını. — Kullanıcı onayı bekleniyor.
 
 ### C8 — Gerçek cihaz kabulü

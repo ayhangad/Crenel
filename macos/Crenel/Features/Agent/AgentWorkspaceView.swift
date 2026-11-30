@@ -54,8 +54,8 @@ extension NSApplication {
 
 // MARK: - Workspace
 
-/// The Agent window: meetings and their chats on the left; the open chat's tabs, model and
-/// conversation on the right.
+/// The Agent window: meetings and their chats on the left, the open chat in the middle, the
+/// meeting's transcript with its screenshots on the right.
 struct AgentWorkspaceView: View {
     @ObservedObject var model: AgentWorkspaceModel
     @EnvironmentObject private var appState: AppState
@@ -108,19 +108,45 @@ struct AgentWorkspaceView: View {
 private struct AgentSidebar: View {
     @ObservedObject var model: AgentWorkspaceModel
     let meetings: [StoredMeeting]
+    @State private var hoveringNew = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                HudIcon(.spark, size: 14, solid: true).foregroundStyle(Hud.Ink.mark)
+                HudIcon(.agent, size: 14).foregroundStyle(Hud.Ink.mark)
                 Text("Agent").hudTrimmed(.title)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
-            .padding(.top, 46)
+            .padding(.top, 48)
+            .padding(.bottom, 14)
+
+            Button {
+                guard let meeting = model.selectedMeetingID else { return }
+                Task { await model.newChat(for: meeting) }
+            } label: {
+                HStack(spacing: 8) {
+                    HudIcon(.plus, size: 12)
+                    Text("New chat").hud(.label, Hud.Ink.ink1)
+                    Spacer(minLength: 0)
+                    Text(verbatim: "⌘N").hud(.micro, Hud.Ink.ink4)
+                }
+                .foregroundStyle(Hud.Ink.ink1)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color(white: 1, opacity: hoveringNew ? 0.09 : 0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Hud.Layer.ring))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hoveringNew = $0 }
+            .keyboardShortcut("n", modifiers: .command)
+            .disabled(model.selectedMeetingID == nil || model.availableTools.isEmpty)
+            .padding(.horizontal, 10)
             .padding(.bottom, 18)
 
-            Text("Meetings · \(meetings.count)").hudTrimmed(.section)
+            Text("Meetings").hudTrimmed(.section)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
 
@@ -150,16 +176,17 @@ private struct AgentMeetingRow: View {
             Button {
                 Task { await model.select(meeting: meeting.id) }
             } label: {
-                HStack(spacing: 10) {
-                    HudIcon(isSelected ? .chevronDown : .chevronRight, size: 11).foregroundStyle(Hud.Ink.ink3)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: meeting.title).hud(.body, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink2).lineLimit(1)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: meeting.title).hud(.body, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink2).lineLimit(1)
+                    HStack(spacing: 6) {
                         Text(verbatim: Self.date(meeting.startedAt)).hud(.micro, Hud.Ink.ink3).lineLimit(1)
+                        if let count = meeting.screenshots?.count, count > 0 {
+                            HudIcon(.screenshot, size: 10).foregroundStyle(Hud.Ink.ink4)
+                            Text(verbatim: "\(count)").hud(.micro, Hud.Ink.ink4)
+                        }
                     }
-                    Spacer(minLength: 0)
-                    let count = model.chats(of: meeting.id).count
-                    if count > 0 { Text(verbatim: "\(count)").hud(.micro, Hud.Ink.ink3) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -173,21 +200,6 @@ private struct AgentMeetingRow: View {
                 ForEach(model.chats(of: meeting.id).reversed()) { chat in
                     AgentChatRow(model: model, chat: chat)
                 }
-                Button {
-                    Task { await model.newChat(for: meeting.id) }
-                } label: {
-                    HStack(spacing: 8) {
-                        HudIcon(.plus, size: 11)
-                        Text("New chat").hud(.meta, Hud.Ink.ink3)
-                    }
-                    .foregroundStyle(Hud.Ink.ink3)
-                    .padding(.leading, 30)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(model.availableTools.isEmpty)
             }
         }
     }
@@ -213,17 +225,20 @@ private struct AgentChatRow: View {
             model.selectedChatID = chat.id
         } label: {
             HStack(spacing: 8) {
-                if model.running.contains(chat.id) {
-                    HudLamp(.teal, loop: .pulse).frame(width: 11)
-                } else {
-                    HudIcon(.transcript, size: 11).foregroundStyle(isSelected ? Hud.Ink.ink2 : Hud.Ink.ink4)
+                Group {
+                    if model.running.contains(chat.id) {
+                        HudLamp(.teal, loop: .pulse)
+                    } else {
+                        Capsule().fill(isSelected ? Hud.Ink.ink2 : Hud.Ink.ink5).frame(width: 2, height: 12)
+                    }
                 }
+                .frame(width: 10)
                 Text(verbatim: chat.title).hud(.meta, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink2).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 30)
+            .padding(.leading, 14)
             .padding(.trailing, 10)
-            .padding(.vertical, 6)
+            .frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(isSelected ? Hud.Ink.selected : (hovering ? Hud.Ink.hover : .clear)))
             .contentShape(Rectangle())
@@ -231,6 +246,8 @@ private struct AgentChatRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .contextMenu {
+            Button("Open in Terminal") { model.openInTerminal(chat) }
+            Divider()
             Button("Delete chat", role: .destructive) { model.delete(chat) }
         }
     }
@@ -246,14 +263,13 @@ private struct AgentMeetingPane: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                header
-                AgentTabBar(model: model, meetingID: meeting.id)
+                topBar
                 Rectangle().fill(Hud.Layer.ring).frame(height: 1)
                 if let chat = model.selectedChat {
-                    AgentConversation(model: model, chat: chat, folder: folder)
+                    AgentConversation(model: model, chat: chat, meeting: meeting, folder: folder)
                 } else {
-                    AgentEmptyState(glyph: .spark, title: "Ask about this meeting",
-                                    message: "Start a chat: the agent reads the transcript and screenshots first.") {
+                    AgentEmptyState(glyph: .agent, title: "Ask about this meeting",
+                                    message: "The agent reads the transcript and screenshots first, then asks what you need.") {
                         HudButton("New chat", glyph: .plus, kind: .primary) { Task { await model.newChat(for: meeting.id) } }
                             .disabled(model.availableTools.isEmpty)
                     }
@@ -271,132 +287,40 @@ private struct AgentMeetingPane: View {
         .task(id: meeting.id) { folder = await model.folder(of: meeting.id) }
     }
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: meeting.title).hudTrimmed(.hero).truncationMode(.tail)
-                HStack(spacing: 6) {
-                    HudChip(AgentMeetingRow.date(meeting.startedAt), style: .tag) { HudIcon(.calendar, size: 11) }
-                    HudChip(DesktopFormat.minutes(meeting.duration), style: .tag) { HudIcon(.clock, size: 11) }
-                    if let count = meeting.screenshots?.count, count > 0 {
-                        HudChip("\(count) screenshot\(count == 1 ? "" : "s")", style: .tag) { HudIcon(.screenshot, size: 11) }
-                    }
-                }
-            }
-            Spacer(minLength: 12)
-            HudIconButton(.transcript, framed: true, small: true, isOn: model.showsTranscript,
-                          help: model.showsTranscript ? "Hide transcript" : "Show transcript") {
-                model.showsTranscript.toggle()
-            }
+    /// One line: the chat's name (its menu), the meeting it's about, the transcript switch.
+    private var topBar: some View {
+        HStack(spacing: 10) {
             if let chat = model.selectedChat {
-                AgentModelPicker(model: model, chat: chat)
                 Menu {
+                    Button("New chat") { Task { await model.newChat(for: meeting.id) } }
                     Button("Open in Terminal") { model.openInTerminal(chat) }
                     Button("Show meeting folder") { model.revealFolder(meeting.id) }
                     Divider()
                     Button("Delete chat", role: .destructive) { model.delete(chat) }
                 } label: {
-                    HudIcon(.more, size: 14)
+                    HStack(spacing: 6) {
+                        Text(verbatim: chat.title).hud(.label, Hud.Ink.ink1).lineLimit(1)
+                        HudIcon(.chevronDown, size: 10).foregroundStyle(Hud.Ink.ink3)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
+                    .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .buttonStyle(HudButtonStyle(kind: .iconFramed, size: .small))
-                .fixedSize()
-                .help("More")
-            }
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 40)
-        .padding(.bottom, 16)
-    }
-}
-
-private struct AgentModelPicker: View {
-    @ObservedObject var model: AgentWorkspaceModel
-    let chat: AgentChat
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if model.canChangeTool(chat), model.availableTools.count > 1 {
-                HudSelect(selection: Binding(get: { chat.tool }, set: { model.setTool($0, for: chat.id) }),
-                          options: model.availableTools.map { ($0, $0.displayName) })
-                    .accessibilityLabel("Agent")
-            } else {
-                Text(verbatim: chat.tool.displayName).hud(.label, Hud.Ink.ink3)
-                    .padding(.horizontal, 4)
-            }
-            let options = model.modelOptions(for: chat.tool)
-            if options.isEmpty {
-                Text(verbatim: chat.model).hud(.label, Hud.Ink.ink2)
-            } else {
-                HudSelect(selection: Binding(get: { chat.model }, set: { model.setModel($0, for: chat.id) }),
-                          options: Self.withCurrent(options, chat.model).map { ($0.id, $0.title) })
-                    .help("Model for the next message")
-                    .accessibilityLabel("Model")
-            }
-        }
-    }
-
-    /// A model saved in an older chat stays listed even after it left the catalog.
-    static func withCurrent(_ options: [AgentModelOption], _ current: String) -> [AgentModelOption] {
-        options.contains { $0.id == current } || current.isEmpty ? options : options + [AgentModelOption(id: current, title: current)]
-    }
-}
-
-private struct AgentTabBar: View {
-    @ObservedObject var model: AgentWorkspaceModel
-    let meetingID: UUID
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(model.chats(of: meetingID)) { chat in
-                    AgentTab(model: model, chat: chat)
-                }
-                Button {
-                    Task { await model.newChat(for: meetingID) }
-                } label: {
-                    HudIcon(.plus, size: 12).foregroundStyle(Hud.Ink.ink3).frame(width: 28, height: 28).contentShape(Rectangle())
-                }
                 .buttonStyle(.plain)
-                .help("New chat")
-                .disabled(model.availableTools.isEmpty)
+                .fixedSize()
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
-        }
-    }
-}
-
-private struct AgentTab: View {
-    @ObservedObject var model: AgentWorkspaceModel
-    let chat: AgentChat
-    @State private var hovering = false
-
-    private var isSelected: Bool { model.selectedChatID == chat.id }
-
-    var body: some View {
-        Button {
-            model.selectedChatID = chat.id
-        } label: {
-            HStack(spacing: 7) {
-                if model.running.contains(chat.id) {
-                    HudLamp(.teal, loop: .pulse)
-                }
-                Text(verbatim: chat.title).hud(.label, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink3).lineLimit(1)
-                    .frame(maxWidth: 180)
+            Text(verbatim: meeting.title).hud(.meta, Hud.Ink.ink3).lineLimit(1)
+            Spacer(minLength: 12)
+            HudIconButton(.transcript, small: true, isOn: model.showsTranscript,
+                          help: model.showsTranscript ? "Hide transcript" : "Show transcript") {
+                model.showsTranscript.toggle()
             }
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? Hud.Ink.selected : (hovering ? Hud.Ink.hover : .clear)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(isSelected ? Hud.Layer.ring : .clear))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .contextMenu { Button("Delete chat", role: .destructive) { model.delete(chat) } }
+        .padding(.leading, 16)
+        .padding(.trailing, 14)
+        .frame(height: 52)
     }
 }
 
@@ -405,8 +329,8 @@ private struct AgentTab: View {
 private struct AgentConversation: View {
     @ObservedObject var model: AgentWorkspaceModel
     let chat: AgentChat
+    let meeting: StoredMeeting
     let folder: URL?
-    @FocusState private var focused: Bool
 
     private var isRunning: Bool { model.running.contains(chat.id) }
 
@@ -414,19 +338,21 @@ private struct AgentConversation: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 22) {
+                    LazyVStack(alignment: .leading, spacing: 24) {
                         ForEach(chat.messages) { message in
-                            AgentMessageView(message: message, folder: folder,
-                                             isLive: isRunning && message.id == chat.messages.last(where: { $0.role == .assistant })?.id,
-                                             onOpenImage: { model.preview = $0 })
-                                .id(message.id)
+                            AgentMessageView(
+                                message: message, meeting: meeting, folder: folder,
+                                isLive: isRunning && message.id == chat.messages.last(where: { $0.role == .assistant })?.id,
+                                onOpenImage: { model.preview = $0 }
+                            )
+                            .id(message.id)
                         }
                         if isRunning, chat.messages.last?.role != .assistant {
                             AgentThinking().id("thinking")
                         }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .frame(maxWidth: 760)
+                    .frame(maxWidth: 720)
                     .padding(.horizontal, 32)
                     .padding(.vertical, 28)
                     .frame(maxWidth: .infinity)
@@ -438,22 +364,48 @@ private struct AgentConversation: View {
                 }
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
-            composer
+            AgentComposer(model: model, chat: chat, meeting: meeting, folder: folder)
         }
-        .onAppear { focused = true }
     }
+}
+
+/// The message box: attached screenshots on top, the text, and one line of controls under
+/// it — screenshots on the left; the model and send on the right.
+private struct AgentComposer: View {
+    @ObservedObject var model: AgentWorkspaceModel
+    let chat: AgentChat
+    let meeting: StoredMeeting
+    let folder: URL?
+    @FocusState private var focused: Bool
+    @State private var showsScreenshots = false
+    @State private var showsModels = false
+
+    private var isRunning: Bool { model.running.contains(chat.id) }
+    private var attachments: [String] { model.draftAttachments[chat.id] ?? [] }
 
     private var draft: Binding<String> {
         Binding(get: { model.drafts[chat.id] ?? "" }, set: { model.drafts[chat.id] = $0 })
     }
 
     private var canSend: Bool {
-        !isRunning && !(model.drafts[chat.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isRunning && (!(model.drafts[chat.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
-    private var composer: some View {
+    var body: some View {
         VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !attachments.isEmpty, let folder {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(attachments, id: \.self) { name in
+                                AgentAttachmentTile(url: AgentImageCache.screenshotURL(name, in: folder),
+                                                    onOpen: { model.preview = AgentImageCache.screenshotURL(name, in: folder) },
+                                                    onRemove: { model.detach(name, from: chat.id) })
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                }
                 TextField("", text: draft, prompt: Text(isRunning ? "Working…" : "Ask about this meeting").foregroundStyle(Hud.Ink.ink3),
                           axis: .vertical)
                     .textFieldStyle(.plain)
@@ -462,41 +414,78 @@ private struct AgentConversation: View {
                     .lineLimit(1...8)
                     .focused($focused)
                     .onSubmit { model.send(in: chat.id) }
-                    .padding(.vertical, 6)
                     .accessibilityLabel("Message")
-                if isRunning {
-                    sendButton(glyph: .stop, help: "Stop", enabled: true) { model.stop(chat.id) }
-                } else {
-                    sendButton(glyph: .arrowRight, help: "Send (↩)", enabled: canSend) { model.send(in: chat.id) }
+
+                HStack(spacing: 6) {
+                    Button { showsScreenshots.toggle() } label: {
+                        HStack(spacing: 6) {
+                            HudIcon(.screenshot, size: 13)
+                            if let count = meeting.screenshots?.count, count > 0 {
+                                Text(verbatim: "\(count)").hud(.micro, Hud.Ink.ink3)
+                            }
+                        }
+                        .foregroundStyle(Hud.Ink.ink2)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(Capsule().fill(Color(white: 1, opacity: showsScreenshots ? 0.1 : 0.0)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Attach a screenshot from this meeting")
+                    .disabled((meeting.screenshots ?? []).isEmpty)
+                    .popover(isPresented: $showsScreenshots, arrowEdge: .bottom) {
+                        AgentScreenshotPicker(model: model, chatID: chat.id, meetingID: meeting.id, folder: folder)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    AgentModelPill(tool: chat.tool,
+                                   title: AgentModelCatalog.title(of: chat.model, tool: chat.tool, codex: model.codexModels),
+                                   isOpen: showsModels) { showsModels.toggle() }
+                        .popover(isPresented: $showsModels, arrowEdge: .bottom) {
+                            AgentModelMenu(
+                                tools: model.availableTools,
+                                tool: chat.tool,
+                                canChangeTool: model.canChangeTool(chat),
+                                models: model.modelOptions(for: chat.tool),
+                                selected: chat.model,
+                                onTool: { model.setTool($0, for: chat.id) },
+                                onModel: { model.setModel($0, for: chat.id); showsModels = false }
+                            )
+                        }
+
+                    if isRunning {
+                        sendButton(glyph: .stop, help: "Stop", enabled: true) { model.stop(chat.id) }
+                    } else {
+                        sendButton(glyph: .arrowRight, help: "Send (↩)", enabled: canSend) { model.send(in: chat.id) }
+                    }
                 }
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 1, opacity: focused ? 0.07 : 0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color(white: 1, opacity: focused ? 0.12 : 0.07)))
+            .padding(.top, 14)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 1, opacity: focused ? 0.065 : 0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color(white: 1, opacity: focused ? 0.13 : 0.08)))
+            .contentShape(Rectangle())
+            .onTapGesture { focused = true }
 
-            HStack(spacing: 6) {
-                HudIcon(.shield, size: 10)
-                Text("\(chat.tool.displayName) · \(AgentModelCatalog.title(of: chat.model, tool: chat.tool, codex: model.codexModels)) · reads this meeting’s files only · ⌥↩ new line")
-                    .hud(.micro, Hud.Ink.ink4)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Hud.Ink.ink4)
+            Text("The agent only reads this meeting’s files · ⌥↩ new line")
+                .hud(.micro, Hud.Ink.ink4)
         }
-        .frame(maxWidth: 760)
+        .frame(maxWidth: 720)
         .padding(.horizontal, 32)
-        .padding(.bottom, 20)
+        .padding(.bottom, 18)
         .padding(.top, 4)
         .frame(maxWidth: .infinity)
+        .onAppear { focused = true }
     }
 
     private func sendButton(glyph: HudGlyph, help: LocalizedStringKey, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HudIcon(glyph, size: 13)
+            HudIcon(glyph, size: 12)
                 .rotationEffect(glyph == .arrowRight ? .degrees(-90) : .zero)
                 .foregroundStyle(enabled ? Hud.Ink.onKey : Hud.Ink.ink3)
-                .frame(width: 30, height: 30)
+                .frame(width: 28, height: 28)
                 .background(Circle().fill(enabled ? Hud.Ink.ink1 : Color(white: 1, opacity: 0.08)))
                 .contentShape(Circle())
         }
@@ -507,8 +496,170 @@ private struct AgentConversation: View {
     }
 }
 
+// MARK: - Model picker
+
+/// The model in the message box: "Sonnet ⌄", with the tool it runs on in small.
+struct AgentModelPill: View {
+    let tool: CLIAgentTool
+    let title: String
+    var isOpen = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(verbatim: title).hud(.label, Hud.Ink.ink1).lineLimit(1)
+                Text(verbatim: tool.displayName).hud(.micro, Hud.Ink.ink3).lineLimit(1)
+                HudIcon(.chevronDown, size: 10).foregroundStyle(Hud.Ink.ink3)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Capsule().fill(Color(white: 1, opacity: isOpen ? 0.1 : (hovering ? 0.07 : 0))))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Model")
+        .accessibilityLabel("Model: \(title), \(tool.displayName)")
+    }
+}
+
+/// The model list: the agent on top (while it can still change), then each model with what
+/// it's good at, the chosen one ticked.
+struct AgentModelMenu: View {
+    var tools: [CLIAgentTool]
+    var tool: CLIAgentTool
+    var canChangeTool: Bool
+    var models: [AgentModelOption]
+    var selected: String
+    var onTool: (CLIAgentTool) -> Void = { _ in }
+    let onModel: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if tools.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(tools, id: \.self) { option in
+                        Button { onTool(option) } label: {
+                            Text(verbatim: option.displayName)
+                                .hud(.label, option == tool ? Hud.Ink.ink1 : Hud.Ink.ink3)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 28)
+                                .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(option == tool ? Color(white: 1, opacity: 0.1) : .clear))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canChangeTool && option != tool)
+                    }
+                }
+                .padding(3)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(white: 1, opacity: 0.05)))
+                .padding(8)
+                if !canChangeTool {
+                    Text("This chat stays on \(tool.displayName). Start a new chat to switch.")
+                        .hud(.micro, Hud.Ink.ink3)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 6)
+                }
+                Rectangle().fill(Hud.Layer.ring).frame(height: 1)
+            }
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(models) { option in
+                        AgentModelRow(option: option, isSelected: option.id == selected) { onModel(option.id) }
+                    }
+                }
+                .padding(6)
+            }
+            .frame(maxHeight: 340)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 300)
+        .background(Hud.Layer.sheet)
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct AgentModelRow: View {
+    let option: AgentModelOption
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: option.title).hud(.body, Hud.Ink.ink1)
+                    if let detail = option.detail {
+                        Text(verbatim: detail).hud(.micro, Hud.Ink.ink3).lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 8)
+                if isSelected {
+                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hud.Ink.ink1)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Hud.Ink.hover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The meeting's screenshots to attach: a grid, each with its time.
+private struct AgentScreenshotPicker: View {
+    @ObservedObject var model: AgentWorkspaceModel
+    let chatID: UUID
+    let meetingID: UUID
+    let folder: URL?
+    @State private var shots: [(name: String, offset: TimeInterval)] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Attach a screenshot").hud(.label, Hud.Ink.ink2)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 10)], spacing: 10) {
+                    ForEach(shots, id: \.name) { shot in
+                        let attached = (model.draftAttachments[chatID] ?? []).contains(shot.name)
+                        Button {
+                            if attached { model.detach(shot.name, from: chatID) } else { model.attach(shot.name, to: chatID) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                if let folder {
+                                    AgentThumbnailImage(url: AgentImageCache.screenshotURL(shot.name, in: folder))
+                                        .frame(width: 120, height: 75)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .strokeBorder(attached ? Hud.Ink.ok : Hud.Layer.ring, lineWidth: attached ? 2 : 1))
+                                }
+                                Text(verbatim: TranscriptTextFormatter.timestamp(shot.offset)).hud(.micro, attached ? Hud.Ink.ok : Hud.Ink.ink3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+        }
+        .padding(12)
+        .frame(width: 280)
+        .background(Hud.Layer.sheet)
+        .preferredColorScheme(.dark)
+        .task { shots = await model.screenshots(of: meetingID) }
+    }
+}
+
+// MARK: - Messages
+
 private struct AgentMessageView: View {
     let message: AgentChatMessage
+    let meeting: StoredMeeting
     let folder: URL?
     let isLive: Bool
     var onOpenImage: (URL) -> Void = { _ in }
@@ -516,20 +667,26 @@ private struct AgentMessageView: View {
     var body: some View {
         switch message.role {
         case .user:
-            HStack {
-                Spacer(minLength: 80)
-                Text(verbatim: message.text)
-                    .font(Hud.font(13.5, .regular))
-                    .foregroundStyle(Hud.Ink.ink1)
-                    .lineSpacing(4)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(white: 1, opacity: 0.08)))
+            VStack(alignment: .trailing, spacing: 8) {
+                if !message.attachments.isEmpty, let folder {
+                    thumbnails(message.attachments, folder: folder, size: CGSize(width: 168, height: 105))
+                }
+                if !message.text.isEmpty {
+                    Text(verbatim: message.text)
+                        .font(Hud.font(13.5, .regular))
+                        .foregroundStyle(Hud.Ink.ink1)
+                        .lineSpacing(4)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color(white: 1, opacity: 0.08)))
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.leading, 80)
         case .assistant:
             HStack(alignment: .top, spacing: 12) {
-                HudIcon(.spark, size: 13, solid: true)
+                HudIcon(.agent, size: 13)
                     .foregroundStyle(isLive ? Hud.Ink.mark : Hud.Ink.ink3)
                     .frame(width: 24, height: 24)
                     .background(Circle().fill(Color(white: 1, opacity: 0.05)))
@@ -541,18 +698,20 @@ private struct AgentMessageView: View {
                         AgentThinking(inline: true)
                     } else {
                         AgentMarkdownView(text: message.text, folder: folder, onOpenImage: onOpenImage)
+                        let mentioned = mentionedScreenshots
+                        if !mentioned.isEmpty, let folder {
+                            thumbnails(mentioned, folder: folder, size: CGSize(width: 200, height: 125))
+                        }
                     }
                 }
                 .padding(.top, 3)
             }
         case .context:
-            HStack(spacing: 8) {
-                Rectangle().fill(Hud.Layer.ring).frame(height: 1)
-                HudIcon(.transcript, size: 11)
-                Text(verbatim: message.text).hud(.micro, Hud.Ink.ink3).fixedSize()
-                Rectangle().fill(Hud.Layer.ring).frame(height: 1)
+            if message.text == "Stopped" {
+                Text("Stopped").hud(.micro, Hud.Ink.ink3).frame(maxWidth: .infinity)
+            } else {
+                contextCard
             }
-            .foregroundStyle(Hud.Ink.ink3)
         case .error:
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 HudStatusShape(.err)
@@ -561,6 +720,77 @@ private struct AgentMessageView: View {
             }
             .padding(.leading, 36)
         }
+    }
+
+    /// What the agent got: the notes and every screenshot, as tiles.
+    private var contextCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HudIcon(.transcript, size: 12).foregroundStyle(Hud.Ink.ink3)
+                Text("Shared with the agent").hud(.micro, Hud.Ink.ink3)
+                Text(verbatim: "meeting.md").hud(.micro, Hud.Ink.ink2)
+                    .padding(.horizontal, 6).frame(height: 18)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color(white: 1, opacity: 0.06)))
+                Spacer(minLength: 0)
+            }
+            let names = (meeting.screenshots ?? []).flatMap(\.fileNames)
+            if !names.isEmpty, let folder {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    thumbnails(names, folder: folder, size: CGSize(width: 112, height: 70))
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 1, opacity: 0.03)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Hud.Layer.ring))
+    }
+
+    /// Screenshots the answer names without showing them as images.
+    private var mentionedScreenshots: [String] {
+        let shown = Set(AgentMarkdownBlock.parse(message.text).compactMap { block -> String? in
+            if case .image(_, let path) = block { return URL(fileURLWithPath: path).lastPathComponent }
+            return nil
+        })
+        let known = Set((meeting.screenshots ?? []).flatMap(\.fileNames))
+        return AgentChatMessage.screenshotReferences(in: message.text).filter { !shown.contains($0) && known.contains($0) }
+    }
+
+    private func thumbnails(_ names: [String], folder: URL, size: CGSize) -> some View {
+        HStack(spacing: 8) {
+            ForEach(names, id: \.self) { name in
+                let url = AgentImageCache.screenshotURL(name, in: folder)
+                Button { onOpenImage(url) } label: {
+                    AgentThumbnailImage(url: url)
+                        .frame(width: size.width, height: size.height)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color(white: 1, opacity: 0.08)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(AgentPressStyle())
+                .help("Open large")
+            }
+        }
+    }
+}
+
+/// A tile that lifts a little on hover and press.
+struct AgentPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        AgentPressBody(configuration: configuration)
+    }
+}
+
+private struct AgentPressBody: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : (hovering ? 1.02 : 1))
+            .shadow(color: .black.opacity(hovering ? 0.45 : 0), radius: 10, y: 4)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.14), value: hovering)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

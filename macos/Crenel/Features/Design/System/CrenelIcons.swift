@@ -338,7 +338,7 @@ extension CrenelGlyph {
         case .chevronRight: .chevronRight
         case .plus: .plus
         case .close: .close
-        case .sparkle: .spark
+        case .sparkle: .ai
         case .arrowUpRight: .link
         case .bell: .bell
         default: nil

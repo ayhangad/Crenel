@@ -589,7 +589,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         case .general: .sun
         case .dictation: .waveform
         case .tasks: .queue
-        case .ai: .spark
+        case .ai: .ai
         case .calendar: .calendar
         case .recording: .mic
         case .data: .archive

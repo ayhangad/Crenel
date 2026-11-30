@@ -25,6 +25,8 @@ final class AgentWorkspaceModel: ObservableObject {
     @Published private(set) var codexModels: [AgentModelOption] = []
     @Published private(set) var isLoaded = false
     @Published var drafts: [UUID: String] = [:]
+    /// Screenshots waiting to go with the next message, per chat.
+    @Published var draftAttachments: [UUID: [String]] = [:]
     /// The transcript beside the chat.
     @Published var showsTranscript = true
     /// A screenshot shown over the whole window.
@@ -124,13 +126,16 @@ final class AgentWorkspaceModel: ObservableObject {
     func send(in chatID: UUID) {
         guard let meetingID = meeting(of: chatID), !running.contains(chatID) else { return }
         let text = (drafts[chatID] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let attachments = draftAttachments[chatID] ?? []
+        guard !text.isEmpty || !attachments.isEmpty else { return }
         drafts[chatID] = ""
+        draftAttachments[chatID] = []
         mutate(chatID) { chat in
-            if chat.title == AgentChat.untitled { chat.title = AgentChat.title(for: text) }
-            chat.messages.append(AgentChatMessage(role: .user, text: text))
+            if chat.title == AgentChat.untitled { chat.title = AgentChat.title(for: text.isEmpty ? "Screenshots" : text) }
+            chat.messages.append(AgentChatMessage(role: .user, text: text, attachments: attachments))
         }
-        startTurn(chatID: chatID, meetingID: meetingID, prompt: text)
+        startTurn(chatID: chatID, meetingID: meetingID, prompt: Self.prompt(text, attachments: attachments),
+                  attachments: attachments)
     }
 
     func stop(_ chatID: UUID) {
@@ -172,19 +177,41 @@ final class AgentWorkspaceModel: ObservableObject {
         return loaded
     }
 
-    /// "Ask" on a screenshot: the open chat's message starts with it.
+    /// "Ask" on a screenshot: it goes with the open chat's next message.
     func askAbout(screenshot fileName: String, at offset: TimeInterval) {
         guard let chatID = selectedChatID else { return }
-        let reference = "The screenshot at \(TranscriptTextFormatter.timestamp(offset)) (screenshots/\(fileName)): "
-        let current = drafts[chatID] ?? ""
-        drafts[chatID] = current.isEmpty ? reference : current + "\n" + reference
+        attach(fileName, to: chatID)
+    }
+
+    func attach(_ fileName: String, to chatID: UUID) {
+        var list = draftAttachments[chatID] ?? []
+        if !list.contains(fileName) { list.append(fileName) }
+        draftAttachments[chatID] = list
+    }
+
+    func detach(_ fileName: String, from chatID: UUID) {
+        draftAttachments[chatID]?.removeAll { $0 == fileName }
+    }
+
+    /// The meeting's screenshot files with their times, oldest first.
+    func screenshots(of meetingID: UUID) async -> [(name: String, offset: TimeInterval)] {
+        let folder = await dependencies.meetingFolder(meetingID)
+        return MeetingScreenshotStore.load(from: folder).flatMap { shot in shot.fileNames.map { ($0, shot.offset) } }
+    }
+
+    /// The prompt for a message with screenshots: they're named so the agent opens them.
+    nonisolated static func prompt(_ text: String, attachments: [String]) -> String {
+        guard !attachments.isEmpty else { return text }
+        let files = attachments.map { "screenshots/\($0)" }.joined(separator: ", ")
+        let body = text.isEmpty ? "Look at these screenshots." : text
+        return body + "\n\n(Attached screenshot\(attachments.count == 1 ? "" : "s"): \(files). Open and look at \(attachments.count == 1 ? "it" : "them").)"
     }
     func openInTerminal(_ chat: AgentChat) { dependencies.openInTerminal(chat) }
     func revealFolder(_ meetingID: UUID) { dependencies.revealFolder(meetingID) }
 
     // MARK: Turns
 
-    private func startTurn(chatID: UUID, meetingID: UUID, prompt: String) {
+    private func startTurn(chatID: UUID, meetingID: UUID, prompt: String, attachments: [String] = []) {
         guard let chat = chat(chatID) else { return }
         guard let executable = tools[chat.tool] else {
             mutate(chatID) { $0.messages.append(AgentChatMessage(role: .error, text: "\(chat.tool.displayName) isn’t installed on this Mac.")) }
@@ -199,11 +226,14 @@ final class AgentWorkspaceModel: ObservableObject {
             let folder = await folderFor(meetingID)
             let resumes = chat.sessionID != nil
             var images: [URL] = []
-            if chat.tool == .codex, !resumes {
-                images = MeetingScreenshotStore.load(from: folder).flatMap { shot in
-                    shot.fileNames.map { folder.appending(path: MeetingScreenshotStore.folderName).appending(path: $0) }
+            if chat.tool == .codex {
+                let shots = folder.appending(path: MeetingScreenshotStore.folderName)
+                if !resumes {
+                    images = MeetingScreenshotStore.load(from: folder).flatMap { shot in shot.fileNames.map { shots.appending(path: $0) } }
+                    images = Array(images.prefix(12))
+                } else {
+                    images = attachments.map { shots.appending(path: $0) }
                 }
-                images = Array(images.prefix(12))
             }
             let turn = AgentChatTurn(
                 tool: chat.tool, model: chat.model,

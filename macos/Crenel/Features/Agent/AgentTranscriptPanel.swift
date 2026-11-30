@@ -23,8 +23,7 @@ struct AgentTranscriptPanel: View {
                 }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 44)
-            .padding(.bottom, 14)
+            .frame(height: 52)
             Rectangle().fill(Hud.Layer.ring).frame(height: 1)
 
             ScrollView {
@@ -133,7 +132,7 @@ struct AgentScreenshotThumbnail: View {
                 if hovering, let onAsk {
                     Button(action: onAsk) {
                         HStack(spacing: 5) {
-                            HudIcon(.spark, size: 10, solid: true)
+                            HudIcon(.agent, size: 11)
                             Text("Ask").hud(.micro, Hud.Ink.onKey)
                         }
                         .foregroundStyle(Hud.Ink.onKey)
@@ -159,8 +158,66 @@ struct AgentScreenshotThumbnail: View {
     }
 }
 
+/// A screenshot filling its frame (cropped), drawn from the cache at once when it can be.
+struct AgentThumbnailImage: View {
+    let url: URL
+    @State private var image: NSImage?
+
+    init(url: URL) {
+        self.url = url
+        _image = State(initialValue: AgentImageCache.cached(url))
+    }
+
+    var body: some View {
+        ZStack {
+            Color(white: 1, opacity: 0.04)
+            if let image {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+            }
+        }
+        .clipped()
+        .task(id: url) { if image == nil { image = await AgentImageCache.thumbnail(url) } }
+    }
+}
+
+/// An attached screenshot in the message box, with its remove button.
+struct AgentAttachmentTile: View {
+    let url: URL
+    let onOpen: () -> Void
+    let onRemove: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Button(action: onOpen) {
+                AgentThumbnailImage(url: url)
+                    .frame(width: 84, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(white: 1, opacity: 0.1)))
+            }
+            .buttonStyle(.plain)
+            Button(action: onRemove) {
+                HudIcon(.close, size: 8).foregroundStyle(Hud.Ink.onKey)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Hud.Ink.ink1))
+            }
+            .buttonStyle(.plain)
+            .offset(x: 6, y: -6)
+            .opacity(hovering ? 1 : 0.85)
+            .help("Remove")
+        }
+        .onHover { hovering = $0 }
+        .padding(.top, 6)
+        .padding(.trailing, 6)
+    }
+}
+
 /// Downscaled screenshots, read off the main thread and kept while the app runs.
 enum AgentImageCache {
+    static func screenshotURL(_ name: String, in folder: URL) -> URL {
+        folder.appending(path: MeetingScreenshotStore.folderName).appending(path: name)
+    }
+
     private static let cache = NSCache<NSURL, NSImage>()
     private static let largeCache = NSCache<NSURL, NSImage>()
 

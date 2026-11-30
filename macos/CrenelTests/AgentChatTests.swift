@@ -50,11 +50,26 @@ final class AgentChatTests: XCTestCase {
 
         turn.sessionID = "thread-1"
         turn.resumes = true
+        turn.images = []
         let next = turn.arguments
         XCTAssertEqual(Array(next.prefix(2)), ["exec", "resume"])
         XCTAssertTrue(next.contains(#"sandbox_mode="read-only""#))
         XCTAssertEqual(Array(next.suffix(2)), ["thread-1", "-"])
         XCTAssertFalse(next.contains { $0.hasPrefix("--image") })
+
+        // A screenshot attached to a later message goes with that turn.
+        turn.images = [URL(filePath: "/tmp/m/screenshots/002.png")]
+        XCTAssertEqual(Array(turn.arguments.suffix(3)), ["--image=/tmp/m/screenshots/002.png", "thread-1", "-"])
+    }
+
+    func testAttachmentsTravelWithTheMessageAndNameTheFiles() throws {
+        XCTAssertEqual(AgentWorkspaceModel.prompt("What's this?", attachments: []), "What's this?")
+        let prompt = AgentWorkspaceModel.prompt("", attachments: ["001.png", "002.png"])
+        XCTAssertTrue(prompt.contains("screenshots/001.png, screenshots/002.png"))
+        XCTAssertEqual(AgentChatMessage.screenshotReferences(in: "See screenshots/001-00-12.png and `screenshots/001-00-12.png`, then screenshots/x.png."),
+                       ["001-00-12.png", "x.png"])
+        let old = try JSONDecoder().decode(AgentChatMessage.self, from: Data(#"{"id":"\#(UUID().uuidString)","role":"user","text":"hi","steps":[],"createdAt":0}"#.utf8))
+        XCTAssertEqual(old.attachments, [])
     }
 
     // MARK: Streams
@@ -237,7 +252,10 @@ final class AgentChatTests: XCTestCase {
         await model.open(meeting: meetingID)
         let chatID = try XCTUnwrap(model.selectedChatID)
         model.askAbout(screenshot: "001-01-35.png", at: 95)
-        XCTAssertEqual(model.drafts[chatID], "The screenshot at 01:35 (screenshots/001-01-35.png): ")
+        model.askAbout(screenshot: "001-01-35.png", at: 95)
+        XCTAssertEqual(model.draftAttachments[chatID], ["001-01-35.png"])
+        model.detach("001-01-35.png", from: chatID)
+        XCTAssertEqual(model.draftAttachments[chatID], [])
     }
 
     func testTheEarTapAreaLeavesAHoleForTheScreenshotButton() {

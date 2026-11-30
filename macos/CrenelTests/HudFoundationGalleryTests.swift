@@ -61,7 +61,7 @@ final class HudFoundationGalleryTests: XCTestCase {
                 XCTAssertTrue(CGRect(x: -0.01, y: -0.01, width: 16.02, height: 16.02).contains(box), "\(glyph) leaves the 16 grid: \(box)")
             }
         }
-        let solid: Set<HudGlyph> = [.calendar, .queue, .mic, .micOff, .speaker, .video, .tape, .transcript, .spark, .keyboard,
+        let solid: Set<HudGlyph> = [.calendar, .queue, .mic, .micOff, .speaker, .video, .tape, .transcript, .keyboard,
                                     .accessibility, .gauge, .waveform, .sliders, .sun, .archive, .warning, .bell, .shield]
         XCTAssertEqual(Set(HudGlyphArt.solid.keys), solid)
         XCTAssertTrue(HudGlyph.mic.hasSolid)
@@ -297,7 +297,7 @@ final class HudFoundationGalleryTests: XCTestCase {
                 HudChip("Tomorrow", glyph: .plus, style: .outline)
                 HudChip("48 min", glyph: .clock, style: .tag); HudChip("Google Meet", glyph: .video, style: .tag)
                 HudFaces(initials: ["D", "E", "M", "+1"])
-                HudCaret(); HudSpinner(); HudBigKeycap("fn", glyph: .globe, lamp: .teal); HudIconTile(.spark)
+                HudCaret(); HudSpinner(); HudBigKeycap("fn", glyph: .globe, lamp: .teal); HudIconTile(.ai)
             }
             caption("group header · rows · hover slab")
             VStack(spacing: 0) {

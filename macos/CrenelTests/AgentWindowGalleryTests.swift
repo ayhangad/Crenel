@@ -49,16 +49,25 @@ final class AgentWindowGalleryTests: XCTestCase {
         await model.open(meeting: stored[0].id)
         for _ in 0..<100 where !model.running.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         let chatID = try XCTUnwrap(model.selectedChatID)
-        model.drafts[chatID] = "List the decisions with owners"
+        model.drafts[chatID] = "What does this chart say about Q3?"
+        model.attach("001.png", to: chatID)
         model.send(in: chatID)
         for _ in 0..<100 where !model.running.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        model.drafts[chatID] = "And what was on the chart?"
+        model.drafts[chatID] = "Draft a follow-up email"
 
         // Loads off the main thread; the render must not race it.
         let thumbnail = await AgentImageCache.thumbnail(shots.appending(path: "001.png"))
         XCTAssertNotNil(thumbnail, "screenshots load as thumbnails")
         _ = await AgentImageCache.thumbnail(shots.appending(path: "001.png"), maxPixels: 3_200)
         try export(AgentWorkspaceView(model: model).environmentObject(appState), "agent-window")
+        try export(AgentModelMenu(tools: [.claudeCode, .codex], tool: .claudeCode, canChangeTool: true,
+                                  models: AgentModelCatalog.claude, selected: "sonnet", onModel: { _ in })
+                    .fixedSize(), "agent-model-menu", size: CGSize(width: 300, height: 330))
+        try export(AgentModelMenu(tools: [.claudeCode, .codex], tool: .codex, canChangeTool: false,
+                                  models: [AgentModelOption(id: "gpt-6.2-sol", title: "GPT-6.2-Sol", detail: "Fast, go-to model for coding and everyday work."),
+                                           AgentModelOption(id: "gpt-6.2-astra", title: "GPT-6.2-Astra", detail: "Our most capable model for complex coding and professional work.")],
+                                  selected: "gpt-6.2-sol", onModel: { _ in })
+                    .fixedSize(), "agent-model-menu-codex", size: CGSize(width: 300, height: 240))
         model.preview = shots.appending(path: "001.png")
         try export(AgentWorkspaceView(model: model).environmentObject(appState), "agent-preview")
     }
@@ -82,8 +91,7 @@ final class AgentWindowGalleryTests: XCTestCase {
         return try XCTUnwrap(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]))
     }
 
-    private func export(_ view: some View, _ name: String) throws {
-        let size = CGSize(width: 1_320, height: 800)
+    private func export(_ view: some View, _ name: String, size: CGSize = CGSize(width: 1_320, height: 800)) throws {
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .dark))
         host.appearance = NSAppearance(named: .darkAqua)
         host.frame = CGRect(origin: .zero, size: size)
@@ -112,10 +120,12 @@ private struct GalleryRunner: AgentChatRunning {
                 continuation.yield(.session("s"))
                 continuation.yield(.step("Read meeting.md"))
                 continuation.yield(.step("Read 001-00-12.png"))
-                continuation.yield(.text("I read the transcript and the screenshot of the roadmap chart.\n\n![Screenshot · 00:12](screenshots/001.png)\n\nWhat would you like to do with this meeting?"))
+                continuation.yield(.text("I read the transcript and the roadmap chart from 00:12.\n\nWhat would you like to do with this meeting?"))
             } else {
-                continuation.yield(.step("Searched the meeting’s files"))
+                continuation.yield(.step("Read 001.png"))
                 continuation.yield(.text("""
+                The chart in screenshots/001.png shows Q3 as the big jump.
+
                 ## Decisions
 
                 1. **Ship the redesign on Friday**: owner *Ece*.
