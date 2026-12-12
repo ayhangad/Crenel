@@ -3,24 +3,34 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.7</title>
-            <pubDate>Mon, 30 Nov 2026 16:23:15 +0300</pubDate>
-            <sparkle:version>196</sparkle:version>
-            <sparkle:shortVersionString>1.7</sparkle:shortVersionString>
+            <title>1.8</title>
+            <pubDate>Sat, 12 Dec 2026 15:17:06 +0300</pubDate>
+            <sparkle:version>198</sparkle:version>
+            <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.7
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.8
 
-- **A new Agent window.** Chats sit under their meeting on the left, without tabs. Pick the model
-  under the message box: choose Claude Code or Codex, then a model, with a line on what each is
-  good at. Settings › AI has one Model row for the agent you chose above it.
-- **Screenshots you can see.** Screenshots show as images in the chat: the ones shared with the
-  agent, the ones you attach, and the ones the agent talks about. Click any to see it large.
-  Attach a meeting's screenshot from the message box, or from the transcript beside the chat.
-- **Screenshots from the closed notch.** While recording, a small screenshot button sits in the
-  notch even when it's closed. Pressing it turns it green and says "Saved" for a moment.
-- New icons: a wand for AI and a notched speech bubble for the Agent replace the star.
+- **Reliable Meet and freeform recording.** Temporary audio dropouts, unscheduled calls or
+  missed browser controls no longer stop a recording on their own — Crenel asks before ending,
+  reconnects up to twice after Bluetooth or output changes, and keeps recording when your display
+  dims.
+- **Faster, safer Join.** Joining a meeting opens the link immediately without waiting on audio
+  or Accessibility scans, and malformed calendar dates can no longer crash the app.
+- **Pause and resume.** Pause silences both your mic and system audio while keeping the clock,
+  timeline and your mic choice intact. Resume picks up in the same recording; screenshots stay off
+  while paused.
+- **Live stream health and mic privacy alerts.** Crenel checks that both audio inputs are actually
+  delivering frames, warns if Meet's mute controls can't be read, and never re-opens a mic you
+  turned off in Crenel.
+- **Timeline, rename, calendar link and combine.** Open any recording's **Timeline** to jump to
+  pauses or detected interruptions. **Edit recording** lets you rename it, link a past calendar
+  event (without editing Calendar), or combine recordings in chronological order into a new copy
+  while keeping the originals untouched.
+- **Report a problem.** Preview, copy or share an anonymous diagnostics summary from Settings ›
+  Recording or Settings › Data — version, macOS, chip, permissions and up to 12 recent event
+  codes, with no meeting content, device names or raw logs.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.7/Crenel-1.7.dmg" length="10103510" type="application/octet-stream" sparkle:edSignature="E8sQyyHC7rnP+pxsAaWzTmClJB879MFD58TEosn+NjqRUfvnL2J+QU2Dswf0soTyCiIqlfm2hB0YuZKXKsQ/DQ=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.8/Crenel-1.8.dmg" length="10391765" type="application/octet-stream" sparkle:edSignature="mdLz9GafU9T41G26TyOW1c84YE/xQ/7hjj54kVIgxSxCCOO6htuKQX4jaQ3mfIhlgY/7fNWK2jKKc3DPVrnqAA=="/>
         </item>
     </channel>
 </rss>
