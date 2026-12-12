@@ -273,6 +273,7 @@ aşağıdaki “Mikrofon gizlilik sözleşmesi”ndeki varsayılan kapalı kural
   kök neden log ile doğrulanacak.
 - [x] Recording ayarı her açılışta "Needs checking / Call audio off": sistem sesi
   doğrulaması yalnız bellekteydi; artık kalıcı, kayıt tap'i reddedilince siliniyor. — ✅ 2026-11-24
+- [x] 1.8 yayını: kayıt güvenilirliği, duraklatma, kesinti geçmişi, düzenleme/birleştirme ve sorun raporu. — ✅ 2026-12-12 (`release-availability-test.py 1.8` geçti; `crenel.ayhan.fyi` 1.8 gösteriyor)
 - [x] 1.7 yayını: yeni Agent penceresi, ekran görüntüleri, ikonlar. — ✅ 2026-11-30 (`release-availability-test.py 1.7` geçti)
 - [x] 1.6 yayını: Agent penceresi ve model seçimi. — ✅ 2026-11-30 (`release-availability-test.py 1.6` geçti; site 1.6 gösteriyor)
 - [x] 1.5 yayını: agent'ta devam, kayıt sırasında ekran görüntüsü, transkript sonrası ses silme. — ✅ 2026-11-30 (`release-availability-test.py 1.5` geçti; site 1.5 gösteriyor)
@@ -395,6 +396,7 @@ Doğrulanmış Meet mikrofonu kayıt kapsamından ayrı izlenir, manuel kapatma 
 - [x] Kayıt ayrıntısında kesinti aralıkları. — ✅ 2026-12-12 (`RecordingToolsTests`, `RecordingCoordinatorTests`, masaüstü + notch `Timeline`)
 - [x] Kullanıcının inceleyip paylaşabileceği içeriksiz sorun raporu. — ✅ 2026-12-12 (`RecordingToolsTests` sızıntı süzgeci, Ayarlar arama başlıkları, gizlilik/oturum denetimleri, 7 web testi geçti)
 - [x] Başlık, sonradan takvim eşleştirmesi ve orijinalleri koruyan birleştirme. — ✅ 2026-12-12 (`FileMeetingRepositoryTests` ekran görüntüsü kaydırma & eksik ses koruması, `AudioTrackMixerTests`, orijinaller bayt bayt korundu)
+- [x] 1.8 yayını. — ✅ 2026-12-12 (kullanıcı onayladı; `release-availability-test.py 1.8` geçti; `crenel.ayhan.fyi` ve `/releases` 1.8 gösteriyor)
 - [ ] Cihaz kabulü: gerçek kayıtta duraklatma/devam, Meet mute uyarısı, sorun raporu paylaşma ve iki kaydı birleştirme. Kullanıcı doğrulayacak.
 
 ### Backlog (ileride değerlendirilecek — öncelik performans ve kararlılık)
