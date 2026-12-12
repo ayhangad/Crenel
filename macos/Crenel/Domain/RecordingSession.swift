@@ -7,6 +7,8 @@ struct RecordingSession: Identifiable, Codable, Equatable, Sendable {
     let startedAt: Date
     var endedAt: Date?
     var audioFileURL: URL?
+    var intervals: [RecordingInterval] = []
+    var customTitle: String?
     var microphoneGateEvents: [MeetingMicrophoneGateEvent]
 
     init(
@@ -38,6 +40,7 @@ struct RecordingSession: Identifiable, Codable, Equatable, Sendable {
         case startedAt
         case endedAt
         case audioFileURL
+        case intervals, customTitle
         case microphoneGateEvents
     }
 
@@ -49,6 +52,8 @@ struct RecordingSession: Identifiable, Codable, Equatable, Sendable {
         startedAt = try container.decode(Date.self, forKey: .startedAt)
         endedAt = try container.decodeIfPresent(Date.self, forKey: .endedAt)
         audioFileURL = try container.decodeIfPresent(URL.self, forKey: .audioFileURL)
+        intervals = try container.decodeIfPresent([RecordingInterval].self, forKey: .intervals) ?? []
+        customTitle = try container.decodeIfPresent(String.self, forKey: .customTitle)
         microphoneGateEvents = try container.decodeIfPresent(
             [MeetingMicrophoneGateEvent].self,
             forKey: .microphoneGateEvents
@@ -63,6 +68,8 @@ struct RecordingSession: Identifiable, Codable, Equatable, Sendable {
         try container.encode(startedAt, forKey: .startedAt)
         try container.encodeIfPresent(endedAt, forKey: .endedAt)
         try container.encodeIfPresent(audioFileURL, forKey: .audioFileURL)
+        try container.encode(intervals, forKey: .intervals)
+        try container.encodeIfPresent(customTitle, forKey: .customTitle)
         try container.encode(microphoneGateEvents, forKey: .microphoneGateEvents)
     }
 }

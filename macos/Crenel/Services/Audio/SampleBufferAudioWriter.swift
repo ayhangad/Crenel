@@ -6,6 +6,7 @@ final class SampleBufferAudioWriter {
     private static let outputSampleRate = 48_000.0
     private static let outputChannelCount: AVAudioChannelCount = 1
 
+    var frames: FramePulse?
     private let outputURL: URL
     private let source: AudioSourceKind
     private let lock = NSLock()
@@ -60,6 +61,12 @@ final class SampleBufferAudioWriter {
 
         do {
             let file = try configuredAudioFile()
+            // Keep resampler history free of private audio across a resume.
+            if privacyGate != nil, microphoneGateState != .open {
+                for part in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
+                    if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) }
+                }
+            }
             let converter = try configuredConverter(
                 from: buffer.format,
                 to: file.processingFormat
@@ -96,6 +103,10 @@ final class SampleBufferAudioWriter {
             guard convertedBuffer.frameLength > 0 else { return }
 
             let bufferStartTime = Self.numericTime(presentationTime)
+            // Keep a disconnected mic in sync with the call and the interruption log.
+            if let lastSampleTime, bufferStartTime - lastSampleTime > 0.25 {
+                try fillGap(bufferStartTime - lastSampleTime, in: file)
+            }
             if firstSampleTime == nil { firstSampleTime = bufferStartTime }
             lastSampleTime = max(
                 lastSampleTime ?? bufferStartTime,
@@ -107,11 +118,33 @@ final class SampleBufferAudioWriter {
                    state: microphoneGateState
                ) {
                 try file.write(from: readyBuffer)
+                frames?.mark()
             } else if privacyGate == nil {
                 try file.write(from: convertedBuffer)
+                frames?.mark()
             }
         } catch {
             storeTerminalError(error)
+        }
+    }
+
+    private func fillGap(_ duration: Double, in file: AVAudioFile) throws {
+        // Reject a reset or invalid device clock rather than expanding a bogus gap.
+        guard duration.isFinite, duration <= 86_400,
+              let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192) else {
+            throw RecordingCaptureError.sourceFailed(source, "Invalid audio timeline.")
+        }
+        if let pending = privacyGate?.flush() { try file.write(from: pending) }
+        privacyGate?.reset()
+        silence.frameLength = silence.frameCapacity
+        for part in UnsafeMutableAudioBufferListPointer(silence.mutableAudioBufferList) {
+            if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) }
+        }
+        var remaining = Int((duration * file.processingFormat.sampleRate).rounded())
+        while remaining > 0 {
+            silence.frameLength = AVAudioFrameCount(min(Int(silence.frameCapacity), remaining))
+            try file.write(from: silence)
+            remaining -= Int(silence.frameLength)
         }
     }
 

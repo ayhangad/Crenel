@@ -18,7 +18,7 @@ protocol AudioProcessSnapshotReading: Sendable {
 
 protocol AudioProcessMonitoring: Sendable {
     func start(
-        onUpdate: @escaping @Sendable ([AudioProcessSnapshot]) async -> Void
+        onUpdate: @escaping @Sendable ([AudioProcessSnapshot]?) async -> Void
     ) async
     func refresh() async
     func stop() async
@@ -64,7 +64,7 @@ struct CoreAudioProcessSnapshotReader: AudioProcessSnapshotReading {
             )
         }
 
-        return objectIDs.compactMap(snapshot).sorted {
+        return objectIDs.prefix(Int(propertySize) / MemoryLayout<AudioObjectID>.stride).compactMap(snapshot).sorted {
             if $0.processID == $1.processID {
                 return $0.audioObjectID < $1.audioObjectID
             }
@@ -149,13 +149,12 @@ struct CoreAudioProcessSnapshotReader: AudioProcessSnapshotReading {
 }
 
 actor CoreAudioProcessMonitor: AudioProcessMonitoring {
-    typealias UpdateHandler = @Sendable ([AudioProcessSnapshot]) async -> Void
+    typealias UpdateHandler = @Sendable ([AudioProcessSnapshot]?) async -> Void
 
     private let reader: any AudioProcessSnapshotReading
     private let pollingInterval: Duration?
     private var updateHandler: UpdateHandler?
     private var pollingTask: Task<Void, Never>?
-    private var latestSnapshots: [AudioProcessSnapshot]?
 
     init(
         reader: any AudioProcessSnapshotReading = CoreAudioProcessSnapshotReader(),
@@ -187,8 +186,7 @@ actor CoreAudioProcessMonitor: AudioProcessMonitoring {
     func refresh() async {
         // Refresh call controls even when HAL IO flags do not change (mute is not IO).
         // A read failure must invalidate stale open-microphone evidence.
-        let snapshots = (try? reader.readSnapshots()) ?? []
-        latestSnapshots = snapshots
+        let snapshots = try? reader.readSnapshots()
         await updateHandler?(snapshots)
     }
 
@@ -196,6 +194,5 @@ actor CoreAudioProcessMonitor: AudioProcessMonitoring {
         pollingTask?.cancel()
         pollingTask = nil
         updateHandler = nil
-        latestSnapshots = nil
     }
 }

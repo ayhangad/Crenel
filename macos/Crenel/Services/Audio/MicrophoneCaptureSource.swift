@@ -2,7 +2,15 @@
 import CoreMedia
 import Foundation
 
-final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrophoneGateUpdating {
+final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrophoneGateUpdating, RecordingInputControl {
+    let frames = FramePulse()
+    private var resumeAfter: TimeInterval = 0
+
+    func setPaused(_ paused: Bool) {
+        microphoneGateLock.withLock {
+            resumeAfter = paused ? .infinity : CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        }
+    }
     let kind = AudioSourceKind.microphone
     var onLevelChange: (@Sendable (Float) -> Void)?
     var onConnectionStateChange: (@Sendable (AudioSourceConnectionState) -> Void)?
@@ -65,6 +73,7 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
         activeDeviceID = device.uniqueID
         self.outputURL = outputURL
         writer = SampleBufferAudioWriter(outputURL: outputURL, source: kind)
+        writer?.frames = frames
         startObservingDeviceChanges()
 
         if let selectedDeviceID, selectedDeviceID != device.uniqueID {
@@ -257,10 +266,12 @@ extension MicrophoneCaptureSource: AVCaptureAudioDataOutputSampleBufferDelegate 
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        let gateState = microphoneGateLock.withLock {
-            microphoneGate?.state ?? .closed
+        let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+        let gateState: MeetingMicrophoneState = microphoneGateLock.withLock {
+            guard resumeAfter == 0 || time > resumeAfter else { return .closed }
+            return microphoneGate?.state ?? .closed
         }
         writer?.append(sampleBuffer, microphoneGateState: gateState)
-        onLevelChange?(AudioLevelMeter.normalizedLevel(from: sampleBuffer))
+        onLevelChange?(gateState == .open ? AudioLevelMeter.normalizedLevel(from: sampleBuffer) : 0)
     }
 }

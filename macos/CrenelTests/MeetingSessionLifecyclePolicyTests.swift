@@ -67,6 +67,19 @@ final class MeetingSessionLifecyclePolicyTests: XCTestCase {
         )
     }
 
+    func testFailedRefreshReplacesPendingCountdownWithConfirmation() {
+        var policy = MeetingSessionLifecyclePolicy()
+        let session = makeSession(state: .ended, confidence: .confirmed)
+        _ = policy.evaluate(session, isRecording: true, canOfferRecording: false, allowsAutomaticStop: true)
+        let failed = MeetingSessionDetectionSnapshot(session: session, audioProcess: nil,
+                                                     client: nil, processReadFailed: true)
+        XCTAssertEqual(
+            policy.evaluate(session, isRecording: true, canOfferRecording: false,
+                            allowsAutomaticStop: failed.permitsExitCountdown),
+            .present(.endConfirmation(sessionID: session.id, clientID: .zoom))
+        )
+    }
+
     func testConfirmedEndStartsFiveSecondAutoStop() {
         var policy = MeetingSessionLifecyclePolicy()
         let now = Date(timeIntervalSince1970: 2_000)
@@ -77,6 +90,7 @@ final class MeetingSessionLifecyclePolicyTests: XCTestCase {
                 session,
                 isRecording: true,
                 canOfferRecording: false,
+                allowsAutomaticStop: true,
                 now: now
             ),
             .present(
@@ -134,6 +148,16 @@ final class MeetingSessionLifecyclePolicyTests: XCTestCase {
             ),
             .dismiss
         )
+    }
+
+    func testMeetAndUnscopedRecordingsNeverGetAutomaticCountdown() {
+        for client in [MeetingClientID.googleMeetChrome, .zoom] {
+            var policy = MeetingSessionLifecyclePolicy()
+            let session = MeetingSession(state: .ended, confidence: .confirmed, clientID: client)
+            let result = policy.evaluate(session, isRecording: true, canOfferRecording: false,
+                                         allowsAutomaticStop: client == .googleMeetChrome)
+            XCTAssertEqual(result, .present(.endConfirmation(sessionID: session.id, clientID: client)))
+        }
     }
 
     private func makeSession(

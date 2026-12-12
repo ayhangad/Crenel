@@ -25,6 +25,7 @@ struct RecorderState {
     AudioDeviceIOProcID ioProcID = nullptr;
     ExtAudioFileRef audioFile = nullptr;
     AudioStreamBasicDescription clientFormat = {};
+    std::atomic<UInt64> resumeAfter{0};
     std::atomic<float> currentLevel;
     std::atomic<double> firstSampleTime;
     std::atomic<double> lastSampleTime;
@@ -126,13 +127,31 @@ OSStatus AudioInputCallback(
     if (bytesPerFrame == 0) {
         return kAudioHardwareNoError;
     }
-    const auto frameCount = inputData->mBuffers[0].mDataByteSize / bytesPerFrame;
-    if (frameCount == 0) {
+    // A device switch can deliver an empty or incompatible buffer list before
+    // the new tap is ready. Never pass that layout to the previous file writer.
+    const auto channels = state->clientFormat.mChannelsPerFrame;
+    const bool planar = (state->clientFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+    if (inputData->mNumberBuffers != (planar ? channels : 1)) {
+        return kAudioHardwareNoError;
+    }
+    const auto bytes = inputData->mBuffers[0].mDataByteSize;
+    for (UInt32 i = 0; i < inputData->mNumberBuffers; ++i) {
+        const auto &buffer = inputData->mBuffers[i];
+        if (buffer.mData == nullptr || buffer.mDataByteSize != bytes ||
+            buffer.mNumberChannels != (planar ? 1 : channels)) {
+            return kAudioHardwareNoError;
+        }
+    }
+    const auto frameCount = bytes / bytesPerFrame;
+    if (frameCount == 0 || bytes % bytesPerFrame != 0) {
         return kAudioHardwareNoError;
     }
 
-    if (inputTime != nullptr) {
-        const auto seconds = static_cast<double>(AudioConvertHostTimeToNanos(inputTime->mHostTime))
+    const auto hostTime = inputTime != nullptr && (inputTime->mFlags & kAudioTimeStampHostTimeValid)
+        ? inputTime->mHostTime : AudioGetCurrentHostTime();
+    const bool paused = hostTime <= state->resumeAfter.load(std::memory_order_acquire);
+    {
+        const auto seconds = static_cast<double>(AudioConvertHostTimeToNanos(hostTime))
             / 1'000'000'000.0;
         if (state->firstSampleTime.load(std::memory_order_relaxed) < 0) {
             state->firstSampleTime.store(seconds, std::memory_order_relaxed);
@@ -144,8 +163,26 @@ OSStatus AudioInputCallback(
     }
     state->hasCapturedAudio.store(true, std::memory_order_relaxed);
     state->capturedFrameCount.fetch_add(frameCount, std::memory_order_relaxed);
-    UpdateLevel(state, inputData);
-    const auto status = ExtAudioFileWriteAsync(state->audioFile, frameCount, inputData);
+    OSStatus status;
+    if (paused) {
+        // Stereo tap, interleaved or planar. Never mutate Core Audio's buffers,
+        // allocate, or wait on the real-time thread. Keep the shared timeline.
+        static UInt8 silence[65536] = {};
+        struct { UInt32 count; AudioBuffer buffers[2]; } list = {};
+        if (bytes > sizeof(silence) || inputData->mNumberBuffers > 2) {
+            state->hasWriteError.store(true, std::memory_order_relaxed);
+            return kAudio_ParamError;
+        }
+        list.count = inputData->mNumberBuffers;
+        for (UInt32 i = 0; i < list.count; ++i) {
+            list.buffers[i] = AudioBuffer{inputData->mBuffers[i].mNumberChannels, bytes, silence};
+        }
+        state->currentLevel.store(0, std::memory_order_relaxed);
+        status = ExtAudioFileWriteAsync(state->audioFile, frameCount, reinterpret_cast<AudioBufferList *>(&list));
+    } else {
+        UpdateLevel(state, inputData);
+        status = ExtAudioFileWriteAsync(state->audioFile, frameCount, inputData);
+    }
     if (status != kAudioHardwareNoError) {
         state->hasWriteError.store(true, std::memory_order_relaxed);
     }
@@ -195,6 +232,11 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
 - (void)dealloc {
     DestroyCaptureResources(_state, false);
     delete _state;
+}
+
+- (void)setCapturePaused:(BOOL)paused {
+    // Reject callbacks captured before resume even if delivered afterwards.
+    _state->resumeAfter.store(paused ? UINT64_MAX : AudioGetCurrentHostTime(), std::memory_order_release);
 }
 
 - (float)currentLevel {

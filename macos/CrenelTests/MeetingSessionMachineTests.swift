@@ -95,7 +95,7 @@ final class MeetingSessionMachineTests: XCTestCase {
         XCTAssertEqual(machine.session.confidence, .confirmed)
     }
 
-    func testCalendarEndCanCorroborateUIAndAudioWithoutProcessExit() {
+    func testCalendarEndCannotConfirmUIAndAudioLoss() {
         var machine = confirmedZoomRecording()
         machine.observe(
             .calendarContext(meetingID: "calendar-1", isWithinScheduledWindow: true)
@@ -115,8 +115,8 @@ final class MeetingSessionMachineTests: XCTestCase {
             .calendarContext(meetingID: "calendar-1", isWithinScheduledWindow: false)
         )
 
-        XCTAssertEqual(machine.session.state, .ended)
-        XCTAssertEqual(machine.session.confidence, .confirmed)
+        XCTAssertEqual(machine.session.state, .endSuspected)
+        XCTAssertEqual(machine.session.confidence, .probable)
     }
 
     func testManualRecordingAndStopAreExplicitConfirmedSignals() {

@@ -32,6 +32,7 @@ struct MeetingSessionLifecyclePolicy: Sendable {
         _ session: MeetingSession,
         isRecording: Bool,
         canOfferRecording: Bool,
+        allowsAutomaticStop: Bool = false,
         now: Date = Date()
     ) -> MeetingSessionLifecycleDecision {
         guard isRecording else {
@@ -65,7 +66,9 @@ struct MeetingSessionLifecyclePolicy: Sendable {
             return .dismiss
         }
 
-        if session.state == .ended, session.confidence == .confirmed {
+        let confirmedEnd = session.state == .ended && session.confidence == .confirmed
+        if confirmedEnd, session.clientID == .zoom, allowsAutomaticStop,
+           !session.evidence.contains(.manualStop) {
             if case .autoStop(let sessionID, _, _)? = activePrompt,
                sessionID == session.id {
                 return .none
@@ -79,7 +82,7 @@ struct MeetingSessionLifecyclePolicy: Sendable {
             return .present(prompt)
         }
 
-        if session.state == .endSuspected, session.confidence == .probable {
+        if confirmedEnd || (session.state == .endSuspected && session.confidence == .probable) {
             if case .endConfirmation(let sessionID, _)? = activePrompt,
                sessionID == session.id {
                 return .none

@@ -77,6 +77,19 @@ final class RecordingRecoveryServiceTests: XCTestCase {
         XCTAssertTrue(recoveryEntries[0].lastPathComponent.hasPrefix("Interrupted-\(id.uuidString)"))
     }
 
+    func testUnjoinedSegmentsArePreservedTogetherForRecovery() async throws {
+        let session = try makeInterruptedSession(title: "Interrupted reconnect")
+        let directory = root.appending(path: "Temporary/\(session.id.uuidString)")
+        try Data("second".utf8).write(to: directory.appending(path: "system-part-1.m4a"))
+        let report = await makeService().recoverInterruptedCaptures()
+        XCTAssertEqual(report.preservedCount, 1)
+        XCTAssertTrue(report.recoveredMeetings.isEmpty)
+        let entries = try FileManager.default.contentsOfDirectory(at: root.appending(path: "Recovery"),
+                                                                   includingPropertiesForKeys: nil)
+        let folder = try XCTUnwrap(entries.first)
+        XCTAssertEqual(try Data(contentsOf: folder.appending(path: "system-part-1.m4a")), Data("second".utf8))
+    }
+
     private func makeService(duration: TimeInterval = 60) -> RecordingRecoveryService {
         RecordingRecoveryService(
             repository: repository,

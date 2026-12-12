@@ -109,7 +109,7 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
     }
 
     private func makeMeeting(from event: EKEvent) -> Meeting? {
-        guard let startDate = event.startDate, let endDate = event.endDate else { return nil }
+        guard let startDate = event.startDate, let endDate = event.endDate, startDate <= endDate else { return nil }
         let meetingURL = urlMatcher.firstMeetingURL(
             explicitURL: event.url,
             location: event.location,

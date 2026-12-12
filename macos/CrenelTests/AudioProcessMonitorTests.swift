@@ -26,7 +26,7 @@ final class AudioProcessMonitorTests: XCTestCase {
         let monitor = CoreAudioProcessMonitor(reader: reader, pollingInterval: nil)
 
         await monitor.start { snapshots in
-            await recorder.append(snapshots)
+            if let snapshots { await recorder.append(snapshots) } else { XCTFail("Unexpected read failure") }
         }
         await monitor.refresh()
         await monitor.refresh()

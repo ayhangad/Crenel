@@ -12,6 +12,10 @@ struct RecordingSurface: View {
     }
 
     let startedAt: Date
+    var isPaused = false
+    var onTogglePause: () -> Void = {}
+    var inputStatus: String?
+    var missingMic = false
     /// The calendar event being recorded, when it is known.
     var title: String?
     /// The event's planned length; the ramp is only drawn when this is known.
@@ -72,7 +76,10 @@ struct RecordingSurface: View {
             VStack(alignment: .leading, spacing: Hud.Layout.item) {
                 microphoneRow
                 callRow
-                if warnings.isEmpty, let muteFollows, microphone != nil, microphone != .unknown {
+                if let inputStatus {
+                    Text(verbatim: inputStatus).hud(.meta, !isPaused && (missingMic || callFailed) ? Hud.Ink.signal : Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                if !isPaused, warnings.isEmpty, let muteFollows, microphone != nil, microphone != .unknown {
                     HStack(spacing: 12) {
                         HudTelltale(.accessibility, .teal).padding(-Hud.Layout.glyphInset)
                         Text("Your mic follows mute in \(muteFollows)").hudTrimmed(.meta)
@@ -128,8 +135,8 @@ struct RecordingSurface: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: Hud.Layout.block) {
                 HStack(spacing: 8) {
-                    HudLamp(.red, form: .dot, loop: .pulse)
-                    Text("Recording").hudTrimmed(.label, Hud.Ink.ink1)
+                    HudLamp(isPaused ? .amber : .red, form: .dot, loop: isPaused ? .steady : .pulse)
+                    Text(isPaused ? "Paused" : "Recording").hudTrimmed(.label, Hud.Ink.ink1)
                     if let title, !title.isEmpty {
                         Text(verbatim: title).hudTrimmed(.meta, Hud.Ink.ink2).truncationMode(.tail)
                     }
@@ -161,9 +168,13 @@ struct RecordingSurface: View {
                     .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsSaved)
                     .accessibilityLabel("Take screenshot")
             }
+            .disabled(isPaused)
             if let microphone {
-                microphoneKnob(microphone)
+                microphoneKnob(microphone).disabled(isPaused)
             }
+            HudKnob(isPaused ? .play : .pause, tint: isPaused ? Hud.Ink.signal : Hud.Ink.ink1,
+                    small: true, help: isPaused ? "Resume recording" : "Pause both tracks", action: onTogglePause)
+                .accessibilityLabel(isPaused ? "Resume recording" : "Pause recording")
             HudKnob(.stop, tint: Hud.Ink.live, help: "Stop and write notes (right-click to delete)", action: onStop)
                 .contextMenu {
                     Button("Delete recording", role: .destructive, action: onDelete)
@@ -220,6 +231,8 @@ struct RecordingSurface: View {
         return HStack(spacing: 12) {
             Group {
                 switch microphone {
+                case .open where missingMic:
+                    HudTelltale(.mic, .red, badge: .bang)
                 case .closed:
                     HudTelltale(.micOff, .off)
                 case .unknown:
@@ -241,20 +254,22 @@ struct RecordingSurface: View {
     private var callRow: some View {
         HStack(spacing: 12) {
             Group {
-                if callFailed {
+                if isPaused {
+                    HudTelltale(.speaker, .off)
+                } else if callFailed {
                     HudTelltale(.speaker, .red, badge: .bang)
                 } else {
                     HudTelltale(.speaker, .white)
                 }
             }
             .padding(.horizontal, -Hud.Layout.glyphInset)
-            Text("The call").hudTrimmed(.body, Hud.Ink.ink2)
+            Text("The call").hudTrimmed(.body, isPaused ? Hud.Ink.ink3 : Hud.Ink.ink2)
                 .frame(width: 96, alignment: .leading)
-            HudVUMeter(level: callLevel, ignite: ignite)
+            HudVUMeter(level: callLevel, isOff: isPaused, ignite: ignite && !isPaused)
         }
         .padding(.vertical, -Hud.Layout.glyphInset)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(callFailed ? "The call’s audio dropped" : "The call’s audio is recording")
+        .accessibilityLabel(isPaused ? "System audio paused" : callFailed ? "The call’s audio dropped" : "The call’s audio is recording")
     }
 }
 
@@ -269,6 +284,9 @@ extension RecordingSurface {
         safetyMessage: String?
     ) -> [Warning] {
         var warnings: [Warning] = []
+        if let warning = capture.muteWarning {
+            warnings.append(Warning(status: .warn, text: warning))
+        }
         if let gate, gate.state == .unknown {
             switch gate.events.last?.source {
             case .processChanged:
@@ -288,12 +306,16 @@ extension RecordingSurface {
             warnings.append(Warning(status: .err, text: "\(deviceName) disconnected. Reconnect it or stop the recording."))
         case .recovered(let deviceName):
             warnings.append(Warning(status: .warn, text: "Microphone changed. Recording continues with \(deviceName)."))
-        case .pipelineStalled:
+        case .pipelineStalled, .writerFailed, .pipelineReconnecting:
             warnings.append(Warning(status: .err, text: "The mic’s audio stream dropped. Stopping to keep what’s recorded."))
         case .pipelineRecovered, .preparing, .ready:
             break
         }
         switch capture.systemAudio.connectionState {
+        case .pipelineReconnecting, .writerFailed:
+            if let message = capture.systemAudio.connectionState.message {
+                warnings.append(Warning(status: .warn, text: message))
+            }
         case .pipelineStalled, .disconnected:
             warnings.append(Warning(status: .err, text: "The call’s audio stream dropped. Stopping to keep what’s recorded."))
         case .pipelineRecovered, .recovered:

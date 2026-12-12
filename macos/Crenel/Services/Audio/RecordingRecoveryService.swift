@@ -97,6 +97,12 @@ actor RecordingRecoveryService {
             throw RecoveryError.invalidSessionDirectory
         }
 
+        // Never import only the first segment and then delete later audio if the
+        // process was interrupted before the timestamp-aligned join completed.
+        if try fileManager.contentsOfDirectory(atPath: directory.path).contains(where: {
+            $0.hasPrefix("system-part-") && $0.hasSuffix(".m4a")
+        }) { throw RecoveryError.unjoinedSegments }
+
         let manifestURL = directory.appending(path: "capture.json")
         if fileManager.fileExists(atPath: manifestURL.path) {
             let capture = try decoder.decode(
@@ -194,12 +200,15 @@ actor RecordingRecoveryService {
 }
 
 private enum RecoveryError: LocalizedError {
+    case unjoinedSegments
     case invalidSessionDirectory
     case sessionIdentityMismatch
     case invalidRecoveredDuration
 
     var errorDescription: String? {
         switch self {
+        case .unjoinedSegments:
+            "Interrupted audio segments were kept for recovery."
         case .invalidSessionDirectory:
             "The recording folder has an invalid session ID."
         case .sessionIdentityMismatch:

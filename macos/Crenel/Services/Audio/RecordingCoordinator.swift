@@ -25,9 +25,19 @@ final class RecordingCoordinator {
     private var session: RecordingSession?
     private var sessionDirectory: URL?
     private var systemAudioScope: SystemAudioCaptureScope?
+    private var meetBinding: (session: UUID, pid: Int32, context: Int?)?
+    private var acceptsMeet: Bool = false
+    var hasScopedZoomRecording: Bool {
+        if case .meetingProcesses = systemAudioScope { return session != nil }
+        return false
+    }
     private var dictationHeld = false
     private var microphoneGate: MeetingMicrophoneGate?
     private var status = RecordingCaptureStatus.idle
+    private var timeline = RecordingTimeline()
+    private var healthTask: Task<Void, Never>?
+    private var healthStart: TimeInterval = 0
+    private var recordingStart: TimeInterval = 0
     private var storageSafetyTask: Task<Void, Never>?
 
     init(
@@ -57,13 +67,15 @@ final class RecordingCoordinator {
     func start(
         meeting: Meeting?,
         microphoneDeviceID: String? = nil,
-        systemAudioScope: SystemAudioCaptureScope
+        systemAudioScope: SystemAudioCaptureScope,
+        detection: MeetingSessionDetectionSnapshot? = nil
     ) async throws -> RecordingSession {
         guard session == nil else { throw RecordingCaptureError.alreadyRecording }
 
         let startedAt = Date()
+        recordingStart = ProcessInfo.processInfo.systemUptime
         let microphoneGate = MeetingMicrophoneGate(recordingStartedAt: startedAt, dictationHeld: dictationHeld)
-        let session = RecordingSession(
+        var session = RecordingSession(
             meetingID: meeting?.id,
             sourceMeeting: meeting,
             startedAt: startedAt,
@@ -79,7 +91,7 @@ final class RecordingCoordinator {
 
         let microphone = microphoneFactory(microphoneDeviceID)
         let systemAudio = systemAudioFactory(systemAudioScope)
-        bindLevelUpdates(microphone: microphone, systemAudio: systemAudio)
+        bindLevelUpdates(microphone: microphone, systemAudio: systemAudio, sessionID: session.id)
 
         self.session = session
         sessionDirectory = directory
@@ -87,7 +99,16 @@ final class RecordingCoordinator {
         self.systemAudio = systemAudio
         self.systemAudioScope = systemAudioScope
         self.microphoneGate = microphoneGate
-        publishMicrophoneGate(microphoneGate)
+        acceptsMeet = systemAudioScope == .explicitManualGlobal && (
+            (detection?.session.clientID == .googleMeetChrome &&
+                detection?.client?.meetingWindowPresent == true) ||
+            meeting?.meetingURL?.host?.lowercased() == "meet.google.com"
+        )
+        // Chrome with no Accessibility permission can still be a Meet call.
+        status.expectsMeet = acceptsMeet || detection?.session.clientID == .googleMeetChrome
+        // Apply an already-muted call before the first PCM buffer can reach the writer.
+        if let detection { updateMicrophoneGate(from: detection, at: startedAt) }
+        if self.microphoneGate == microphoneGate { publishMicrophoneGate(microphoneGate) }
 
         do {
             try await microphone.prepare(outputURL: directory.appending(path: "microphone.m4a"))
@@ -100,8 +121,11 @@ final class RecordingCoordinator {
             try await systemAudio.start()
             updateReady(.systemAudio, isReady: true)
 
+            session.microphoneGateEvents = self.microphoneGate?.events ?? []
+            self.session = session
             try persist(session, to: directory.appending(path: "session.json"))
             startStorageSafetyMonitoring()
+            monitorInputs()
             return session
         } catch {
             await cancel()
@@ -114,25 +138,40 @@ final class RecordingCoordinator {
             throw RecordingCaptureError.sourceFailed(.systemAudio, "No recording in progress.")
         }
         stopStorageSafetyMonitoring()
+        healthTask?.cancel()
+        healthTask = nil
+        let end = Date()
+        let stopOffset = elapsed
+        var intervals = timeline.finished(at: stopOffset)
 
         let tracks: [CapturedAudioTrack]
         do {
-            async let microphoneTrack = microphone.stop()
-            async let systemAudioTrack = systemAudio.stop()
-            tracks = try await [microphoneTrack, systemAudioTrack]
+            async let microphoneTrack = Self.finishIfPresent(microphone)
+            async let systemAudioTrack = Self.finishIfPresent(systemAudio)
+            tracks = try await [microphoneTrack, systemAudioTrack].compactMap { $0 }
+            guard !tracks.isEmpty else { throw RecordingCaptureError.sourceDidNotProduceAudio(.systemAudio) }
+            if let only = tracks.first, tracks.count == 1 {
+                let missing: RecordingInterval.Kind = only.source == .microphone ? .systemAudio : .microphone
+                intervals.removeAll { $0.kind == missing }
+                intervals.insert(.init(kind: missing, start: 0, end: stopOffset), at: 0)
+            }
         } catch {
             reset()
             throw error
         }
 
         var completedSession = session
-        completedSession.endedAt = Date()
+        completedSession.endedAt = end
+        completedSession.intervals = intervals
         completedSession.microphoneGateEvents = microphoneGate?.events ?? []
         do {
-            completedSession.audioFileURL = try await mixer.mix(
-                tracks: tracks,
-                outputURL: directory.appending(path: "recording.m4a")
-            )
+            let destination = directory.appending(path: "recording.m4a")
+            if let only = tracks.first, tracks.count == 1 {
+                try fileManager.copyItem(at: only.fileURL, to: destination)
+                completedSession.audioFileURL = destination
+            } else {
+                completedSession.audioFileURL = try await mixer.mix(tracks: tracks, outputURL: destination)
+            }
         } catch {
             let recoveryResult = RecordingCaptureResult(session: completedSession, tracks: tracks)
             try? persist(recoveryResult, to: directory.appending(path: "capture.json"))
@@ -140,9 +179,61 @@ final class RecordingCoordinator {
             throw error
         }
         let result = RecordingCaptureResult(session: completedSession, tracks: tracks)
+        defer { reset() }
         try persist(result, to: directory.appending(path: "capture.json"))
-        reset()
         return result
+    }
+
+    // An input that produced no frames must not discard its healthy sibling.
+    // A failed write or invalid file still goes through the normal recovery path.
+    private nonisolated static func finishIfPresent(_ source: any AudioCaptureSource) async throws -> CapturedAudioTrack? {
+        do { return try await source.stop() }
+        catch RecordingCaptureError.sourceDidNotProduceAudio(let kind) where kind == source.kind { return nil }
+    }
+
+    private var elapsed: TimeInterval { max(0, ProcessInfo.processInfo.systemUptime - recordingStart) }
+
+    func togglePause() {
+        guard let mic = microphone as? RecordingInputControl,
+              let system = systemAudio as? RecordingInputControl, session != nil, healthTask != nil else { return }
+        let pause = !status.isPaused
+        mic.setPaused(pause)
+        system.setPaused(pause)
+        status.isPaused = pause
+        status.microphone.level = 0
+        status.systemAudio.level = 0
+        timeline.set(.pause, interrupted: pause, at: elapsed)
+        onStatusChange?(status)
+    }
+
+    private func monitorInputs() {
+        healthStart = ProcessInfo.processInfo.systemUptime
+        checkInputs()
+        healthTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.checkInputs()
+            }
+        }
+    }
+
+    private func checkInputs() {
+        let now = ProcessInfo.processInfo.systemUptime
+        for source in [microphone, systemAudio] {
+            guard let source, let control = source as? RecordingInputControl else { continue }
+            let isMic = source.kind == .microphone
+            let last = control.frames.last
+            let health = InputHealth.check(start: healthStart, lastFrame: last, now: now)
+            let old = isMic ? status.microphone.health : status.systemAudio.health
+            guard health != old else { continue }
+            if isMic { status.microphone.health = health } else { status.systemAudio.health = health }
+            if health == .missing || health == .receiving {
+                let offset = health == .missing ? (last ?? healthStart) - recordingStart : (last ?? now) - recordingStart
+                timeline.set(isMic ? .microphone : .systemAudio, interrupted: health == .missing, at: offset)
+            }
+            onStatusChange?(status)
+        }
     }
 
     /// The running recording's folder and start, for screenshots; nil when not recording.
@@ -166,9 +257,37 @@ final class RecordingCoordinator {
         at timestamp: Date = Date()
     ) {
         guard var gate = microphoneGate else { return }
-        // A recording of a call Crenel doesn't scope (Slack, Teams, a manual start) must
-        // not follow the mute button of some other Zoom or Chrome window.
-        if systemAudioScope == .explicitManualGlobal { return }
+        if systemAudioScope == .explicitManualGlobal, snapshot.session.clientID == .googleMeetChrome,
+           !status.expectsMeet {
+            status.expectsMeet = true
+            onStatusChange?(status)
+        }
+        var tracking: MeetingClientID?
+        defer {
+            if status.muteTrackingClient != tracking {
+                status.muteTrackingClient = tracking
+                onStatusChange?(status)
+            }
+        }
+        // The system mix doesn't identify a call. Bind only to verified Meet controls
+        // from the same browser and session. A different call must never reopen the mic.
+        if systemAudioScope == .explicitManualGlobal {
+            guard acceptsMeet, snapshot.session.state != .ended,
+                  snapshot.session.clientID == .googleMeetChrome,
+                  let client = snapshot.client, client.clientID == .googleMeetChrome,
+                  client.availability == .available, client.meetingWindowPresent, client.callControlsPresent,
+                  let process = snapshot.audioProcess, process.processID == client.processID,
+                  process.processID == snapshot.session.processID else { return }
+            // A title can establish that Meet is muted, but cannot establish
+            // that a later unmute came from that same tab.
+            if client.meetContext == nil, client.microphoneState != .closed { return }
+            if let bound = meetBinding {
+                guard bound.session == snapshot.session.id, bound.pid == process.processID,
+                      bound.context == client.meetContext else { return }
+            } else {
+                meetBinding = (snapshot.session.id, process.processID, client.meetContext)
+            }
+        }
 
         if case .meetingProcesses(let objectIDs) = systemAudioScope,
            !objectIDs.contains(snapshot.audioProcess?.audioObjectID ?? 0) {
@@ -188,6 +307,11 @@ final class RecordingCoordinator {
             return
         }
 
+        if client.callControlsPresent, client.meetingWindowPresent, client.microphoneState != .unknown {
+            if client.clientID != .googleMeetChrome || client.meetContext != nil {
+                tracking = client.clientID
+            }
+        }
         let confidence: DetectionConfidence = client.callControlsPresent
             ? .confirmed
             : .unknown
@@ -213,8 +337,8 @@ final class RecordingCoordinator {
         _ state: MeetingMicrophoneState,
         at timestamp: Date = Date()
     ) {
-        guard var gate = microphoneGate,
-              gate.setManualState(state, at: timestamp) != nil else { return }
+        guard var gate = microphoneGate else { return }
+        gate.setManualState(state, at: timestamp)
         microphoneGate = gate
         publishMicrophoneGate(gate)
     }
@@ -285,21 +409,30 @@ final class RecordingCoordinator {
 
     private func bindLevelUpdates(
         microphone: any AudioCaptureSource,
-        systemAudio: any AudioCaptureSource
+        systemAudio: any AudioCaptureSource,
+        sessionID: UUID
     ) {
         microphone.onLevelChange = { [weak self] level in
-            Task { @MainActor in self?.updateLevel(.microphone, level: level) }
+            Task { @MainActor in
+                guard self?.session?.id == sessionID else { return }
+                self?.updateLevel(.microphone, level: level)
+            }
         }
         systemAudio.onLevelChange = { [weak self] level in
-            Task { @MainActor in self?.updateLevel(.systemAudio, level: level) }
+            Task { @MainActor in
+                guard self?.session?.id == sessionID else { return }
+                self?.updateLevel(.systemAudio, level: level)
+            }
         }
         microphone.onConnectionStateChange = { [weak self] connectionState in
             Task { @MainActor in
+                guard self?.session?.id == sessionID else { return }
                 self?.updateConnectionState(.microphone, connectionState: connectionState)
             }
         }
         systemAudio.onConnectionStateChange = { [weak self] connectionState in
             Task { @MainActor in
+                guard self?.session?.id == sessionID else { return }
                 self?.updateConnectionState(.systemAudio, connectionState: connectionState)
             }
         }
@@ -323,6 +456,16 @@ final class RecordingCoordinator {
         _ source: AudioSourceKind,
         connectionState: AudioSourceConnectionState
     ) {
+        let kind: RecordingInterval.Kind = source == .microphone ? .microphone : .systemAudio
+        switch connectionState {
+        case .disconnected, .pipelineReconnecting, .writerFailed, .pipelineStalled:
+            let control = (source == .microphone ? microphone : systemAudio) as? RecordingInputControl
+            let start = control?.frames.last.map { $0 - recordingStart } ?? elapsed
+            timeline.set(kind, interrupted: true, at: start)
+        case .pipelineRecovered, .recovered:
+            timeline.set(kind, interrupted: false, at: elapsed)
+        default: break
+        }
         switch source {
         case .microphone: status.microphone.connectionState = connectionState
         case .systemAudio: status.systemAudio.connectionState = connectionState
@@ -332,6 +475,7 @@ final class RecordingCoordinator {
     }
 
     private func updateLevel(_ source: AudioSourceKind, level: Float) {
+        guard !status.isPaused else { return }
         switch source {
         case .microphone: status.microphone.level = level
         case .systemAudio: status.systemAudio.level = level
@@ -352,12 +496,17 @@ final class RecordingCoordinator {
     }
 
     private func reset() {
+        healthTask?.cancel()
+        healthTask = nil
+        timeline = RecordingTimeline()
         stopStorageSafetyMonitoring()
         microphone = nil
         systemAudio = nil
         session = nil
         sessionDirectory = nil
         systemAudioScope = nil
+        meetBinding = nil
+        acceptsMeet = false
         microphoneGate = nil
         status = .idle
         onStatusChange?(status)

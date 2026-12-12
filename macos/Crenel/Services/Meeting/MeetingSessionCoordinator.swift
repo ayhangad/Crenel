@@ -5,6 +5,12 @@ struct MeetingSessionDetectionSnapshot: Equatable, Sendable {
     let audioProcess: AudioProcessSnapshot?
     let client: MeetingClientSnapshot?
 
+    var processReadFailed = false
+
+    var permitsExitCountdown: Bool {
+        !processReadFailed && audioProcess?.hasActiveIO != true
+    }
+
     var microphoneState: MeetingMicrophoneState {
         client?.microphoneState ?? .unknown
     }
@@ -26,6 +32,9 @@ actor MeetingSessionCoordinator {
     private let audioProcessMonitor: any AudioProcessMonitoring
     private let clientAdapter: any MeetingClientAdapting
     private let processMatcher: MeetingClientProcessMatcher
+    private var processReadFailed = false
+    private var verifiedZoomPID: Int32?
+    private var missingCount = 0
     private var machine: MeetingSessionMachine
     private var calendarMeeting: Meeting?
     private var preferredClientID: MeetingClientID?
@@ -76,6 +85,7 @@ actor MeetingSessionCoordinator {
         }
 
         calendarMeeting = meeting
+        guard machine.session.state != .recording, machine.session.state != .endSuspected else { return }
         if let url = meeting?.meetingURL {
             preferredClientID = clientID(for: url) ?? preferredClientID
         }
@@ -84,7 +94,7 @@ actor MeetingSessionCoordinator {
             machine.observe(
                 .calendarContext(
                     meetingID: calendarIdentifier(for: meeting),
-                    isWithinScheduledWindow: meeting.startDate...meeting.endDate ~= date
+                    isWithinScheduledWindow: meeting.contains(date)
                 ),
                 at: date
             )
@@ -113,7 +123,7 @@ actor MeetingSessionCoordinator {
             machine.observe(
                 .calendarContext(
                     meetingID: calendarIdentifier(for: meeting),
-                    isWithinScheduledWindow: meeting.startDate...meeting.endDate ~= date
+                    isWithinScheduledWindow: meeting.contains(date)
                 ),
                 at: date
             )
@@ -124,23 +134,39 @@ actor MeetingSessionCoordinator {
         await audioProcessMonitor.refresh()
     }
 
-    func recordingStarted(at date: Date = Date()) async {
+    func recordingStarted(at date: Date = Date(), scopedProcessIDs: [UInt32] = []) async {
         if machine.session.state == .ended {
             resetSession(at: date)
+        }
+        missingCount = 0
+        verifiedZoomPID = nil
+        if machine.session.state == .ready, machine.session.clientID == .zoom,
+           let process = activeAudioProcess, scopedProcessIDs.contains(process.audioObjectID) {
+            verifiedZoomPID = process.processID
         }
         machine.recordingStarted(at: date)
         await publish()
     }
 
     func recordingStopped(at date: Date = Date()) async {
+        verifiedZoomPID = nil
         machine.recordingStopped(at: date)
         await publish()
     }
 
     private func ingestAudioProcessSnapshots(
-        _ snapshots: [AudioProcessSnapshot],
+        _ snapshots: [AudioProcessSnapshot]?,
         at date: Date = Date()
     ) async {
+        processReadFailed = snapshots == nil
+        guard let snapshots else {
+            missingCount = 0
+            activeAudioProcess = nil
+            activeClientSnapshot = nil
+            machine.lostObservation(askForEnd: false, at: date)
+            await publish()
+            return
+        }
         let candidate = selectCandidate(from: snapshots)
 
         if machine.session.state == .ended,
@@ -152,7 +178,7 @@ actor MeetingSessionCoordinator {
                     .calendarContext(
                         meetingID: calendarIdentifier(for: calendarMeeting),
                         isWithinScheduledWindow:
-                            calendarMeeting.startDate...calendarMeeting.endDate ~= date
+                            calendarMeeting.contains(date)
                     ),
                     at: date
                 )
@@ -160,29 +186,10 @@ actor MeetingSessionCoordinator {
         }
 
         guard let candidate else {
-            if let previousProcess = activeAudioProcess {
-                machine.observe(
-                    .process(processID: previousProcess.processID, isRunning: false),
-                    at: date
-                )
-                machine.observe(
-                    .audioIO(
-                        processID: previousProcess.processID,
-                        isRunningInput: false,
-                        isRunningOutput: false
-                    ),
-                    at: date
-                )
-            }
-            if let previousClient = activeClientSnapshot {
-                machine.observe(
-                    .clientUI(
-                        clientID: previousClient.clientID,
-                        meetingWindowPresent: false,
-                        callControlsPresent: false
-                    ),
-                    at: date
-                )
+            // Missing for multiple successful polls warrants a question at most.
+            if activeAudioProcess != nil || missingCount > 0 {
+                missingCount = min(3, missingCount + 1)
+                machine.lostObservation(askForEnd: missingCount >= 3, at: date)
             }
             activeAudioProcess = nil
             activeClientSnapshot = nil
@@ -190,6 +197,7 @@ actor MeetingSessionCoordinator {
             return
         }
 
+        missingCount = 0
         activeAudioProcess = candidate.audioProcess
         activeClientSnapshot = candidate.client
         machine.observe(
@@ -205,6 +213,19 @@ actor MeetingSessionCoordinator {
             at: date
         )
         machine.observe(candidate.client.evidence, at: date)
+        await publish()
+    }
+
+    // Only the workspace termination notification supplies this evidence.
+    func zoomTerminated(processID: Int32, at date: Date = Date()) async {
+        guard verifiedZoomPID == processID, machine.session.processID == processID,
+              machine.session.clientID == .zoom,
+              machine.session.state == .recording || machine.session.state == .endSuspected else { return }
+        machine.observe(.audioIO(processID: processID, isRunningInput: false, isRunningOutput: false), at: date)
+        machine.observe(.clientUI(clientID: .zoom, meetingWindowPresent: false, callControlsPresent: false), at: date)
+        machine.observe(.process(processID: processID, isRunning: false), at: date)
+        activeAudioProcess = nil
+        activeClientSnapshot = nil
         await publish()
     }
 
@@ -268,6 +289,8 @@ actor MeetingSessionCoordinator {
     }
 
     private func resetSession(at date: Date) {
+        verifiedZoomPID = nil
+        missingCount = 0
         machine = MeetingSessionMachine(
             session: MeetingSession(lastChangedAt: date)
         )
@@ -298,7 +321,8 @@ actor MeetingSessionCoordinator {
         let snapshot = MeetingSessionDetectionSnapshot(
             session: machine.session,
             audioProcess: activeAudioProcess,
-            client: activeClientSnapshot
+            client: activeClientSnapshot,
+            processReadFailed: processReadFailed
         )
         guard force || snapshot != lastPublishedSnapshot else { return }
         lastPublishedSnapshot = snapshot

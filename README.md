@@ -57,10 +57,23 @@ takes it back. Say "add task…" and it becomes a task instead.
 
 ### Meeting notes
 
-When a Zoom or Google Meet call starts, Crenel asks once whether to record it. It records
-only the call and your mic while you're unmuted. Afterwards you get a transcript with
+Crenel can offer to record a detected Zoom or Google Meet call. Meet captures your
+Mac's full audio output, including other apps, plus your microphone. Afterwards you get a transcript with
 speakers, a summary, what was decided, and what's on you. Export it as Markdown, PDF or
 plain text.
+
+**Pause** silences both tracks while the clock runs. Resume
+keeps your mic choice. The live meters show sound levels. A separate stream check warns
+when either input stops delivering frames. Quiet audio can still have a healthy stream.
+
+Open a recording and choose **Timeline** to review pauses and detected interruptions.
+**Edit recording** lets you rename it, link a calendar event or combine recordings in
+time order. Combining requires the original audio and creates a new recording using
+your current transcription, summary and audio deletion settings.
+
+In **Settings → Recording → Report a problem**, preview the app version, macOS version,
+chip, permissions and up to 12 recent event codes. Crenel shares the report only when
+you choose to share it. Meeting content, device names and raw logs are excluded.
 
 <p align="center">
   <img src="docs/media/ill-call.jpg" alt="A Zoom call starts and Crenel asks whether to record it" width="100%">
@@ -93,8 +106,9 @@ meeting, tasks, dictation history and settings.
 
 - **On your Mac.** Recordings, transcripts, notes and tasks are stored locally. Dictation
   runs on Apple's on-device speech model and never saves audio.
-- **A local tool.** Crenel records your Mac's audio and your mic, and keeps your mic out while
-  you're muted in the call. What you record, and who you tell, is up to you.
+- **A local tool.** Crenel can follow a detected call's mute button when its controls are
+  accessible. Detection can lag or be unavailable. For private conversations, turn off the
+  microphone in Crenel too. What you record, and who you tell, is up to you.
 - **Your keys, your choice.** Apple Speech
   transcribes combined meeting audio locally. Selecting ElevenLabs or Deepgram sends that provider the audio. Apple’s model
   processes transcript text locally. Selecting OpenAI sends text to OpenAI. Selecting Anthropic

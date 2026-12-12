@@ -118,6 +118,20 @@ struct MeetingSessionMachine: Sendable {
         reduce(at: date)
     }
 
+    // A missing HAL client is not proof that the application quit. Invalidate
+    // stale UI and I/O together, keeping the recording and its identity intact.
+    mutating func lostObservation(askForEnd: Bool, at date: Date) {
+        guard session.state != .ended else { return }
+        for kind in [MeetingEvidence.Kind.process, .audioIO, .clientUI] {
+            latestEvidence[kind] = nil
+        }
+        if latestEvidence[.manualRecording] != nil, askForEnd {
+            update(state: .endSuspected, confidence: .probable, at: date)
+        } else {
+            reduce(at: date)
+        }
+    }
+
     mutating func recordingStarted(at date: Date = Date()) {
         guard session.state != .ended else { return }
         latestEvidence[.manualRecording] = .manualRecording
@@ -227,15 +241,9 @@ struct MeetingSessionMachine: Sendable {
             }
             return !window && !controls
         }()
-        let calendarWindowEnded: Bool = {
-            guard case .calendarContext(_, let isWithinWindow)? =
-                    latestEvidence[.calendarContext] else {
-                return false
-            }
-            return !isWithinWindow
-        }()
-
-        if meetingUIGone && audioStopped && (processStopped || calendarWindowEnded) {
+        // Only an independently verified process exit can corroborate Zoom's end.
+        // Calendar windows can refer to an unrelated, upcoming or removed event.
+        if session.clientID == .zoom && processStopped && meetingUIGone && audioStopped {
             return .confirmed
         }
         if (meetingUIGone && audioStopped)

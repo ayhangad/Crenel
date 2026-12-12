@@ -1,4 +1,5 @@
 import OSLog
+import Foundation
 
 struct PrivacySafeDiagnostic: Equatable, Sendable {
     let errorType: String
@@ -45,7 +46,7 @@ enum AppLogger {
 
     static func meetingSessionUpdated(_ snapshot: MeetingSessionDetectionSnapshot) {
         let diagnostic = meetingSessionDiagnostic(snapshot)
-        meetingSession.notice("\(diagnostic.logLine, privacy: .public)")
+        meetingSession.notice("\(diagnostic.logLine, privacy: .public) processReadFailed=\(snapshot.processReadFailed)")
     }
 
     static func meetingSessionDiagnostic(
@@ -86,7 +87,43 @@ enum AppLogger {
         )
     }
 
+    static func systemCaptureChanged(_ state: AudioSourceConnectionState) {
+        let event: String
+        switch state {
+        case .pipelineReconnecting: event = "reconnecting"
+        case .pipelineRecovered: event = "recovered"
+        case .pipelineStalled: event = "stalled"
+        case .writerFailed: event = "writerError"
+        default: return
+        }
+        if let code = IssueReport.Event(rawValue: event) { IssueReport.note(code) }
+        audio.notice("system-capture state=\(event, privacy: .public)")
+    }
+
+    enum StopReason: String {
+        case user, confirmedByUser, zoomExit, systemSleep, sessionInactive, lowDisk
+        case audioStalled, writerError, discard, quit
+    }
+
+    static func recordingStopped(_ reason: StopReason, startedAt: Date,
+                                 detection: MeetingSessionDetectionSnapshot?) {
+        let seconds = max(0, Int(Date().timeIntervalSince(startedAt)))
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let client = detection?.session.clientID?.rawValue ?? "none"
+        let active = detection?.audioProcess?.hasActiveIO == true
+        let readable = detection?.client?.callControlsPresent == true
+        let readFailed = detection?.processReadFailed == true
+        IssueReport.stopped(reason)
+        audio.notice("recording-stop reason=\(reason.rawValue, privacy: .public) elapsed=\(seconds) version=\(version, privacy: .public) client=\(client, privacy: .public) io=\(active) controlsReadable=\(readable) processReadFailed=\(readFailed)")
+    }
+
     static func recordingOperationFailed(operation: String, error: Error) {
+        switch operation {
+        case "start": IssueReport.note(.startFailed)
+        case "stop-and-save": IssueReport.note(.saveFailed)
+        case "screenshot": IssueReport.note(.screenshotFailed)
+        default: break
+        }
         let diagnostic = PrivacySafeDiagnostic(error: error)
         audio.error(
             "Recording operation [\(operation, privacy: .public)] failed type=\(diagnostic.errorType, privacy: .public)"

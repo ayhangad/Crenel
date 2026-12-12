@@ -25,6 +25,7 @@ struct MeetingMicrophoneGateEvent: Codable, Equatable, Sendable {
 /// warning and opened it. A call app's confirmed mute still closes it and a confirmed
 /// unmute opens it; an unreadable or unknown call state leaves it as it is.
 struct MeetingMicrophoneGate: Equatable, Sendable {
+    private var manualMute = false
     private var baseState: MeetingMicrophoneState
     private(set) var dictationHeld: Bool
     var state: MeetingMicrophoneState { dictationHeld ? .closed : baseState }
@@ -59,7 +60,7 @@ struct MeetingMicrophoneGate: Equatable, Sendable {
         at timestamp: Date
     ) -> MeetingMicrophoneGateEvent? {
         // An unconfirmed "open" or an unknown state is no news: keep the current state.
-        guard observedState == .closed || confidence == .confirmed,
+        guard !manualMute, observedState == .closed || confidence == .confirmed,
               observedState != .unknown else { return nil }
         return transition(
             to: observedState,
@@ -74,7 +75,9 @@ struct MeetingMicrophoneGate: Equatable, Sendable {
         _ state: MeetingMicrophoneState,
         at timestamp: Date
     ) -> MeetingMicrophoneGateEvent? {
+        guard let latest = events.last, timestamp >= latest.timestamp else { return nil }
         let safeState = state == .unknown ? MeetingMicrophoneState.closed : state
+        manualMute = safeState == .closed
         return transition(
             to: safeState,
             source: .manualControl,

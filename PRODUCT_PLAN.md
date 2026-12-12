@@ -372,6 +372,42 @@ Kullanıcı isteği (2026-11-30). Karar: yayın yalnızca kullanıcı onayıyla 
   "Model" satırı, aynı model listesiyle. — ✅ 2026-11-30
 - [x] 1.7 yayını. — ✅ 2026-11-30 (kullanıcı onayladı; `release-availability-test.py 1.7` geçti)
 
+### 1.7 · Meet geri bildirimleri (2026-12-12)
+
+- [x] Takvimsiz kaydın durmasını, takvimli Meet'e girişte uygulamadan atılma bildirimini
+  ve macOS/işlemci etkisini [incelemek](docs/MEET-2026-12-12.md). — ✅ 2026-12-12
+  (24 senaryo, 2 ek deney, tam test koşusunda 700 geçti, 6 atlandı. Yanlış otomatik
+  durma yeniden üretildi. Gerçek çökme nedeni ve M1/M2 cihaz kabulü açık.)
+
+Karar (2026-12-12): Meet ve serbest kayıtta dolaylı bitiş sinyalleri yalnız onay
+ister. Ekran karardığında kayıt sürer, sistem uykusu ve oturum kaybı korumalı durur.
+Doğrulanmış Meet mikrofonu kayıt kapsamından ayrı izlenir, manuel kapatma korunur.
+
+- [x] Oturum, mikrofon, Join, ses kurtarma ve duruş günlüklerini düzeltip test etmek. — ✅ 2026-12-12
+  (715 macOS testi geçti, 6 atlandı. 24 senaryoda yanlış sayaç yok. 1.500 katılım
+  denemesi, 7 web testi, gizlilik ve oturum denetimleri, evrensel Release derlemesi geçti.)
+- [ ] M1 ve M2 cihazlarında macOS 26/27, Bluetooth, gerçek Meet mute ve katılım kabulü.
+
+### C17 · Kayıt kontrolleri ve geçmişi (2026-12-12)
+
+- [x] İki ses kanalını birlikte duraklatma ve aynı kayda devam etme. — ✅ 2026-12-12 (`RecordingPauseReplay.mm`, 733 macOS testi geçti / 6 atlandı, evrensel Release derlemesi geçti)
+- [x] İlk ses akışı kontrolü ve Meet mikrofon takip uyarısı. — ✅ 2026-12-12 (`RecordingToolsTests`, `TodaySurfaceGalleryTests`, 733 macOS testi geçti)
+- [x] Kayıt ayrıntısında kesinti aralıkları. — ✅ 2026-12-12 (`RecordingToolsTests`, `RecordingCoordinatorTests`, masaüstü + notch `Timeline`)
+- [x] Kullanıcının inceleyip paylaşabileceği içeriksiz sorun raporu. — ✅ 2026-12-12 (`RecordingToolsTests` sızıntı süzgeci, Ayarlar arama başlıkları, gizlilik/oturum denetimleri, 7 web testi geçti)
+- [x] Başlık, sonradan takvim eşleştirmesi ve orijinalleri koruyan birleştirme. — ✅ 2026-12-12 (`FileMeetingRepositoryTests` ekran görüntüsü kaydırma & eksik ses koruması, `AudioTrackMixerTests`, orijinaller bayt bayt korundu)
+- [ ] Cihaz kabulü: gerçek kayıtta duraklatma/devam, Meet mute uyarısı, sorun raporu paylaşma ve iki kaydı birleştirme. Kullanıcı doğrulayacak.
+
+### Backlog (ileride değerlendirilecek — öncelik performans ve kararlılık)
+
+Kullanıcı kararı (2026-12-12): mevcut özelliklerin kararlılığı ve performansı önceliklidir; aşağıdaki fikirler sonraki sürümler için bekletilir.
+
+- [ ] **Meeting Brief (toplantı öncesi hazırlık):** Toplantıdan birkaç dakika önce notch'ta önceki toplantının kararlarını ve kullanıcıya ait açık görevleri gösteren kart.
+- [ ] **Toplantılar arası Agent:** Tek toplantı yerine tüm toplantı geçmişinde kaynak zaman damgasıyla soru sorma.
+- [ ] **Akıllı işaretleme:** Kayıt sırasında tek tuşla anı işaretleme (Önemli / Karar / Görev / Sonra incele) ve özet önceliklendirmesi.
+- [ ] **Günlük özet:** Gün sonunda yapılan toplantılar, kararlar ve yeni görevler için tek kart.
+- [ ] **Akıllı dikte geliştirmeleri:** Otomatik TR/EN dil algılama, kullanıcı düzeltmelerinden sözlük öğrenme, uygulamaya özel üslup tercihleri ve gelişmiş sesli düzenleme komutları.
+- [ ] **Toplantı sonrası hazır çıktılar:** İnceleyip kopyalamak için follow-up e-postası, Slack mesajı veya haftalık rapor taslakları.
+
 ### C8 — Gerçek cihaz kabulü
 
 Otomatik testler gerçek izinleri, EventKit/Hatırlatıcılar hesaplarını, event tap'i,

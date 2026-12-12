@@ -15,6 +15,9 @@ struct MeetingClientSnapshot: Equatable, Sendable {
     let callControlsPresent: Bool
     let microphoneState: MeetingMicrophoneState
 
+    // Process-local hash only. Never serialize the Meet link or its identifier.
+    var meetContext: Int? = nil
+
     var evidence: MeetingEvidence {
         .clientUI(
             clientID: clientID,
@@ -82,6 +85,7 @@ struct AccessibilityElementSnapshot: Equatable, Sendable {
         .joined(separator: " ")
         .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         .lowercased()
+        .replacingOccurrences(of: "ı", with: "i")
         .replacingOccurrences(
             of: #"[^a-z0-9:/._-]+"#,
             with: " ",
@@ -266,7 +270,8 @@ struct AccessibilityMeetingClientAdapter: MeetingClientAdapting {
             availability: .available,
             meetingWindowPresent: detection.meetingWindowPresent,
             callControlsPresent: detection.callControlsPresent,
-            microphoneState: detection.microphoneState
+            microphoneState: detection.microphoneState,
+            meetContext: detection.meetContext
         )
     }
 
@@ -290,6 +295,7 @@ private struct MeetingClientUIDetection {
     let meetingWindowPresent: Bool
     let callControlsPresent: Bool
     let microphoneState: MeetingMicrophoneState
+    var meetContext: Int? = nil
 }
 
 private enum MeetingClientUIDetector {
@@ -330,12 +336,15 @@ private enum MeetingClientUIDetector {
         "hang up",
         "aramadan ayril",
         "gorusmeden ayril",
+        "toplantidan ayril",
+        "aramadan cik",
         "cagridan ayril"
     ]
     private static let meetMicrophoneClosedPhrases = [
         "turn on microphone",
         "unmute microphone",
         "mikrofonu ac",
+        "mikrofonu etkinlestir",
         "mikrofonunuzu acin"
     ]
     private static let meetMicrophoneOpenPhrases = [
@@ -388,31 +397,46 @@ private enum MeetingClientUIDetector {
     private static func detectGoogleMeet(
         _ elements: [AccessibilityElementSnapshot]
     ) -> MeetingClientUIDetection {
-        let hasMeetContext = elements.contains {
-            containsAny($0, phrases: meetContextPhrases)
+        // Depth-first traversal keeps each window's descendants together. Never
+        // combine one tab's URL with another window's microphone and leave buttons.
+        var groups: [[AccessibilityElementSnapshot]] = []
+        for item in elements {
+            if item.isWindow || item.role == "AXWebArea" { groups.append([]) }
+            if !groups.isEmpty { groups[groups.count - 1].append(item) }
         }
-        guard hasMeetContext else {
-            return MeetingClientUIDetection(
-                meetingWindowPresent: false,
-                callControlsPresent: false,
-                microphoneState: .unknown
-            )
+        var matches: [MeetingClientUIDetection] = []
+        var windowPresent = false
+        var windowPage: URL?
+        for group in groups {
+            let root = group[0]
+            let rootPage = root.url.flatMap { URL(string: $0) }
+            if root.isWindow {
+                // Chrome can expose the address on the window or in its toolbar
+                // while the controls live in an AXWebArea without an AXURL.
+                windowPage = rootPage ?? group.lazy.compactMap { item -> URL? in
+                    guard item.role == "AXTextField", let value = item.value else { return nil }
+                    let url = URL(string: value.lowercased().hasPrefix("meet.google.com/") ?
+                                  "https://" + value : value)
+                    return url?.host?.lowercased() == "meet.google.com" ? url : nil
+                }.first
+            }
+            let page = rootPage ?? windowPage
+            if let host = page?.host, host.lowercased() != "meet.google.com" { continue }
+            guard page?.host?.lowercased() == "meet.google.com"
+                || containsAny(root, phrases: meetContextPhrases) else { continue }
+            windowPresent = true
+            let controls = group.filter(\.isInteractiveControl)
+            guard controls.contains(where: { containsAny($0, phrases: meetEndPhrases) }) else { continue }
+            let mic = microphoneState(controls: controls, closedPhrases: meetMicrophoneClosedPhrases,
+                                      openPhrases: meetMicrophoneOpenPhrases)
+            guard mic != .unknown else { continue }
+            matches.append(MeetingClientUIDetection(
+                meetingWindowPresent: true, callControlsPresent: true, microphoneState: mic,
+                meetContext: page.flatMap { $0.path.count > 1 ? $0.path.hashValue : nil }))
         }
-
-        let controls = elements.filter(\.isInteractiveControl)
-        let endControl = controls.first { containsAny($0, phrases: meetEndPhrases) }
-        let microphoneState = microphoneState(
-            controls: controls,
-            closedPhrases: meetMicrophoneClosedPhrases,
-            openPhrases: meetMicrophoneOpenPhrases
-        )
-        let controlsPresent = endControl != nil && microphoneState != .unknown
-
-        return MeetingClientUIDetection(
-            meetingWindowPresent: elements.contains(where: \.isWindow),
-            callControlsPresent: controlsPresent,
-            microphoneState: microphoneState
-        )
+        if matches.count == 1 { return matches[0] }
+        return MeetingClientUIDetection(meetingWindowPresent: windowPresent, callControlsPresent: false,
+                                        microphoneState: .unknown)
     }
 
     private static func microphoneState(

@@ -76,7 +76,8 @@ final class MeetingClientAdapterTests: XCTestCase {
                 availability: .available,
                 meetingWindowPresent: true,
                 callControlsPresent: true,
-                microphoneState: .closed
+                microphoneState: .closed,
+                meetContext: "/abc-defg-hij".hashValue
             )
         )
     }
@@ -174,6 +175,49 @@ final class MeetingClientAdapterTests: XCTestCase {
             .googleMeetChrome
         )
         XCTAssertNil(matcher.clientID(bundleIdentifier: "com.apple.Safari"))
+    }
+
+    func testMeetDoesNotCombineControlsAcrossWindows() {
+        let adapter = makeAdapter(elements: [
+            element(role: "AXWindow", title: "Google Meet"),
+            element(role: "AXWindow", title: "Other call"),
+            element(role: "AXButton", description: "Turn off microphone"),
+            element(role: "AXButton", description: "Leave call")
+        ])
+        let result = adapter.inspect(processID: 84, bundleIdentifier: "com.google.Chrome")
+        XCTAssertEqual(result?.microphoneState, .unknown)
+        XCTAssertEqual(result?.callControlsPresent, false)
+    }
+
+    func testWebAreaUsesOnlyItsOwnWindowAddressAndRejectsOtherHost() {
+        let adapter = makeAdapter(elements: [
+            element(role: "AXWindow", url: "https://meet.google.com/abc-defg-hij"),
+            element(role: "AXWebArea"),
+            element(role: "AXButton", description: "Turn on microphone"),
+            element(role: "AXButton", description: "Leave call"),
+            element(role: "AXWebArea", url: "https://other.example"),
+            element(role: "AXButton", description: "Turn off microphone"),
+            element(role: "AXButton", description: "Leave call"),
+            element(role: "AXWindow", title: "Chrome"),
+            element(role: "AXWebArea"),
+            element(role: "AXButton", description: "Turn off microphone"),
+            element(role: "AXButton", description: "Leave call")
+        ])
+        let result = adapter.inspect(processID: 84, bundleIdentifier: "com.google.Chrome")
+        XCTAssertEqual(result?.microphoneState, .closed)
+        XCTAssertEqual(result?.meetContext, "/abc-defg-hij".hashValue)
+    }
+
+    func testTurkishMeetControlsInChromeWebArea() {
+        let adapter = makeAdapter(elements: [
+            element(role: "AXWindow", title: "Chrome"),
+            element(role: "AXWebArea", url: "https://meet.google.com/abc-defg-hij?authuser=1"),
+            element(role: "AXButton", description: "Mikrofonu aç"),
+            element(role: "AXButton", description: "Toplantıdan ayrıl")
+        ])
+        let result = adapter.inspect(processID: 84, bundleIdentifier: "com.google.Chrome")
+        XCTAssertEqual(result?.microphoneState, .closed)
+        XCTAssertEqual(result?.callControlsPresent, true)
     }
 
     private func makeAdapter(

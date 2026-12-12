@@ -366,14 +366,19 @@ private struct LiveRecordingSurface: View {
         let event = memory.recordingMeeting
         RecordingSurface(
             startedAt: startedAt,
+            isPaused: capture.isPaused,
+            onTogglePause: actions.togglePause,
+            inputStatus: capture.healthMessage,
+            missingMic: capture.microphone.health == .missing,
             title: event?.title,
             plannedLength: event.flatMap { $0.isAllDay ? nil : $0.endDate.timeIntervalSince($0.startDate) },
-            microphone: gate?.state,
+            microphone: capture.isPaused ? .closed : gate?.state,
             microphoneLevel: Double(capture.microphone.level),
             callLevel: Double(capture.systemAudio.level),
-            callFailed: capture.systemAudio.connectionState == .pipelineStalled,
+            callFailed: capture.systemAudio.health == .missing ||
+                [.pipelineStalled, .writerFailed].contains(capture.systemAudio.connectionState),
             levels: memory.levels,
-            muteFollows: appState.accessibilityPermissionGranted ? clientName : nil,
+            muteFollows: RecordingSurface.clientName(capture.muteTrackingClient),
             warnings: RecordingSurface.warnings(gate: gate, clientName: clientName, capture: capture,
                                                 safetyMessage: appState.recordingSafetyMessage),
             ignite: ignite,

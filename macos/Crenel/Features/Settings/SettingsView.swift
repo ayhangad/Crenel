@@ -607,8 +607,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         case .calendar: ["Show meetings in the notch", "Heads-up", "Connection", "Accounts",
                          "Meeting notifications", "Calendars"]
         case .recording: ["Microphone", "Level", "Microphone permission", "System audio", "Mute tracking",
-                          "Meet tab", "How your mic is handled"]
-        case .data: ["Data folder", "Setup", "Delete all data", "Version"]
+                          "Report a problem", "Automatic mute", "Mute in Crenel", "Delete audio after transcript"]
+        case .data: ["Data folder", "Setup", "Report a problem", "Delete all data", "Version"]
         }
     }
 }

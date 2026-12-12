@@ -84,6 +84,10 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
         self.organizer = organizer
     }
 
+    func contains(_ instant: Date) -> Bool {
+        startDate <= instant && instant <= endDate
+    }
+
     /// Meetings (online or with attendees) get recording offers and join notifications;
     /// personal events only get the notch countdown.
     var isMeetingLike: Bool {

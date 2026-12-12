@@ -108,6 +108,50 @@ actor AudioTrackMixer: AudioTrackMixing {
         }
     }
 
+    /// Concatenate on decoded sample boundaries, independently of the wall clock
+    /// between meetings. These offsets also drive screenshot and interruption links.
+    func concatenate(_ urls: [URL], output: URL) async throws -> (offsets: [TimeInterval], duration: TimeInterval) {
+        guard urls.count >= 2, !urls.contains(output) else { throw AudioMixError.invalidOutput }
+        var duration: TimeInterval = 0
+        let sources = try urls.map { url -> SourceAudio in
+            let file = try AVAudioFile(forReading: url)
+            guard file.length > 0, file.processingFormat.sampleRate > 0 else { throw AudioMixError.invalidOutput }
+            let capture = CapturedAudioTrack(source: .systemAudio, fileURL: url, firstSampleTime: nil)
+            let source = SourceAudio(capture: capture, file: file, offset: duration)
+            duration += Double(file.length) / file.processingFormat.sampleRate
+            return source
+        }
+        try render(sources: sources, outputURL: output, unityGain: true)
+        try await validateOutput(at: output)
+        return (sources.map(\.offset), duration)
+    }
+
+    // Reconnected taps may have different sample rates. Rebuild one system track
+    // on the original host clock, leaving silence during the missing interval.
+    func joinSystemSegments(_ segments: [CapturedAudioTrack], outputURL: URL) async throws -> CapturedAudioTrack {
+        guard let first = segments.first, let origin = first.firstSampleTime,
+              segments.allSatisfy({ $0.source == .systemAudio }) else { throw AudioMixError.invalidOutput }
+        if segments.count == 1, first.fileURL == outputURL { return first }
+        let sources = try segments.map { segment -> SourceAudio in
+            guard let start = segment.firstSampleTime, start >= origin else { throw AudioMixError.invalidOutput }
+            let file = try AVAudioFile(forReading: segment.fileURL)
+            guard file.length > 0 else { throw AudioMixError.unreadableSource(.systemAudio) }
+            return SourceAudio(capture: segment, file: file, offset: start - origin)
+        }
+        let temporary = outputURL.deletingLastPathComponent().appending(path: "joined-\(UUID()).m4a")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try render(sources: sources, outputURL: temporary, unityGain: true)
+        try await validateOutput(at: temporary)
+        try Task.checkCancellation()
+        if FileManager.default.fileExists(atPath: outputURL.path) {
+            _ = try FileManager.default.replaceItemAt(outputURL, withItemAt: temporary)
+        } else {
+            try FileManager.default.moveItem(at: temporary, to: outputURL)
+        }
+        return CapturedAudioTrack(source: .systemAudio, fileURL: outputURL, firstSampleTime: origin,
+                                  lastSampleTime: segments.last?.lastSampleTime)
+    }
+
     private func loadSources(from captures: [CapturedAudioTrack]) throws -> [SourceAudio] {
         var result: [SourceAudio] = []
         let earliestSampleTime = captures.compactMap(\.firstSampleTime).min() ?? 0
@@ -136,7 +180,7 @@ actor AudioTrackMixer: AudioTrackMixing {
         return result
     }
 
-    private func render(sources: [SourceAudio], outputURL: URL) throws {
+    private func render(sources: [SourceAudio], outputURL: URL, unityGain: Bool = false) throws {
         let engine = AVAudioEngine()
         let outputFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -149,7 +193,7 @@ actor AudioTrackMixer: AudioTrackMixing {
 
         for source in sources {
             let player = AVAudioPlayerNode()
-            player.volume = volume(for: source.capture.source)
+            player.volume = unityGain ? 1 : volume(for: source.capture.source)
             engine.attach(player)
             let fileDuration = Double(source.file.length) / source.file.processingFormat.sampleRate
             let playbackRate = driftPolicy.playbackRate(
@@ -170,8 +214,8 @@ actor AudioTrackMixer: AudioTrackMixing {
                 )
             }
             let startTime = AVAudioTime(
-                sampleTime: AVAudioFramePosition(source.offset * outputSampleRate),
-                atRate: outputSampleRate
+                sampleTime: AVAudioFramePosition(source.offset * source.file.processingFormat.sampleRate),
+                atRate: source.file.processingFormat.sampleRate
             )
             player.scheduleFile(source.file, at: startTime)
             players.append(player)
@@ -207,7 +251,7 @@ actor AudioTrackMixer: AudioTrackMixing {
             while engine.manualRenderingSampleTime < totalFrames {
                 try Task.checkCancellation()
                 let remaining = totalFrames - engine.manualRenderingSampleTime
-                let frames = min(AVAudioFrameCount(remaining), buffer.frameCapacity)
+                let frames = AVAudioFrameCount(min(remaining, AVAudioFramePosition(buffer.frameCapacity)))
 
                 switch try engine.renderOffline(frames, to: buffer) {
                 case .success:

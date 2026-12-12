@@ -6,6 +6,7 @@ enum AudioSourceKind: String, Codable, CaseIterable, Sendable {
 }
 
 struct AudioSourceStatus: Equatable, Sendable {
+    var health = InputHealth.idle
     var connectionState = AudioSourceConnectionState.preparing
     var level: Float = 0
 
@@ -18,12 +19,14 @@ enum AudioSourceConnectionState: Equatable, Sendable {
     case recovered(deviceName: String)
     case disconnected(deviceName: String)
     case pipelineRecovered
+    case pipelineReconnecting
+    case writerFailed
     case pipelineStalled
 
     var isReady: Bool {
         switch self {
         case .ready, .recovered, .pipelineRecovered: true
-        case .preparing, .disconnected, .pipelineStalled: false
+        case .preparing, .disconnected, .pipelineReconnecting, .writerFailed, .pipelineStalled: false
         }
     }
 
@@ -37,6 +40,10 @@ enum AudioSourceConnectionState: Equatable, Sendable {
             "\(deviceName) disconnected. Reconnect the microphone or stop recording."
         case .pipelineRecovered:
             "System audio stream restored."
+        case .pipelineReconnecting:
+            "Reconnecting system audio. There may be a gap in the recording."
+        case .writerFailed:
+            "Couldn’t write system audio. Stopping to protect the recording."
         case .pipelineStalled:
             "System audio stream dropped. Stopping to protect the recording."
         }
@@ -44,15 +51,42 @@ enum AudioSourceConnectionState: Equatable, Sendable {
 
     var needsAttention: Bool {
         switch self {
-        case .recovered, .disconnected, .pipelineRecovered, .pipelineStalled: true
+        case .recovered, .disconnected, .pipelineRecovered, .pipelineReconnecting, .writerFailed, .pipelineStalled: true
         case .preparing, .ready: false
         }
     }
 }
 
 struct RecordingCaptureStatus: Equatable, Sendable {
+    var isPaused = false
+    var expectsMeet = false
+    var muteTrackingClient: MeetingClientID?
     var microphone = AudioSourceStatus()
     var systemAudio = AudioSourceStatus()
+
+    var healthMessage: String? {
+        guard !isPaused else { return "Both tracks are silent. The timeline keeps running." }
+        if microphone.health == .missing && systemAudio.health == .missing { return "No audio arriving on either track." }
+        if microphone.health == .missing { return "No mic data. Check the input device." }
+        if systemAudio.health == .missing { return "No system audio data. Check the output device." }
+        if microphone.health == .checking || systemAudio.health == .checking { return "Checking both audio streams…" }
+        if microphone.health == .receiving && systemAudio.health == .receiving { return "Both audio streams connected" }
+        return nil
+    }
+
+    var muteWarning: String? {
+        guard !isPaused, expectsMeet, muteTrackingClient == nil else { return nil }
+        return "Can’t read Meet mute. Use Crenel’s mic button for privacy."
+    }
+
+    var needsInputAttention: Bool {
+        !isPaused && (microphone.health == .missing || systemAudio.health == .missing || muteWarning != nil)
+    }
+
+    var attentionMessage: String? {
+        if microphone.health == .missing || systemAudio.health == .missing { return healthMessage }
+        return muteWarning
+    }
 
     static let idle = RecordingCaptureStatus()
 }

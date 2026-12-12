@@ -22,6 +22,7 @@ NS_ASSUME_NONNULL_BEGIN
     NS_SWIFT_NAME(start());
 - (BOOL)stopWithError:(NSError * _Nullable * _Nullable)error
     NS_SWIFT_NAME(stop());
+- (void)setCapturePaused:(BOOL)paused NS_SWIFT_NAME(setCapturePaused(_:));
 - (void)cancel;
 
 @end

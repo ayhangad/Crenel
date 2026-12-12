@@ -18,8 +18,8 @@ enum SystemAudioCaptureScope: Equatable, Sendable {
 ///
 /// A Zoom call whose process can be verified is tapped on its own; everything else
 /// (Google Meet in a browser, Slack, Teams, FaceTime, any other audio) records the whole
-/// system mix. The one privacy rule is the microphone gate: while the call's microphone is
-/// muted, the user's own microphone stays out of the recording.
+/// system mix. The microphone gate separately follows manual controls and readable mute
+/// signals from the matched call.
 struct MeetingAudioCaptureScopeResolver: Sendable {
     func resolve(
         detection: MeetingSessionDetectionSnapshot?,

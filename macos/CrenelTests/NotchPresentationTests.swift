@@ -4,6 +4,22 @@ import XCTest
 @testable import Crenel
 
 final class NotchPresentationTests: XCTestCase {
+    func testJoinRetainsReminderUntilBrowserAcceptsURL() throws {
+        let url = try XCTUnwrap(URL(string: "https://meet.google.com/abc-defg-hij"))
+        let event = Meeting(title: "Test", startDate: .now, endDate: .now, meetingURL: url)
+        var attempts: [URL] = []
+        var dismissed: [UUID] = []
+        let actions = NotchStripActions(
+            joinMeeting: { attempts.append($0); return attempts.count > 1 },
+            dismissStartingMeeting: { dismissed.append($0.id) }
+        )
+        actions.joinStartingMeeting(event)
+        XCTAssertTrue(dismissed.isEmpty)
+        actions.joinStartingMeeting(event)
+        XCTAssertEqual(dismissed, [event.id])
+        XCTAssertEqual(attempts, [url, url])
+    }
+
     func testRecordingOutranksMeetingAndTasks() {
         let startedAt = Date(timeIntervalSince1970: 100)
         let meeting = makeMeeting(startDate: Date(timeIntervalSince1970: 200))

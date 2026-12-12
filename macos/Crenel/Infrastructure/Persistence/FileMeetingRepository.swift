@@ -133,7 +133,7 @@ actor FileMeetingRepository: MeetingRepository {
         try fileManager.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
 
         do {
-            let title = normalizedTitle(capture.session.sourceMeeting?.title)
+            let title = normalizedTitle(capture.session.customTitle ?? capture.session.sourceMeeting?.title)
             let audioFileName = MeetingFileName.audioFileName(
                 title: title,
                 startedAt: capture.session.startedAt,
@@ -159,7 +159,7 @@ actor FileMeetingRepository: MeetingRepository {
                 to: stagingDirectory,
                 fileManager: fileManager
             )
-            let meeting = StoredMeeting(
+            var meeting = StoredMeeting(
                 id: capture.session.id,
                 title: title,
                 startedAt: capture.session.startedAt,
@@ -170,6 +170,7 @@ actor FileMeetingRepository: MeetingRepository {
                 systemAudioFileName: systemAudioFileName,
                 screenshots: screenshots
             )
+            meeting.intervals = capture.session.intervals.isEmpty ? nil : capture.session.intervals
             let metadataURL = stagingDirectory.appending(path: "metadata.json")
             try encoder.encode(meeting).write(to: metadataURL, options: .atomic)
             try fileManager.moveItem(at: stagingDirectory, to: finalDirectory)
@@ -212,6 +213,69 @@ actor FileMeetingRepository: MeetingRepository {
         let directory = layout.meetings.appending(path: id.uuidString, directoryHint: .isDirectory)
         guard fileManager.fileExists(atPath: directory.path) else { return nil }
         return try readMetadata(in: directory)
+    }
+
+    func withAvailableAudio(_ meetings: [StoredMeeting]) -> [StoredMeeting] {
+        meetings.filter { fileManager.fileExists(atPath: audioFileURL(for: $0).path) }
+    }
+
+    func editRecording(id: UUID, title: String, event: Meeting?) throws -> StoredMeeting {
+        let directory = layout.meetings.appending(path: id.uuidString, directoryHint: .isDirectory)
+        let previous = try readMetadata(in: directory)
+        var updated = previous
+        updated.title = try Self.editedTitle(title)
+        updated.sourceMeeting = event
+        let metadata = directory.appending(path: "metadata.json")
+        let transcription = try loadTranscription(for: id)
+        try encoder.encode(updated).write(to: metadata, options: .atomic)
+        if let transcription {
+            do {
+                let markdown = MeetingMarkdownFormatter.markdown(meeting: updated, transcription: transcription)
+                try Data(markdown.utf8).write(to: directory.appending(path: "meeting.md"), options: .atomic)
+            } catch {
+                try encoder.encode(previous).write(to: metadata, options: .atomic)
+                throw error
+            }
+        }
+        return updated
+    }
+
+    private static func editedTitle(_ value: String) throws -> String {
+        let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 180, !clean.contains(where: \.isNewline) else {
+            throw RecordingEditError.invalidTitle
+        }
+        return clean
+    }
+
+    func combineRecordings(ids: [UUID], title: String, event: Meeting?) async throws -> StoredMeeting {
+        guard ids.count >= 2, Set(ids).count == ids.count else { throw RecordingEditError.invalidSelection }
+        let title = try Self.editedTitle(title)
+        let originals = try ids.map { id in
+            try readMetadata(in: layout.meetings.appending(path: id.uuidString, directoryHint: .isDirectory))
+        }.sorted { $0.startedAt != $1.startedAt ? $0.startedAt < $1.startedAt : $0.id.uuidString < $1.id.uuidString }
+        let files = originals.map { audioFileURL(for: $0) }
+        guard files.allSatisfy({ fileManager.fileExists(atPath: $0.path) }) else {
+            throw MeetingRepositoryError.missingFinalAudio
+        }
+
+        let start = originals[0].startedAt
+        var session = RecordingSession(meetingID: event?.id, sourceMeeting: event, startedAt: start)
+        session.customTitle = title
+        let folder = layout.temporary.appending(path: session.id.uuidString, directoryHint: .isDirectory)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: folder) }
+        let output = folder.appending(path: "recording.m4a")
+        let result = try await AudioTrackMixer().concatenate(files, output: output)
+        try Task.checkCancellation()
+        session.endedAt = start.addingTimeInterval(result.duration)
+        session.audioFileURL = output
+        session.intervals = zip(originals, result.offsets).flatMap { meeting, offset in
+            (meeting.intervals ?? []).map { $0.shifted(by: offset) }
+        }
+        let directories = files.map { $0.deletingLastPathComponent() }
+        try MeetingScreenshotStore.combine(Array(zip(directories, result.offsets)), into: folder)
+        return try saveCapture(RecordingCaptureResult(session: session, tracks: []))
     }
 
     private func readMetadata(in directory: URL) throws -> StoredMeeting {

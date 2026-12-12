@@ -429,6 +429,88 @@ final class RecordingCoordinatorTests: XCTestCase {
         )
     }
 
+    func testMissingInputKeepsAvailableTrackAndDocumentsLoss() async throws {
+        for source in AudioSourceKind.allCases {
+            let mic = MockAudioCaptureSource(kind: .microphone)
+            let system = MockAudioCaptureSource(kind: .systemAudio)
+            (source == .microphone ? mic : system).noFrames = true
+            let coordinator = makeCoordinator(microphone: mic, systemAudio: system)
+            _ = try await coordinator.start(meeting: nil, systemAudioScope: .explicitManualGlobal)
+            let result = try await coordinator.stop()
+            XCTAssertEqual(result.tracks.count, 1)
+            XCTAssertNotEqual(result.tracks.first?.source, source)
+            XCTAssertEqual(result.session.intervals.first?.kind, source == .microphone ? .microphone : .systemAudio)
+            let url = try XCTUnwrap(result.session.audioFileURL)
+            XCTAssertEqual(try Data(contentsOf: url), Data("audio".utf8))
+        }
+    }
+
+    func testPauseSurvivesMuteChangesAndStopWhilePaused() async throws {
+        let mic = MockAudioCaptureSource(kind: .microphone)
+        let system = MockAudioCaptureSource(kind: .systemAudio)
+        let coordinator = makeCoordinator(microphone: mic, systemAudio: system)
+        var status = RecordingCaptureStatus.idle
+        coordinator.onStatusChange = { status = $0 }
+        let session = try await coordinator.start(meeting: nil, systemAudioScope: .explicitManualGlobal)
+        XCTAssertEqual(status.microphone.health, .checking)
+        mic.frames.mark()
+        system.frames.mark()
+        try await Task.sleep(for: .milliseconds(620))
+        XCTAssertEqual(status.microphone.health, .receiving)
+        XCTAssertEqual(status.systemAudio.health, .receiving)
+        coordinator.togglePause()
+        XCTAssertTrue(status.isPaused && mic.paused && system.paused)
+        coordinator.setManualMicrophoneState(.closed)
+        coordinator.setDictationHeld(true)
+        coordinator.setDictationHeld(false)
+        coordinator.togglePause()
+        XCTAssertFalse(mic.paused || system.paused || status.isPaused)
+        XCTAssertEqual(mic.receivedGates.last?.state, .closed)
+        system.emitConnectionState(.pipelineReconnecting)
+        try await Task.sleep(for: .milliseconds(30))
+        system.emitConnectionState(.pipelineRecovered)
+        try await Task.sleep(for: .milliseconds(30))
+        coordinator.togglePause()
+        let result = try await coordinator.stop()
+        XCTAssertEqual(result.session.id, session.id)
+        XCTAssertEqual(result.session.intervals.map(\.kind), [.systemAudio, .pause, .pause])
+        XCTAssertEqual(status, .idle)
+    }
+
+    func testAlreadyMutedMeetStartsClosedAndUnrelatedCallsCannotReopenIt() async throws {
+        let mic = MockAudioCaptureSource(kind: .microphone)
+        let coordinator = makeCoordinator(microphone: mic, systemAudio: MockAudioCaptureSource(kind: .systemAudio))
+        let session = MeetingSession(state: .ready, confidence: .confirmed, clientID: .googleMeetChrome, processID: 84)
+        func detection(_ state: MeetingMicrophoneState, context: Int = 1) -> MeetingSessionDetectionSnapshot {
+            MeetingSessionDetectionSnapshot(
+                session: session,
+                audioProcess: AudioProcessSnapshot(audioObjectID: 91, processID: 84,
+                    bundleIdentifier: "com.google.Chrome", isRunningInput: true, isRunningOutput: true),
+                client: MeetingClientSnapshot(clientID: .googleMeetChrome, processID: 84, availability: .available,
+                    meetingWindowPresent: true, callControlsPresent: true, microphoneState: state, meetContext: context)
+            )
+        }
+        let muted = detection(.closed)
+        let scope = MeetingAudioCaptureScopeResolver().resolve(detection: muted, meeting: nil)
+        var status = RecordingCaptureStatus.idle
+        coordinator.onStatusChange = { status = $0 }
+        let recording = try await coordinator.start(meeting: nil, systemAudioScope: scope, detection: muted)
+        XCTAssertEqual(recording.microphoneGateEvents.last?.state, .closed)
+        XCTAssertEqual(status.muteTrackingClient, .googleMeetChrome)
+        XCTAssertEqual(mic.gateAtStart, .closed)
+        XCTAssertEqual(mic.receivedGates.first?.permitsAudio, false)
+        coordinator.updateMicrophoneGate(from: detection(.open, context: 2))
+        XCTAssertNil(status.muteTrackingClient)
+        XCTAssertEqual(mic.receivedGates.last?.state, .closed)
+        coordinator.updateMicrophoneGate(from: detection(.open))
+        XCTAssertEqual(mic.receivedGates.last?.state, .open)
+        coordinator.setManualMicrophoneState(.closed)
+        coordinator.updateMicrophoneGate(from: detection(.open))
+        XCTAssertEqual(mic.receivedGates.last?.state, .closed)
+        let result = try await coordinator.stop()
+        XCTAssertEqual(result.session.microphoneGateEvents.last?.source, .manualControl)
+    }
+
     private func detectionSnapshot(
         audioObjectID: UInt32,
         processID: Int32,
@@ -487,15 +569,20 @@ private final class FailingAudioTrackMixer: AudioTrackMixing, @unchecked Sendabl
     }
 }
 
-private final class MockAudioCaptureSource: AudioCaptureSource, MeetingMicrophoneGateUpdating {
+private final class MockAudioCaptureSource: AudioCaptureSource, MeetingMicrophoneGateUpdating, RecordingInputControl {
+    let frames = FramePulse()
+    var paused = false
+    func setPaused(_ paused: Bool) { self.paused = paused }
     let kind: AudioSourceKind
     var onLevelChange: (@Sendable (Float) -> Void)?
     var onConnectionStateChange: (@Sendable (AudioSourceConnectionState) -> Void)?
     var startError: Error?
+    var noFrames = false
     private var outputURL: URL?
 
     private(set) var didPrepare = false
     private(set) var didStart = false
+    private(set) var gateAtStart: MeetingMicrophoneState?
     private(set) var didCancel = false
     private(set) var receivedGates: [MeetingMicrophoneGate] = []
 
@@ -510,11 +597,13 @@ private final class MockAudioCaptureSource: AudioCaptureSource, MeetingMicrophon
 
     func start() async throws {
         if let startError { throw startError }
+        gateAtStart = receivedGates.last?.state
         didStart = true
         onLevelChange?(0.5)
     }
 
     func stop() async throws -> CapturedAudioTrack {
+        if noFrames { throw RecordingCaptureError.sourceDidNotProduceAudio(kind) }
         guard let outputURL else {
             throw RecordingCaptureError.sourceFailed(kind, "not prepared")
         }

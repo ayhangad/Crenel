@@ -33,7 +33,9 @@ struct CrenelCompactView: View {
                     count: appState.recordingScreenshotCount,
                     savedAt: appState.recordingScreenshotSavedAt,
                     failed: appState.recordingScreenshotNote != nil
-                )
+                ),
+                isPaused: appState.recordingCaptureStatus.isPaused,
+                inputWarning: appState.recordingCaptureStatus.needsInputAttention
             )
             // Content appears after the shape has started to move.
             .id(state.identity)

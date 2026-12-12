@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var accessibilityDisplayObservation: AnyCancellable?
     private var workspaceWillSleepObservation: AnyCancellable?
     private var workspaceDidWakeObservation: AnyCancellable?
-    private var workspaceScreensDidSleepObservation: AnyCancellable?
+    private var workspaceTerminationObservation: AnyCancellable?
     private var workspaceScreensDidWakeObservation: AnyCancellable?
     private var workspaceSessionDidResignObservation: AnyCancellable?
     private var workspaceSessionDidBecomeObservation: AnyCancellable?
@@ -48,7 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let calendarProvider = EventKitMeetingProvider()
     private lazy var meetingMonitor = MeetingMonitor(provider: calendarProvider)
     private lazy var meetingSessionCoordinator = MeetingSessionCoordinator()
-    private lazy var meetingRepository: any MeetingRepository = FileMeetingRepository()
+    private lazy var recordingLibrary = FileMeetingRepository()
+    private lazy var meetingRepository: any MeetingRepository = recordingLibrary
     private lazy var updateCoordinator = AppUpdateCoordinator(appState: appState)
     #if DEBUG
     private var simulatedUpdater: SimulatedAppUpdater?
@@ -138,20 +139,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SystemAudioCaptureSource(scope: scope)
         })
         coordinator.onStatusChange = { [weak self] status in
+            if let previous = self?.appState.recordingCaptureStatus {
+                if status.microphone.health == .missing && previous.microphone.health != .missing { IssueReport.note(.missingMic) }
+                if status.systemAudio.health == .missing && previous.systemAudio.health != .missing { IssueReport.note(.missingSystem) }
+            }
             self?.appState.updateRecordingCaptureStatus(status)
         }
         coordinator.onSourceConnectionChange = { [weak self] source, connectionState in
             guard connectionState.needsAttention else { return }
+            if source == .systemAudio { AppLogger.systemCaptureChanged(connectionState) }
             self?.presentNotch(followPointer: false)
-            if source == .systemAudio, connectionState == .pipelineStalled {
+            if source == .systemAudio, connectionState == .pipelineStalled || connectionState == .writerFailed {
                 self?.handleRecordingSafetyInterruption(
-                    connectionState.message ?? "System audio stream was lost."
+                    connectionState.message ?? "System audio stream was lost.",
+                    reason: connectionState == .writerFailed ? .writerError : .audioStalled
                 )
             }
         }
         coordinator.onSafetyInterruption = { [weak self] error in
             self?.handleRecordingSafetyInterruption(
-                error.errorDescription ?? "Stopping the recording to keep it safe."
+                error.errorDescription ?? "Stopping the recording to keep it safe.", reason: .lowDisk
             )
         }
         coordinator.onMicrophoneGateChange = { [weak self] gate in
@@ -253,7 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The strip under the closed notch answers with the same actions as the panel.
     private var notchStripActions: NotchStripActions {
         NotchStripActions(
-            joinMeeting: { [weak self] url in self?.openMeetingURL(url) },
+            joinMeeting: { [weak self] url in self?.openMeetingURL(url) ?? false },
             startRecording: { [weak self] in self?.beginRecording() },
             dismissPrompt: { [weak self] in self?.dismissMeetingLifecyclePrompt() },
             continueRecording: { [weak self] in self?.continueRecordingAfterMeetingSignal() },
@@ -410,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         accessibilityDisplayObservation = nil
         workspaceWillSleepObservation = nil
         workspaceDidWakeObservation = nil
-        workspaceScreensDidSleepObservation = nil
+        workspaceTerminationObservation = nil
         workspaceScreensDidWakeObservation = nil
         workspaceSessionDidResignObservation = nil
         workspaceSessionDidBecomeObservation = nil
@@ -444,13 +451,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in
                 self?.systemDidWake()
             }
-        workspaceScreensDidSleepObservation = center.publisher(
-            for: NSWorkspace.screensDidSleepNotification
-        )
-        .receive(on: RunLoop.main)
-        .sink { [weak self] _ in
-            self?.systemWillSleep()
-        }
+        // Display sleep alone is common during a call. Actual system sleep and
+        // user-session deactivation still close the gate and finalize.
+        workspaceTerminationObservation = center.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.bundleIdentifier == "us.zoom.xos" else { return }
+                let pid = app.processIdentifier
+                Task { await self?.meetingSessionCoordinator.zoomTerminated(processID: pid) }
+            }
         workspaceScreensDidWakeObservation = center.publisher(
             for: NSWorkspace.screensDidWakeNotification
         )
@@ -463,7 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         .receive(on: RunLoop.main)
         .sink { [weak self] _ in
-            self?.systemWillSleep()
+            self?.systemWillSleep(reason: .sessionInactive)
         }
         workspaceSessionDidBecomeObservation = center.publisher(
             for: NSWorkspace.sessionDidBecomeActiveNotification
@@ -474,12 +484,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func systemWillSleep() {
+    private func systemWillSleep(reason: AppLogger.StopReason = .systemSleep) {
         switch appState.meetingFlow.phase {
         case .recording:
             recordingCoordinator.failClosedForSystemInterruption()
             presentNotch(followPointer: false)
-            stopRecordingFlow()
+            stopRecordingFlow(reason: reason)
         case .preparingRecording:
             cancelRecordingFlow()
         default:
@@ -516,6 +526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateCancel
         }
 
+        logRecordingStop(.quit)
         recordingTask?.cancel()
         appState.cancelCurrentFlow()
         terminationCleanupTask = Task { [weak self] in
@@ -539,7 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func toggleMeetingMicrophoneGate() {
-        guard appState.meetingFlow.isRecording,
+        guard appState.meetingFlow.isRecording, !appState.recordingCaptureStatus.isPaused,
               let gate = appState.meetingMicrophoneGate else { return }
         recordingCoordinator.setManualMicrophoneState(gate.nextManualState)
         presentNotch(followPointer: false)
@@ -763,7 +774,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func deleteAllData() async -> SettingsActionResult {
-        guard !appState.requiresTerminationConfirmation else {
+        guard editingMeetingIDs.isEmpty, !appState.requiresTerminationConfirmation else {
             return .failed(message: "You can't delete all data while recording or processing.")
         }
 
@@ -997,7 +1008,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let decision = meetingLifecyclePolicy.evaluate(
             snapshot.session,
             isRecording: appState.meetingFlow.isRecording,
-            canOfferRecording: canOfferDetectedRecording
+            canOfferRecording: canOfferDetectedRecording,
+            allowsAutomaticStop: recordingCoordinator.hasScopedZoomRecording && snapshot.permitsExitCountdown
         )
         applyMeetingLifecycleDecision(decision)
     }
@@ -1028,6 +1040,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The prompt is a strip under the closed notch; it never opens the panel.
             notch.pulse()
             guard case .autoStop(_, _, let deadline) = prompt else { return }
+            let recordingID = recordingCoordinator.activeRecording?.directory
             meetingAutoStopTask = Task { [weak self] in
                 let delay = max(0, deadline.timeIntervalSinceNow)
                 do {
@@ -1035,7 +1048,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } catch {
                     return
                 }
-                guard let self,
+                guard let self, !Task.isCancelled else { return }
+                await self.meetingSessionCoordinator.refresh()
+                guard !Task.isCancelled, let recordingID,
+                      self.recordingCoordinator.activeRecording?.directory == recordingID,
+                      let current = self.appState.meetingSessionDetection,
+                      current.session.id == prompt.sessionID, current.session.state == .ended,
+                      current.permitsExitCountdown,
                       self.appState.meetingLifecyclePrompt == prompt,
                       self.appState.meetingFlow.isRecording else {
                     return
@@ -1043,7 +1062,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 _ = self.meetingLifecyclePolicy.confirmEnd(sessionID: prompt.sessionID)
                 self.appState.dismissMeetingLifecyclePrompt()
                 self.meetingAutoStopTask = nil
-                self.stopRecordingFlow()
+                self.stopRecordingFlow(reason: .zoomExit)
             }
         }
     }
@@ -1066,7 +1085,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyMeetingLifecycleDecision(
             meetingLifecyclePolicy.confirmEnd(sessionID: prompt.sessionID)
         )
-        stopRecordingFlow()
+        stopRecordingFlow(reason: .confirmedByUser)
     }
 
     private func configureMicrophoneDevices() {
@@ -1163,7 +1182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The notch's screenshot knob: every display, saved with the running recording at its
     /// time on the transcript's clock.
     func takeRecordingScreenshot() {
-        guard appState.meetingFlow.isRecording, screenshotTask == nil,
+        guard appState.meetingFlow.isRecording, !appState.recordingCaptureStatus.isPaused, screenshotTask == nil,
               let recording = recordingCoordinator.activeRecording else { return }
         guard screenshotter.hasAccess() else {
             // First time: the system prompt. After a refusal: System Settings.
@@ -1607,6 +1626,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ),
             restartToUpdate: { [weak self] in self?.updateCoordinator.restartToUpdate() },
             checkForUpdates: { [weak self] in self?.updateCoordinator.checkForUpdates() },
+            togglePause: { [weak self] in
+                guard let self, self.appState.meetingFlow.isRecording else { return }
+                self.recordingCoordinator.togglePause()
+                IssueReport.note(self.appState.recordingCaptureStatus.isPaused ? .paused : .resumed)
+            },
             takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() },
             continueInAgent: { [weak self] meeting in self?.continueMeetingInAgent(meeting) }
         )
@@ -1623,16 +1647,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(url)
     }
 
-    func openMeetingURL(_ url: URL) {
+    @discardableResult
+    func openMeetingURL(_ url: URL) -> Bool {
         let meeting = appState.upcomingMeeting(matching: url)
-        Task { [weak self] in
-            guard let self else { return }
-            await self.meetingSessionCoordinator.recordJoinAction(
-                meeting: meeting,
-                url: url
-            )
-            NSWorkspace.shared.open(url)
+        // Opening the browser must never wait on HAL or an accessibility query.
+        guard NSWorkspace.shared.open(url) else {
+            let alert = NSAlert()
+            IssueReport.note(.joinFailed)
+            alert.messageText = "Couldn’t open the meeting"
+            alert.informativeText = "Check your default browser and try again."
+            alert.runModal()
+            return false
         }
+        IssueReport.note(.joinOpened)
+        Task { [weak self] in
+            await self?.meetingSessionCoordinator.recordJoinAction(meeting: meeting, url: url)
+        }
+        return true
     }
 
     private func beginRecording() {
@@ -1653,36 +1684,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await previousTask?.value
             guard let self else { return }
             do {
-                let systemAudioScope = MeetingAudioCaptureScopeResolver().resolve(
-                    detection: self.appState.meetingSessionDetection,
-                    meeting: sourceMeeting
-                )
                 let permissions = await self.audioPermissionService.verifyAccessForRecording()
                 self.appState.updateAudioCapturePermissions(permissions)
                 let hasRequiredPermissions = permissions.microphone == .authorized
                     && permissions.canRecord
                 guard hasRequiredPermissions else {
+                    IssueReport.note(.permissionDenied)
                     self.presentRecordingFailure(self.permissionFailure(from: permissions))
                     return
                 }
                 let preferences = (try? await self.appSettingsRepository.load()) ?? .default
+                try Task.checkCancellation()
+                await self.meetingSessionCoordinator.refresh()
+                try Task.checkCancellation()
+                let detection = self.appState.meetingSessionDetection
+                let systemAudioScope = MeetingAudioCaptureScopeResolver().resolve(
+                    detection: detection, meeting: sourceMeeting
+                )
                 let session = try await self.recordingCoordinator.start(
                     meeting: sourceMeeting,
                     microphoneDeviceID: preferences.selectedMicrophoneID,
-                    systemAudioScope: systemAudioScope
+                    systemAudioScope: systemAudioScope,
+                    detection: detection
                 )
-                if let detection = self.appState.meetingSessionDetection {
-                    self.recordingCoordinator.updateMicrophoneGate(
-                        from: detection,
-                        at: session.startedAt
-                    )
-                }
                 guard !Task.isCancelled else {
                     await self.recordingCoordinator.cancel()
                     return
                 }
                 self.appState.recordingStarted(session)
-                await self.meetingSessionCoordinator.recordingStarted(at: session.startedAt)
+                IssueReport.note(.started)
+                let state = self.appState.recordingCaptureStatus.systemAudio.connectionState
+                if state == .writerFailed || state == .pipelineStalled {
+                    self.handleRecordingSafetyInterruption(
+                        state.message ?? "System audio stream was lost.",
+                        reason: state == .writerFailed ? .writerError : .audioStalled
+                    )
+                    return
+                }
+                await self.meetingSessionCoordinator.recordingStarted(
+                    at: session.startedAt, scopedProcessIDs: systemAudioScope.includedProcessObjectIDs ?? []
+                )
             } catch is CancellationError {
                 await self.recordingCoordinator.cancel()
             } catch {
@@ -1692,7 +1733,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func stopRecordingFlow() {
+    private func logRecordingStop(_ reason: AppLogger.StopReason) {
+        guard case .recording(let start) = appState.meetingFlow else { return }
+        AppLogger.recordingStopped(reason, startedAt: start, detection: appState.meetingSessionDetection)
+    }
+
+    func stopRecordingFlow(reason: AppLogger.StopReason = .user) {
+        logRecordingStop(reason)
         prepareRecordingStopUI()
         guard appState.stopRecording() else { return }
         finalizeRecordingAfterStopRequest()
@@ -1723,7 +1770,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func handleRecordingSafetyInterruption(_ message: String) {
+    private func handleRecordingSafetyInterruption(_ message: String, reason: AppLogger.StopReason) {
+        logRecordingStop(reason)
         prepareRecordingStopUI()
         guard appState.stopRecordingForSafety(message: message) else { return }
         presentNotch(followPointer: false)
@@ -1731,6 +1779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func cancelRecordingFlow() {
+        logRecordingStop(.discard)
         meetingAutoStopTask?.cancel()
         meetingAutoStopTask = nil
         appState.dismissMeetingLifecyclePrompt()
@@ -1817,6 +1866,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var meetingAnalysisActions: MeetingAnalysisActions {
         MeetingAnalysisActions(
+            availableAudio: { [weak self] in
+                guard let self else { return [] }
+                let ready = self.appState.storedMeetings.filter { $0.processingStatus != .processing }
+                return await self.recordingLibrary.withAvailableAudio(ready)
+            },
+            calendarEvents: { [weak self] date in
+                guard let self, self.calendarEnabled,
+                      await self.calendarProvider.authorizationState() == .authorized else { return nil }
+                let start = Calendar.current.startOfDay(for: date)
+                guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return [] }
+                return await self.calendarProvider.query(from: start, to: end).meetings
+            },
+            saveRecording: { [weak self] ids, title, event in
+                guard let self, let first = ids.first else { return .failed(message: "Recording unavailable.") }
+                let requested = Set(ids)
+                guard requested.isDisjoint(with: self.editingMeetingIDs),
+                      !self.appState.processingJobs.contains(where: {
+                          requested.contains($0.meetingID) && $0.state != .failed
+                      }) else { return .failed(message: "Wait for these recordings to finish processing.") }
+                self.editingMeetingIDs.formUnion(requested)
+                defer { self.editingMeetingIDs.subtract(requested) }
+                do {
+                    let saved: StoredMeeting
+                    if ids.count == 1 {
+                        saved = try await self.recordingLibrary.editRecording(id: first, title: title, event: event)
+                    } else {
+                        saved = try await self.recordingLibrary.combineRecordings(ids: ids, title: title, event: event)
+                    }
+                    self.appState.replaceStoredMeetings(self.appState.storedMeetings.filter { $0.id != saved.id } + [saved])
+                    if ids.count > 1 {
+                        await self.enqueueForProcessing(saved)
+                    } else if self.appState.presentedMeetingDetail?.id == first {
+                        self.openStoredMeeting(saved)
+                    }
+                    return .succeeded()
+                } catch let error as RecordingEditError {
+                    return .failed(message: error.localizedDescription)
+                } catch MeetingRepositoryError.missingFinalAudio {
+                    return .failed(message: "A selected recording has no audio. Pick a different one.")
+                } catch {
+                    return .failed(message: "Couldn’t save. Check the audio files and available disk space.")
+                }
+            },
             renameSpeaker: { [weak self] meetingID, speakerID, name in
                 guard let self else { return .failed(message: "The app is quitting.") }
                 guard !self.editingMeetingIDs.contains(meetingID),
@@ -1945,6 +2037,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func deleteStoredMeeting(_ meeting: StoredMeeting) {
+        guard !editingMeetingIDs.contains(meeting.id) else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Delete meeting?"

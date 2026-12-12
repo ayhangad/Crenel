@@ -31,3 +31,10 @@ test("Download buttons fetch the newest DMG directly, GitHub stays a separate li
   }
   await expect(page.locator('a[href="https://github.com/ayhangad/Crenel"]').first()).toBeVisible();
 });
+
+test("Meet recording disclosures cover the system mix and manual mute", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("body")).toContainText("Meet recordings can include sounds from other apps");
+  await expect(page.locator("body")).toContainText("turn off your mic in Crenel too");
+  await expect(page.locator("body")).not.toContainText("Muted, nothing of yours is kept");
+});

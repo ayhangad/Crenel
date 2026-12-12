@@ -119,7 +119,7 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
         await coordinator.stop()
     }
 
-    func testProcessAudioAndClientDisappearanceConfirmRecordedSessionEnd() async {
+    func testZoomExitNeedsIndependentWorkspaceEvidence() async {
         let monitor = StubAudioProcessMonitor()
         let recorder = MeetingSessionDetectionRecorder()
         let adapter = StubMeetingClientAdapter(snapshots: [
@@ -142,9 +142,14 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
                 output: true
             )
         ])
-        await coordinator.recordingStarted()
-
+        await coordinator.recordingStarted(scopedProcessIDs: [10])
+        await coordinator.zoomTerminated(processID: 43)
+        let unrelated = await recorder.lastSnapshot()
+        XCTAssertEqual(unrelated?.session.state, .recording)
         await monitor.emit([])
+        let missing = await recorder.lastSnapshot()
+        XCTAssertEqual(missing?.session.state, .recording)
+        await coordinator.zoomTerminated(processID: 42)
 
         let snapshot = await recorder.lastSnapshot()
         XCTAssertEqual(snapshot?.session.state, .ended)
@@ -394,6 +399,7 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
         let firstSessionID = (await recorder.lastSnapshot())?.session.id
         await coordinator.recordingStarted()
         await monitor.emit([])
+        await coordinator.recordingStopped()
         let ended = await recorder.lastSnapshot()
         XCTAssertEqual(ended?.session.state, .ended)
 
@@ -403,6 +409,60 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
         XCTAssertEqual(second?.session.state, .ready)
         XCTAssertEqual(second?.session.confidence, .confirmed)
         XCTAssertNotEqual(second?.session.id, firstSessionID)
+        await coordinator.stop()
+    }
+
+    func testMeetLosingHALAndRecoveringPreservesRecordingIdentity() async throws {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let coordinator = makeCoordinator(monitor: monitor)
+        await coordinator.start { await recorder.append($0) }
+        let chrome = process(objectID: 20, processID: 84, bundleIdentifier: "com.google.Chrome",
+                             input: true, output: true)
+        await monitor.emit([chrome])
+        await coordinator.recordingStarted()
+        let initial = await recorder.lastSnapshot()
+        for observation: [AudioProcessSnapshot]? in [nil, [chrome], [], [chrome]] {
+            await monitor.emit(observation)
+            let latest = await recorder.lastSnapshot()
+            XCTAssertEqual(latest?.session.state, .recording)
+            XCTAssertEqual(latest?.session.id, initial?.session.id)
+            XCTAssertEqual(latest?.processReadFailed, observation == nil)
+            XCTAssertEqual(latest?.permitsExitCountdown, observation?.isEmpty == true)
+        }
+        for _ in 0..<3 { await monitor.emit([]) }
+        let lost = await recorder.lastSnapshot()
+        XCTAssertEqual(lost?.session.state, .endSuspected)
+        await monitor.emit([chrome])
+        let back = await recorder.lastSnapshot()
+        XCTAssertEqual(back?.session.id, initial?.session.id)
+        XCTAssertEqual(back?.session.state, .recording)
+        await coordinator.stop()
+    }
+
+    func testJoinHandlesReversedDatesAndFutureEventNeverConfirmsEnd() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let coordinator = makeCoordinator(monitor: monitor)
+        await coordinator.start { await recorder.append($0) }
+        let now = Date()
+        let url = URL(string: "https://meet.google.com/abc-defg-hij")!
+        let invalid = meeting(externalIdentifier: "invalid", url: url,
+                              startDate: now.addingTimeInterval(60), endDate: now)
+        await coordinator.updateCalendarMeeting(invalid, at: now)
+        await coordinator.recordJoinAction(meeting: invalid, url: url, at: now)
+        let joined = await recorder.lastSnapshot()
+        XCTAssertTrue(joined?.session.evidence.contains(.joinAction) == true)
+        XCTAssertFalse(invalid.contains(now))
+        let future = meeting(externalIdentifier: "later", url: url,
+                             startDate: now.addingTimeInterval(600), endDate: now.addingTimeInterval(900))
+        await coordinator.updateCalendarMeeting(future, at: now)
+        await coordinator.recordingStarted()
+        await monitor.emit([process(objectID: 20, processID: 84, bundleIdentifier: "com.google.Chrome",
+                                    input: false, output: false)])
+        await coordinator.updateCalendarMeeting(nil)
+        let latest = await recorder.lastSnapshot()
+        XCTAssertEqual(latest?.session.state, .endSuspected)
         await coordinator.stop()
     }
 
@@ -476,10 +536,10 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
 }
 
 private actor StubAudioProcessMonitor: AudioProcessMonitoring {
-    private var handler: (@Sendable ([AudioProcessSnapshot]) async -> Void)?
+    private var handler: (@Sendable ([AudioProcessSnapshot]?) async -> Void)?
 
     func start(
-        onUpdate: @escaping @Sendable ([AudioProcessSnapshot]) async -> Void
+        onUpdate: @escaping @Sendable ([AudioProcessSnapshot]?) async -> Void
     ) async {
         handler = onUpdate
     }
@@ -490,7 +550,7 @@ private actor StubAudioProcessMonitor: AudioProcessMonitoring {
         handler = nil
     }
 
-    func emit(_ snapshots: [AudioProcessSnapshot]) async {
+    func emit(_ snapshots: [AudioProcessSnapshot]?) async {
         await handler?(snapshots)
     }
 }

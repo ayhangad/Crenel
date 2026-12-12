@@ -159,9 +159,99 @@ final class AudioTrackMixerTests: XCTestCase {
         XCTAssertLessThan(duration, 0.54)
     }
 
-    private func makeTone(at url: URL, duration: TimeInterval, frequency: Double) throws {
+    func testCombineMakesNewChronologicalAudioAndShiftsHistoryWithoutChangingOriginals() async throws {
+        let repository = FileMeetingRepository(rootURL: temporaryDirectory)
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var originals: [StoredMeeting] = []
+        var contents: [Data] = []
+        for i in 0..<2 {
+            let directory = temporaryDirectory.appending(path: "input-\(i)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let url = directory.appending(path: "sample.m4a")
+            try makeTone(at: url, duration: 0.5, frequency: i == 0 ? 440 : 880)
+            let time = start.addingTimeInterval(Double(i) * 600)
+            var session = RecordingSession(startedAt: time, endedAt: time.addingTimeInterval(1), audioFileURL: url)
+            session.intervals = [.init(kind: i == 0 ? .pause : .microphone, start: 0.1, end: 0.2)]
+            let original = try await repository.saveCapture(RecordingCaptureResult(session: session, tracks: []))
+            originals.append(original)
+            contents.append(try Data(contentsOf: url))
+        }
+        let combined = try await repository.combineRecordings(ids: originals.reversed().map(\.id),
+                                                              title: "Full meeting", event: nil)
+        XCTAssertEqual(combined.title, "Full meeting")
+        XCTAssertEqual(combined.startedAt, start)
+        XCTAssertEqual(combined.duration, 1, accuracy: 0.08)
+        XCTAssertEqual(combined.intervals?.map(\.kind), [.pause, .microphone])
+        XCTAssertEqual(combined.intervals?.last?.start ?? 0, 0.6, accuracy: 0.05)
+        let file = try AVAudioFile(forReading: await repository.audioFileURL(for: combined))
+        let format = file.processingFormat
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800))
+        for (i, original) in originals.enumerated() {
+            file.framePosition = AVAudioFramePosition((Double(i) * 0.5 + 0.16) * format.sampleRate)
+            try file.read(into: buffer)
+            let samples = try XCTUnwrap(buffer.floatChannelData)[0]
+            let crossings = (1..<Int(buffer.frameLength)).filter { samples[$0 - 1] < 0 && samples[$0] >= 0 }
+            XCTAssertEqual(crossings.count, i == 0 ? 44 : 88, accuracy: 3)
+            let saved = try Data(contentsOf: await repository.audioFileURL(for: original))
+            XCTAssertEqual(saved, contents[i])
+        }
+        do {
+            _ = try await repository.combineRecordings(ids: [combined.id, combined.id], title: "Bad", event: nil)
+            XCTFail("Duplicate selections must be rejected")
+        } catch RecordingEditError.invalidSelection {}
+        let all = try await repository.loadAll()
+        XCTAssertEqual(all.count, 3)
+    }
+
+    func testMicrophonePauseAndDeviceLossLeaveSilenceOnTheOriginalTimeline() async throws {
+        let url = temporaryDirectory.appending(path: "mic-gap.m4a")
+        let writer = SampleBufferAudioWriter(outputURL: url, source: .microphone)
+        for (second, state) in [(0.0, MeetingMicrophoneState.open), (0.25, .closed), (1.0, .open)] {
+            writer.append(makeToneBuffer(sampleRate: 48000, duration: 0.25, frequency: 440),
+                          presentationTime: CMTime(seconds: second, preferredTimescale: 48000),
+                          microphoneGateState: state)
+        }
+        _ = try await writer.finish()
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 2048))
+        for offset in [0.1, 0.35, 0.75, 1.1] {
+            file.framePosition = AVAudioFramePosition(offset * 48000)
+            try file.read(into: buffer)
+            let channel = try XCTUnwrap(buffer.floatChannelData)[0]
+            let peak = (0..<Int(buffer.frameLength)).map { abs(channel[$0]) }.max() ?? 0
+            if offset < 0.25 || offset >= 1 { XCTAssertGreaterThan(peak, 0.05) }
+            else { XCTAssertLessThan(peak, 0.001) }
+        }
+    }
+
+    func testReconnectedAudioRetainsBothTonesAndHostClockGap() async throws {
+        let first = temporaryDirectory.appending(path: "system-audio.m4a")
+        let second = temporaryDirectory.appending(path: "system-part-1.m4a")
+        try makeTone(at: first, duration: 0.25, frequency: 440)
+        try makeTone(at: second, duration: 0.25, frequency: 660, sampleRate: 24_000)
+        let segments = [
+            CapturedAudioTrack(source: .systemAudio, fileURL: first, firstSampleTime: 10, lastSampleTime: 10.25),
+            CapturedAudioTrack(source: .systemAudio, fileURL: second, firstSampleTime: 11, lastSampleTime: 11.25)
+        ]
+        let joined = try await AudioTrackMixer().joinSystemSegments(segments, outputURL: first)
+        XCTAssertEqual(joined.firstSampleTime, 10)
+        XCTAssertEqual(joined.lastSampleTime, 11.25)
+        let file = try AVAudioFile(forReading: joined.fileURL)
+        let format = file.processingFormat
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 2048))
+        func peak(at offset: Double) throws -> Float {
+            file.framePosition = AVAudioFramePosition(offset * format.sampleRate)
+            try file.read(into: buffer)
+            let samples = try XCTUnwrap(buffer.floatChannelData)[0]
+            return (0..<Int(buffer.frameLength)).map { abs(samples[$0]) }.max() ?? 0
+        }
+        XCTAssertGreaterThan(try peak(at: 0.1), 0.05)
+        XCTAssertLessThan(try peak(at: 0.6), 0.001)
+        XCTAssertGreaterThan(try peak(at: 1.1), 0.05)
+    }
+
+    private func makeTone(at url: URL, duration: TimeInterval, frequency: Double, sampleRate: Double = 48_000) throws {
         try autoreleasepool {
-            let sampleRate = 48_000.0
             let buffer = makeToneBuffer(
                 sampleRate: sampleRate,
                 duration: duration,
@@ -174,7 +264,7 @@ final class AudioTrackMixerTests: XCTestCase {
                     AVFormatIDKey: kAudioFormatMPEG4AAC,
                     AVSampleRateKey: sampleRate,
                     AVNumberOfChannelsKey: 1,
-                    AVEncoderBitRateKey: 96_000
+                    AVEncoderBitRateKey: sampleRate < 44_100 ? 48_000 : 96_000
                 ]
             )
             try file.write(from: buffer)

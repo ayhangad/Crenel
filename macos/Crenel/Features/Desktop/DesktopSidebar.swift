@@ -176,6 +176,8 @@ struct DesktopSidebar: View {
 /// The live card (`.well`) under the rail while recording: the notch's instruments, smaller.
 private struct DesktopRecordingCard: View {
     let actions: DesktopActions
+    @Environment(\.crenelActions) private var controls
+    private var paused: Bool { appState.recordingCaptureStatus.isPaused }
     let startedAt: Date
     @EnvironmentObject private var appState: AppState
     @Environment(\.desktopFixedNow) private var fixedNow
@@ -183,8 +185,8 @@ private struct DesktopRecordingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.block) {
             HStack(spacing: 12) {
-                HudLamp(.red, form: .dot, loop: fixedNow == nil ? .pulse : .steady).frame(width: 13)
-                Text("Recording").hudTrimmed(.label, Hud.Ink.ink1)
+                HudLamp(paused ? .amber : .red, form: .dot, loop: fixedNow == nil && !paused ? .pulse : .steady).frame(width: 13)
+                Text(paused ? "Paused" : "Recording").hudTrimmed(.label, Hud.Ink.ink1)
                 Spacer(minLength: 4)
                 HudLadder(level: level, quiet: !micOpen && level < 0.02).desktopInline()
             }
@@ -195,11 +197,17 @@ private struct DesktopRecordingCard: View {
                     Text(verbatim: title).hudTrimmed(.meta).truncationMode(.tail)
                 }
             }
+            if !paused, let issue = appState.recordingCaptureStatus.attentionMessage {
+                Text(verbatim: issue).hud(.meta, Hud.Ink.signal).fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
+                HudIconButton(paused ? .play : .pause, framed: true, small: true,
+                              help: paused ? "Resume recording" : "Pause recording", action: controls.togglePause)
                 HudIconButton(micOpen ? .mic : .micOff, framed: true, small: true,
                               help: appState.meetingMicrophoneGate?.nextManualState == .closed
                                   ? "Turn your mic off (⌥⌘M)" : "Turn your mic on (⌥⌘M)", action: actions.toggleMicrophone)
+                    .disabled(paused)
                 Button(action: actions.stopRecording) {
                     HStack(spacing: 5) {
                         HudIcon(.stop, size: 12).foregroundStyle(Hud.Ink.live)
@@ -224,7 +232,7 @@ private struct DesktopRecordingCard: View {
         }
     }
 
-    private var micOpen: Bool { appState.meetingMicrophoneGate?.permitsAudio ?? true }
+    private var micOpen: Bool { !paused && (appState.meetingMicrophoneGate?.permitsAudio ?? true) }
 
     private var level: Double {
         Double(max(appState.recordingCaptureStatus.microphone.level, appState.recordingCaptureStatus.systemAudio.level))

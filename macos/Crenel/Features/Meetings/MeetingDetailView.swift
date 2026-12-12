@@ -348,6 +348,12 @@ struct MeetingDetailView: View {
             MeetingPlayerView(player: player, audioURL: content.audioURL)
                 .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
 
+            RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
+                           hasAudio: FileManager.default.fileExists(atPath: content.audioURL.path),
+                           onSeek: player.play(from:))
+                .padding(.horizontal, Hud.Layout.rowPad)
+                .padding(.top, Hud.Layout.block)
+
             if let stored = content.storedTranscription {
                 let transcript = stored.transcript
                 if !transcript.segments.isEmpty {

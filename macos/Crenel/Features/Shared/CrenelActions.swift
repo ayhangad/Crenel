@@ -13,6 +13,7 @@ struct CrenelActions {
     /// Settings › About: look for an update now.
     var checkForUpdates: () -> Void = {}
     /// Recording: screenshot every display and tie it to the transcript.
+    var togglePause: () -> Void = {}
     var takeScreenshot: () -> Void = {}
     /// A finished meeting: open it in Claude Code or Codex with the first prompt sent.
     var continueInAgent: (StoredMeeting) -> Void = { _ in }

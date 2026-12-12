@@ -1,4 +1,5 @@
 import Foundation
+import CoreAudio
 
 struct AudioPipelineHeartbeat: Equatable, Sendable {
     let unchangedPollLimit: Int
@@ -41,24 +42,97 @@ struct AudioPipelineHeartbeat: Equatable, Sendable {
     }
 }
 
-final class SystemAudioCaptureSource: AudioCaptureSource {
+protocol SystemTap: AnyObject {
+    var currentLevel: Float { get }
+    var capturedFrameCount: UInt64 { get }
+    var firstSampleTime: TimeInterval { get }
+    var lastSampleTime: TimeInterval { get }
+    var hasWriteError: Bool { get }
+    func prepare(outputURL: URL) throws
+    func prepare(outputURL: URL, includedProcessObjectIDs: [NSNumber]) throws
+    func start() throws
+    func stop() throws
+    func setCapturePaused(_ paused: Bool)
+    func cancel()
+}
+
+extension CoreAudioTapRecorder: SystemTap {}
+
+struct OutputRoute: Equatable {
+    let device: AudioDeviceID
+    let sampleRate: Double
+
+    static func current() -> Self? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout.size(ofValue: device))
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
+                                         &size, &device) == noErr, device != 0 else { return nil }
+        var rate: Double = 0
+        size = UInt32(MemoryLayout.size(ofValue: rate))
+        address.mSelector = kAudioDevicePropertyNominalSampleRate
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &rate) == noErr,
+              rate > 0, rate.isFinite else { return nil }
+        return Self(device: device, sampleRate: rate)
+    }
+}
+
+final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl {
+    let frames = FramePulse()
+    private let pauseLock = NSLock()
+    private var paused = false
+    private weak var pauseTarget: (any SystemTap)?
+
+    func setPaused(_ paused: Bool) {
+        pauseLock.withLock {
+            self.paused = paused
+            pauseTarget?.setCapturePaused(paused)
+        }
+    }
     let kind = AudioSourceKind.systemAudio
     var onLevelChange: (@Sendable (Float) -> Void)?
     var onConnectionStateChange: (@Sendable (AudioSourceConnectionState) -> Void)?
 
     private let levelQueue = DispatchQueue(label: "gad.Crenel.audio.system.level")
     private var levelTimer: DispatchSourceTimer?
-    private var recorder: CoreAudioTapRecorder?
+    private var recorder: (any SystemTap)?
     private var outputURL: URL?
+    private var activeURL: URL?
+    private var segments: [CapturedAudioTrack] = []
     private let scope: SystemAudioCaptureScope
+    private let makeTap: () -> any SystemTap
+    private let readRoute: () -> OutputRoute?
+    private let pollInterval: DispatchTimeInterval
+    private var route: OutputRoute?
+    private var ticks = 0
+    private var attempts = 0
+    private var retryTicks = 0
     private var heartbeat = AudioPipelineHeartbeat()
 
-    init(scope: SystemAudioCaptureScope) {
+    init(scope: SystemAudioCaptureScope, makeTap: @escaping () -> any SystemTap = { CoreAudioTapRecorder() },
+         readRoute: @escaping () -> OutputRoute? = OutputRoute.current,
+         pollInterval: DispatchTimeInterval = .milliseconds(100)) {
+        self.pollInterval = pollInterval
         self.scope = scope
+        self.makeTap = makeTap
+        self.readRoute = readRoute
     }
 
     func prepare(outputURL: URL) async throws {
-        let recorder = CoreAudioTapRecorder()
+        try levelQueue.sync {
+            segments.removeAll()
+            attempts = 0
+            retryTicks = 0
+            ticks = 0
+            heartbeat = AudioPipelineHeartbeat()
+            self.outputURL = outputURL
+            try prepareTap(at: outputURL)
+        }
+    }
+
+    private func prepareTap(at outputURL: URL) throws {
+        let recorder = makeTap()
         do {
             switch scope {
             case .meetingProcesses:
@@ -77,83 +151,125 @@ final class SystemAudioCaptureSource: AudioCaptureSource {
         } catch {
             throw RecordingCaptureError.systemAudioPermissionDenied
         }
-        self.outputURL = outputURL
+        pauseLock.withLock {
+            pauseTarget = recorder
+            if paused { recorder.setCapturePaused(true) }
+        }
+        activeURL = outputURL
         self.recorder = recorder
     }
 
     func start() async throws {
-        guard let recorder else {
-            throw RecordingCaptureError.sourceFailed(.systemAudio, "System audio isn’t ready.")
-        }
-        do {
-            try recorder.start()
-            startLevelUpdates(recorder: recorder)
-        } catch {
-            throw RecordingCaptureError.systemAudioPermissionDenied
+        try levelQueue.sync {
+            guard let recorder else {
+                throw RecordingCaptureError.sourceFailed(.systemAudio, "System audio isn’t ready.")
+            }
+            do { try recorder.start() } catch { throw RecordingCaptureError.systemAudioPermissionDenied }
+            route = readRoute()
+            let timer = DispatchSource.makeTimerSource(queue: levelQueue)
+            timer.schedule(deadline: .now(), repeating: pollInterval)
+            timer.setEventHandler { [weak self] in self?.poll() }
+            levelTimer = timer
+            timer.resume()
         }
     }
 
     func stop() async throws -> CapturedAudioTrack {
-        stopLevelUpdates()
-        guard let recorder, let outputURL else {
-            throw RecordingCaptureError.sourceFailed(.systemAudio, "System audio isn’t ready.")
+        let (tracks, url) = try levelQueue.sync { () throws -> ([CapturedAudioTrack], URL) in
+            stopLevelUpdates()
+            guard let outputURL else { throw RecordingCaptureError.sourceDidNotProduceAudio(.systemAudio) }
+            finishSegment()
+            guard !segments.isEmpty else { throw RecordingCaptureError.sourceDidNotProduceAudio(.systemAudio) }
+            return (segments, outputURL)
         }
-        do {
-            try recorder.stop()
-        } catch {
-            reset()
-            throw RecordingCaptureError.sourceFailed(
-                .systemAudio,
-                "Couldn’t finalize the system audio file."
-            )
+        let track = try await AudioTrackMixer().joinSystemSegments(tracks, outputURL: url)
+        for segment in tracks where segment.fileURL != url {
+            try? FileManager.default.removeItem(at: segment.fileURL)
         }
-        guard recorder.hasCapturedAudio, recorder.firstSampleTime >= 0 else {
-            reset()
-            throw RecordingCaptureError.sourceDidNotProduceAudio(.systemAudio)
-        }
-        let track = CapturedAudioTrack(
-            source: .systemAudio,
-            fileURL: outputURL,
-            firstSampleTime: recorder.firstSampleTime,
-            lastSampleTime: recorder.lastSampleTime >= 0 ? recorder.lastSampleTime : nil
-        )
-        reset()
         return track
     }
 
     func cancel() async {
-        stopLevelUpdates()
-        recorder?.cancel()
-        reset()
+        levelQueue.sync {
+            stopLevelUpdates()
+            recorder?.cancel()
+            recorder = nil
+            for segment in segments { try? FileManager.default.removeItem(at: segment.fileURL) }
+            segments = []
+        }
     }
 
-    private func startLevelUpdates(recorder: CoreAudioTapRecorder) {
-        stopLevelUpdates()
-        heartbeat = AudioPipelineHeartbeat()
-        let timer = DispatchSource.makeTimerSource(queue: levelQueue)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(100))
-        timer.setEventHandler { [weak self, weak recorder] in
-            guard let self, let recorder else { return }
-            self.onLevelChange?(recorder.currentLevel)
-            if let connectionState = self.heartbeat.observe(
-                capturedFrameCount: recorder.capturedFrameCount,
-                hasWriteError: recorder.hasWriteError
-            ) {
-                self.onConnectionStateChange?(connectionState)
-            }
+    // All tap changes, including Stop during a reconnect, run on levelQueue.
+    private func poll() {
+        guard levelTimer != nil else { return }
+        if retryTicks > 0 {
+            retryTicks -= 1
+            if retryTicks == 0 { reconnect() }
+            return
         }
-        levelTimer = timer
-        timer.resume()
+        guard let recorder else { return }
+        onLevelChange?(recorder.currentLevel)
+        if recorder.hasWriteError {
+            stopLevelUpdates()
+            onConnectionStateChange?(.writerFailed)
+            return
+        }
+        ticks += 1
+        if ticks.isMultiple(of: 10), let current = readRoute() {
+            let changed = route != nil && route != current
+            route = current
+            if changed { reconnect(); return }
+        }
+        let frames = recorder.capturedFrameCount
+        if frames > 0, frames != heartbeat.lastFrameCount { self.frames.mark() }
+        if attempts > 0, frames > 0 {
+            attempts = 0
+            onConnectionStateChange?(.pipelineRecovered)
+        }
+        if heartbeat.observe(capturedFrameCount: frames) == .pipelineStalled { reconnect() }
+    }
+
+    private func reconnect() {
+        guard let outputURL else { return }
+        guard attempts < 2 else {
+            stopLevelUpdates()
+            onConnectionStateChange?(.pipelineStalled)
+            return
+        }
+        if attempts == 0 { onConnectionStateChange?(.pipelineReconnecting) }
+        attempts += 1
+        finishSegment()
+        heartbeat = AudioPipelineHeartbeat()
+        let url = segments.isEmpty ? outputURL : outputURL.deletingLastPathComponent()
+            .appending(path: "system-part-\(segments.count).m4a")
+        do {
+            try prepareTap(at: url)
+            try recorder?.start()
+            route = readRoute()
+        } catch {
+            recorder?.cancel()
+            recorder = nil
+            retryTicks = 10
+        }
+    }
+
+    private func finishSegment() {
+        guard let recorder, let activeURL else { return }
+        // A disconnected device may reject AudioDeviceStop. The native recorder
+        // still closes its file; the mixer validates it before replacing anything.
+        try? recorder.stop()
+        self.recorder = nil
+        guard recorder.capturedFrameCount > 0 else {
+            try? FileManager.default.removeItem(at: activeURL)
+            return
+        }
+        segments.append(CapturedAudioTrack(source: .systemAudio, fileURL: activeURL,
+            firstSampleTime: recorder.firstSampleTime >= 0 ? recorder.firstSampleTime : nil,
+            lastSampleTime: recorder.lastSampleTime >= 0 ? recorder.lastSampleTime : nil))
     }
 
     private func stopLevelUpdates() {
-        levelTimer?.setEventHandler {}
         levelTimer?.cancel()
         levelTimer = nil
-    }
-
-    private func reset() {
-        recorder = nil
-        outputURL = nil
     }
 }

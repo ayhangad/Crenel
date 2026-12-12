@@ -218,6 +218,10 @@ struct DesktopMeetingDetail: View {
                 .padding(.top, Hud.Layout.block)
                 .accessibilityElement(children: .combine)
             }
+            RecordingTools(meeting: meeting, actions: actions.analysis, isProcessing: isProcessing,
+                           hasAudio: hasAudio, onChanged: onChanged, onSeek: player.play(from:))
+                .padding(.horizontal, Hud.Layout.edge)
+                .padding(.top, Hud.Layout.block)
             ScrollView {
                 HStack(alignment: .top, spacing: Hud.Space.x8) {
                     // Rows bleed `rowPad` past the text, which stays on the sheet's edge.

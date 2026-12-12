@@ -208,6 +208,22 @@ final class TodaySurfaceGalleryTests: XCTestCase {
     }
 
     /// The whole tab from the app's state, so the wiring is exercised too.
+    func testPauseAndMissingInputFitTheNotch() throws {
+        let pause = RecordingSurface(startedAt: Self.now, isPaused: true,
+            inputStatus: "Both tracks are silent. The timeline keeps running.",
+            title: "Engineering • Weekly meeting review", plannedLength: 3600,
+            microphone: .closed, now: Self.now.addingTimeInterval(300))
+        try export(pause, "recording-paused")
+        var status = RecordingCaptureStatus()
+        status.expectsMeet = true
+        status.microphone.health = .missing
+        let warning = RecordingSurface(startedAt: Self.now, inputStatus: status.healthMessage, missingMic: true,
+            title: "Engineering • Weekly meeting review", plannedLength: 3600, microphone: .open,
+            warnings: RecordingSurface.warnings(gate: nil, clientName: "Google Meet", capture: status,
+                                                safetyMessage: nil), now: Self.now.addingTimeInterval(5200))
+        try export(warning, "recording-input-warning")
+    }
+
     func testStatusViewRendersEveryFlow() throws {
         let failure = AppFailure(category: .network, title: "Couldn’t reach transcription",
                                  message: "The service didn’t answer. Your audio is saved.", recoveryAction: .retry)

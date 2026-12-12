@@ -200,17 +200,16 @@ yapılmaz.
 
 Bu alt bölüm aşağıdaki eski mikrofon gate ve kayıt kapsamı kurallarının yerine geçer.
 
-- **Mikrofon varsayılan açık.** `MeetingMicrophoneGate` her kayıtta `open` başlar (dikte
-  basılıyken `closed`). Kullanıcı notch'tan veya kısayoldan kapatır. Desteklenen istemcinin
-  kesin mute sinyali kapatır, doğrulanmış unmute açar; okunamayan istemci, `unknown` durum ve
-  süreç değişimi gate'i değiştirmez. Sistem uykusu hâlâ `unknown` üretir (kayıt zaten biter).
-  Kapsamsız (`explicitManualGlobal`) kayıtta gate algılanan başka bir Zoom/Chrome penceresinin
-  mute durumunu izlemez. Kapalı ve `unknown` aralıklarında PCM yine sıfırlanır.
-- **Kayıt kapsamı (2026-11-24).** Kayıt hiçbir zaman engellenmez ve Chrome uzantısı yoktur.
-  `MeetingAudioCaptureScopeResolver` yalnız gerçekten süren ve süreci eşleşen bir Zoom çağrısı
-  için süreç tap'i seçer; geri kalan her şey (Google Meet dahil) sistem sesinin tamamıyla
-  kaydedilir. Tek gizlilik kuralı mikrofon gate'idir: çağrıda mikrofon kapalıyken kullanıcının
-  mikrofonu kayda girmez. Crenel yerel bir araçtır; başkalarının rızası kullanıcıya aittir.
+- **Mikrofon (2026-12-12).** Varsayılan açık, dikte basılıyken kapalıdır.
+  Doğrulanmış mute başlangıçta ilk ses örneğinden önce uygulanır. Kullanıcının Crenel'de
+  kapattığı mikrofonu otomatik sinyaller açamaz. Okunamayan durum son tercihi korur.
+  Kapalı ve `unknown` aralıklarında mikrofon PCM verisi sıfırlanır.
+- **Kayıt kapsamı (2026-12-12).** Eşleşen Zoom sürecine özel ses yakalanır. Meet dahil
+  diğer kayıtlar Mac'in tüm çıkışını alır. Meet mikrofonu için aynı Chrome süreci,
+  oturum ve erişilebilir çağrı kontrolleri aranır. Adres yolunun yalnız bellekte
+  tutulan özeti sekme eşleştirmesinde kullanılır. Kimliği belirsiz bir görüşme mikrofonu
+  açamaz. Otomatik takibin gecikmesi veya çalışmaması mümkündür. Özel konuşmalar için
+  Crenel mikrofonu ayrıca kapatılmalıdır. Başkalarının rızası kullanıcıya aittir.
   `BrowserBridgeCleanup` eski sürümlerin Chrome native-host manifestini ve socket dizinini
   açılışta siler.
 - **Geliştirme kimliği (2026-11-24).** Debug yapılandırması `gad.Crenel.dev` ("Crenel Dev")
@@ -335,8 +334,8 @@ kullanılamazsa transkript korunur, detay görünümünde hata açıklanır.
 AI çıktıları JSON şeması ve yerel segment/konuşmacı/tarih doğrulamasından geçer. Transkript
 metni talimat olarak yürütülmez; modelin araç erişimi yoktur. Kullanıcı kişi eşleştirmeleri
 kalıcıdır. Görev aktarımı deterministik kaynak kimliğiyle yinelenmez.
-Meeting UI polling ses IO değişikliklerinden bağımsızdır; okunamayan/kaybolan süreç
-sinyali önceki açık mikrofon gate'ini koruyamaz. Takvim bağlantısı ile boş gün farklı UI
+Çağrı kontrolleri ses G/Ç değişikliklerinden bağımsız okunur. Sinyal kaybolursa
+otomatik takip göstergesi kalkar ve mikrofon son durumunu korur. Takvim bağlantısı ile boş gün farklı UI
 durumlarıdır. Yerel bildirimler yalnız kullanıcı izin aksiyonundan sonra zamanlanır.
 Takvim router’ı EventKit veya Google Calendar REST sağlayıcısını seçer. Google PKCE
 Desktop OAuth bağlantısı yayıncı client kimliğiyle yapılandırılır; refresh token ayrı
@@ -438,25 +437,24 @@ takvim saati, process'in açık olması veya uzun sessizlik `confirmed` başlang
 üretmez.
 
 `CoreAudioProcessMonitor`, HAL process object listesini bundle ID/PID ile normalize eder ve
-`isRunningInput` / `isRunningOutput` snapshot'ını yalnız değiştiğinde yayınlar. Polling
+her sorguda koordinatöre iletir. Okuma hatası `nil`, başarılı boş liste `[]` taşır. Polling
 yaşam döngüsü UI'dan bağımsızdır; session coordinator yalnız desteklenen bundle ID'leri
 kanıta dönüştürür. Bu sinyal mute durumu olarak yorumlanmaz.
 
 `AccessibilityMeetingClientAdapter`, Core Audio snapshot'ındaki bundle ID/PID'yi Zoom
 Workplace veya Google Meet/Chrome istemcisine eşler. Sistem güveni yoksa ağaç okunmaz;
 adapter `accessibilityPermissionRequired`, görünmeyen UI kanıtı ve `unknown` mikrofon
-durumuyla fail-closed snapshot üretir. İzin istemi yalnız kullanıcı aksiyonuyla
+durumuyla bir gözlem üretir. İzin istemi yalnız kullanıcı aksiyonuyla
 `promptForAccessibility` açıldığında tetiklenir; desteklenmeyen process izin istemez.
 
 İzin varken Accessibility ağacı derinlik ve node sayısı sınırıyla bellekte taranır. Ham
-başlık, açıklama, URL veya control metni loglanmaz ve domain'e taşınmaz; adapter yalnız
-`meetingWindowPresent`, `callControlsPresent` ve `open/closed/unknown` normalize sonucunu
-yayınlar. Zoom meeting/end/microphone kontrolleri istemci penceresinde, Google Meet ise
+başlık, açıklama, URL veya kontrol metni loglanmaz ve domain'e taşınmaz. Adaptör pencere,
+çağrı kontrolleri, mikrofon durumu ve varsa geçici Meet eşleştirme değerini yayınlar. Zoom meeting/end/microphone kontrolleri istemci penceresinde, Google Meet ise
 `meet.google.com`/Google Meet bağlamı bulunan Chrome penceresinde aranır. Sıradan Chrome
 penceresi veya yalnız “mute” benzeri ilgisiz bir web kontrolü meeting kanıtı sayılmaz.
 
 > 2026-11-24: Aşağıdaki Meet sekme izolasyonu, Chrome uzantısı, native host ve IPC köprüsü
-> kaldırıldı; tarihsel kayıt olarak duruyor. Güncel kural "Kayıt kapsamı (2026-11-24)".
+> kaldırıldı; tarihsel kayıt olarak duruyor. Güncel kural "Kayıt kapsamı (2026-12-12)".
 
 V1'in zorunlu kalite kapıları Zoom Workplace native istemcisi ve Google Meet/Chrome'dur.
 Her ikisi için gerçek başlangıç/bitiş, call controls ve mute durumu normalize adapter
@@ -497,8 +495,48 @@ altında taşır ve Chrome native-host manifestini yalnız sabit origin ile kull
 kurar. UI `kullanılamıyor / sekme bekleniyor / bağlı / kayıt hattına bağlı` durumunu gösterir.
 
 Algılama kaydı habersiz başlatmaz. `confirmed` başlangıç kayıt teklifini görünür yapar.
-Kayıt sürerken `confirmed` bitiş iptal edilebilir kısa geri sayım başlatır; `probable`
-bitiş yalnız kullanıcıya sorulur. Manuel başlat/durdur her durumda kullanılabilir kalır.
+**12 Aralık 2026 kararı.** Meet ve serbest kayıtta olası bitiş için onay gerekir.
+Kayıp ses süreci üç başarılı sorgu boyunca bulunamazsa kullanıcıya sorulur. Takvim
+penceresi, erişim hatası ve ekranın uyuması kaydı bitirmez. Yalnızca başlangıçta
+doğrulanan ve kaydedilen Zoom süreci için NSWorkspace sonlandırma bildirimi beş
+saniyelik iptal edilebilir sayaç başlatabilir. Sayaç sonunda aynı kayıt, oturum,
+güncel okuma ve ses etkinliği yeniden kontrol edilir. Gerçek sistem uykusu veya
+kullanıcı oturumunun devre dışı kalması kaydı korumalı olarak sonlandırır.
+
+Join önce bağlantıyı macOS'a iletir. Başarıda hatırlatma kalkar ve algılama arka
+planda güncellenir. Ters tarihli EventKit kayıtları atlanır. Oturum tarihi kontrolü
+uç noktaları karşılaştırır.
+
+Sistem sesi çıkışı veya örnekleme hızı değişirse ya da yaklaşık üç saniye ses karesi
+gelmezse aynı kapsamda en fazla iki yeniden bağlantı denenir. Kareler ilerlediğinde
+deneme sayacı sıfırlanır. Parçalar kayıt sonunda Mac'in ortak saatine göre hizalanır.
+Kayıp süre sessizlik olarak kalır. Birleştirme yarıda kalırsa parçalar Recovery altında
+korunur. Kalıcı kesinti, yazma hatası ve düşük disk alanı korumalı duruşa gider.
+`recording-stop` ve `system-capture` günlükleri başlık, bağlantı veya ses içermez.
+
+### Kayıt kontrolleri ve geçmiş (2026-12-12, C17)
+
+- Duraklatma kayıt oturumunu değiştirmez. Mikrofon, manuel mute ve dikte kararlarını
+  koruyarak ses verisini sıfırlar. Core Audio geri çağrısı her iki sistem kanalına sessiz
+  örnek yazar. Devam zamanı öncesinde yakalanıp geç gelen tamponlar da bastırılır.
+  Sayaç ve ekran görüntülerinin zaman ekseni korunur. Duraklamada ekran görüntüsü kapalıdır.
+- `FramePulse` sinyal yüksekliğinden bağımsız olarak veri ilerlemesini takip eder.
+  Yarım saniyelik kontrolde üç saniye boyunca veri gelmemişse kaynak için uyarı verilir.
+  Bu kontrol konuşma duyulduğunu garanti etmez. Tek kaynak hiç veri üretemediyse
+  sağlıklı kanal saklanır. Yazma hataları kurtarma akışına bırakılır.
+- `RecordingTimeline` kullanıcı arası, mikrofon ve sistem sesi kesintilerini ayrı tutar.
+  Tekrarlanan bildirimler bir aralığa düşer. Normal sonlandırmada saniye cinsinden
+  başlangıç ve bitişler `capture.json` ve `metadata.json` içine yazılır. Önceki belgeler
+  aralıklar olmadan da okunur. Zaman çizelgesi sonlandırılmamış kayıtta eksik olabilir.
+- Takvim bağlantısı etkin günün EventKit sorgusundan bir kopyadır. Takvime yazılmaz.
+  Başlık ve bağlantı değişikliği metadata ile Markdown belgesine işlenir, ses adı değişmez.
+  Birleştirme ayrı kimlikte kayıt oluşturur. Tarih sıralı ses parçaları aralarında bekleme
+  olmadan eklenir. Kesinti ve ekran görüntüsü konumları çözümlenmiş ses uzunluklarıyla
+  kaydırılır. Eski not ve sohbetler kaynak kayıtlarda kalır. Kullanıcı onayından sonra
+  yeni kayıt normal işleme kuyruğuna alınır.
+- Sorun raporu sabit bir izin listesinden oluşturulur. Son 12 olay kodu yerel tercihlerde
+  saklanır. Cihaz seri numarası, ses, dosya yolu, takvim bilgisi ve ham günlük yoktur.
+  Önizleme veri göndermez. Pano ve paylaşma menüsü yalnız kullanıcı seçimiyle açılır.
 
 ## Notch yaşam döngüsü
 

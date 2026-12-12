@@ -180,7 +180,7 @@ extension SettingsView {
     // MARK: Recording (`s-recording`, `s-recording-denied`)
 
     @ViewBuilder var recordingPage: some View {
-        SettingsPageHeader(glyph: .mic, title: "Recording", sentence: "What Crenel hears, and what it never records.") {
+        SettingsPageHeader(glyph: .mic, title: "Recording", sentence: "Audio sources, permissions and privacy.") {
             recordingReadout
         }
 
@@ -224,7 +224,7 @@ extension SettingsView {
                 SettingsPermissionRow(
                     source: .systemAudio,
                     title: "System audio",
-                    detail: "Everyone else on the call",
+                    detail: "Meet includes all sound playing on your Mac",
                     status: appState.audioCapturePermissions.systemAudio,
                     onRequestAccess: onRequestSystemAudioAccess,
                     onOpenSystemSettings: onOpenSystemSettings,
@@ -245,9 +245,15 @@ extension SettingsView {
                 }
             }
 
+            SettingsGroup("Diagnostics") {
+                SettingsRow(title: "Report a problem", detail: Text("No meeting content or raw logs")) {
+                    IssueReportButton()
+                }
+            }
+
             SettingsGroup("Privacy guard") {
-                SettingsRow(title: "Muted in Zoom or Meet") { SettingsValue("Your mic isn’t recorded") }
-                SettingsRow(title: "By hand") { SettingsValue("Notch or ⌥⌘M") }
+                SettingsRow(title: "Automatic mute", detail: Text("May lag or be unavailable")) { SettingsValue("When controls are readable") }
+                SettingsRow(title: "Mute in Crenel") { SettingsValue("Notch or ⌥⌘M") }
             }
 
             SettingsGroup("After the meeting") {
@@ -347,6 +353,13 @@ extension SettingsView {
                 SettingsRow(glyph: .window, title: "Setup", detail: Text("Walk through permissions again")) {
                     HudButton("Run again", size: .small, action: resetOnboarding)
                         .accessibilityLabel("Open setup guide")
+                }
+            }
+
+            SettingsGroup("Support") {
+                SettingsRow(glyph: .copy, title: "Report a problem",
+                            detail: Text("Preview device info and recent recording events")) {
+                    IssueReportButton()
                 }
             }
 

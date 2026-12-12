@@ -179,6 +179,30 @@ final class FileMeetingRepositoryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appending(path: "meeting.md").path))
     }
 
+    func testEditRefreshesMarkdownPreservesNotesAndAllowsUnlinkAfterAudioDeletion() async throws {
+        let original = try await repository.saveCapture(try makeCapture(title: "Before", startedAt: .now))
+        let transcript = Transcript(text: "Keep these words", languageCode: "en", segments: [])
+        let ready = try await repository.saveTranscription(TranscriptionResult(transcript: transcript),
+                                                           summary: nil, for: original)
+        try await repository.deleteAudio(for: ready)
+        let event = Meeting(title: "Past call", startDate: .distantPast, endDate: .now)
+        let updated = try await repository.editRecording(id: original.id, title: " After ", event: event)
+        XCTAssertEqual(updated.title, "After")
+        XCTAssertEqual(updated.sourceMeeting?.id, event.id)
+        let markdown = try await repository.loadMarkdown(for: original.id)
+        XCTAssertTrue(markdown?.contains("After") == true)
+        let stored = try await repository.loadTranscription(for: original.id)
+        XCTAssertEqual(stored?.transcript.text, transcript.text)
+        _ = try await repository.editRecording(id: original.id, title: "After", event: nil)
+        let reloaded = try await FileMeetingRepository(rootURL: root).load(id: original.id)
+        XCTAssertEqual(reloaded?.title, "After")
+        XCTAssertNil(reloaded?.sourceMeeting)
+        do {
+            _ = try await repository.editRecording(id: original.id, title: "   ", event: nil)
+            XCTFail("An empty title must not be saved")
+        } catch RecordingEditError.invalidTitle {}
+    }
+
     func testFileNameSanitizesAndLimitsLongTitles() {
         let title = String(repeating: "Çok/Uzun:*? Başlık ", count: 20)
         let fileName = MeetingFileName.audioFileName(
@@ -279,6 +303,36 @@ final class FileMeetingRepositoryTests: XCTestCase {
         _ = try await repository.flagLegacySummaries()
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appending(path: ".legacy-summary-scan-v1").path))
+    }
+
+    func testCombinedScreenshotsKeepBothFilesAtTheirNewOffsets() throws {
+        let first = root.appending(path: "first")
+        let second = root.appending(path: "second")
+        let output = root.appending(path: "combined")
+        for folder in [first, second] {
+            try MeetingScreenshotStore.append([Self.image()], offset: 2, to: folder)
+        }
+        try MeetingScreenshotStore.combine([(first, 0), (second, 20)], into: output)
+        let result = MeetingScreenshotStore.load(from: output)
+        XCTAssertEqual(result.map(\.offset), [2, 22])
+        XCTAssertEqual(Set(result.flatMap(\.fileNames)).count, 2)
+        XCTAssertEqual(MeetingScreenshotStore.load(from: second).first?.offset, 2)
+    }
+
+    func testCombineRejectsMissingAudioWithoutChangingOriginals() async throws {
+        let first = try await repository.saveCapture(try makeCapture(title: "First", startedAt: .now))
+        let next = try await repository.saveCapture(try makeCapture(title: "Next", startedAt: .now))
+        let complete = try await repository.saveTranscription(
+            .init(transcript: Transcript(text: "Meeting", languageCode: "en", segments: [])), summary: nil, for: first)
+        try await repository.deleteAudio(for: complete)
+        let available = await repository.withAvailableAudio([complete, next])
+        XCTAssertEqual(available.map(\.id), [next.id])
+        do {
+            _ = try await repository.combineRecordings(ids: [first.id, next.id], title: "Both", event: nil)
+            XCTFail("Deleted audio cannot be combined")
+        } catch MeetingRepositoryError.missingFinalAudio {}
+        let all = try await repository.loadAll()
+        XCTAssertEqual(Set(all.map(\.id)), [first.id, next.id])
     }
 
     func testScreenshotsTakenWhileRecordingAreSavedAndLinkedUnderTheirSegment() async throws {

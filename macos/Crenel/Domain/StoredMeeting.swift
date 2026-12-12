@@ -15,7 +15,8 @@ struct StoredMeeting: Identifiable, Codable, Equatable, Sendable {
     var title: String
     let startedAt: Date
     let endedAt: Date
-    let sourceMeeting: Meeting?
+    var sourceMeeting: Meeting?
+    var intervals: [RecordingInterval]?
     let audioFileName: String
     let microphoneFileName: String?
     let systemAudioFileName: String?
@@ -63,4 +64,14 @@ struct MeetingScreenshot: Codable, Equatable, Sendable {
     var takenAt: Date
     /// File names inside `screenshots/`, one per display.
     var fileNames: [String]
+}
+
+enum RecordingEditError: LocalizedError {
+    case invalidTitle, invalidSelection
+    var errorDescription: String? {
+        switch self {
+        case .invalidTitle: "Use a title between 1 and 180 characters."
+        case .invalidSelection: "Choose at least two different recordings."
+        }
+    }
 }

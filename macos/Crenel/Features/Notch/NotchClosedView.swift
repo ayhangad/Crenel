@@ -76,7 +76,7 @@ struct NotchEarTapShape: Shape {
 /// What the strip's buttons do. The app wires these to the same actions the panel uses.
 struct NotchStripActions {
     /// Join ↩ on "Starting now".
-    var joinMeeting: (URL) -> Void = { _ in }
+    var joinMeeting: (URL) -> Bool = { _ in false }
     /// Later esc on "Starting now".
     var dismissStartingMeeting: (Meeting) -> Void = { _ in }
     /// Record ↩ on "Record this call?".
@@ -111,6 +111,11 @@ struct NotchStripActions {
     var showReleaseNotes: (AppUpdateVersion) -> Void = { _ in }
     /// The screenshot glyph in the recording ear.
     var takeScreenshot: () -> Void = {}
+
+    func joinStartingMeeting(_ meeting: Meeting) {
+        guard let url = meeting.meetingURL, joinMeeting(url) else { return }
+        dismissStartingMeeting(meeting)
+    }
 }
 
 /// The closed notch for one state: two equal ears beside the camera — what on the left,
@@ -127,6 +132,8 @@ struct NotchClosedView: View {
     var showsEars = true
     /// The screenshot control in the recording ear; nil hides it.
     var screenshot: NotchScreenshotEar?
+    var isPaused = false
+    var inputWarning = false
 
     @Environment(\.crenelNotchMetrics) private var metrics
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -217,7 +224,11 @@ struct NotchClosedView: View {
             HudTelltale(.video, .amber, size: 14)
             title(NotchClosedText.clientName(clientID), lit: true)
         case .recording(let recording, _):
-            HudLamp(.red, form: .dot, loop: .pulse)
+            if isPaused {
+                HudIcon(.pause, size: 14).foregroundStyle(Hud.Ink.signal)
+            } else {
+                HudLamp(inputWarning ? .amber : .red, form: .dot, loop: .pulse)
+            }
             HudSegmentDigits(HudFormat.elapsed(now.timeIntervalSince(recording.startedAt)), height: 13)
         case .processing(let stage):
             HudIcon(.transcript, size: 14).foregroundStyle(Hud.Ink.ink2).hudLoop(.breathe)
@@ -301,10 +312,10 @@ struct NotchClosedView: View {
             HudLamp(.amber, loop: .blink)
             word(String(localized: "On a call"), lit: true)
         case .recording(let recording, let prompt):
-            if let screenshot, prompt == nil {
+            if let screenshot, prompt == nil, !isPaused {
                 NotchScreenshotButton(ear: screenshot, now: now, action: actions.takeScreenshot)
             }
-            switch recording.microphoneState {
+            switch isPaused ? MeetingMicrophoneState.closed : recording.microphoneState {
             case .open:
                 EmptyView()
             case .closed:
@@ -353,8 +364,7 @@ struct NotchClosedView: View {
             NotchStripKey("Later", key: "esc", size: .small) { actions.dismissStartingMeeting(meeting) }
                 .keyboardShortcut(.cancelAction)
             NotchStripKey("Join", key: "↩", kind: .primary, size: .small) {
-                if let url = meeting.meetingURL { actions.joinMeeting(url) }
-                actions.dismissStartingMeeting(meeting)
+                actions.joinStartingMeeting(meeting)
             }
             .keyboardShortcut(.defaultAction)
 
@@ -542,7 +552,7 @@ struct NotchClosedView: View {
         case .meetingStarting(let meeting): "\(meeting.title), starting now"
         case .callDetected(let clientID, _): "\(NotchClosedText.clientName(clientID)), on a call"
         case .recording(let recording, _):
-            NotchAccessibilityContract.recordingDurationLabel(HudFormat.elapsed(now.timeIntervalSince(recording.startedAt)))
+            isPaused ? "Recording paused" : NotchAccessibilityContract.recordingDurationLabel(HudFormat.elapsed(now.timeIntervalSince(recording.startedAt)))
                 + ". " + NotchAccessibilityContract.microphoneGateLabel(recording.microphoneState)
         case .processing(let stage): "Processing: \(stage.shortTitle)"
         case .focus(let task): "Working on \(task.title)"
