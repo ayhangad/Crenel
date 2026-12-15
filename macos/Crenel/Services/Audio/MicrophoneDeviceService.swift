@@ -87,16 +87,26 @@ final class MicrophoneDeviceService {
         }.value
     }
 
+    private var needsRefresh = false
+
     private func publishCurrentDevices() {
-        guard refreshTask == nil else { return }
+        guard refreshTask == nil else {
+            needsRefresh = true
+            return
+        }
+        needsRefresh = false
         let discoverDevices = dependencies.discoverDevices
         refreshTask = Task { [weak self] in
             let devices = await Task.detached(priority: .utility) {
                 discoverDevices()
             }.value
-            defer { self?.refreshTask = nil }
+            guard let self else { return }
+            self.refreshTask = nil
             guard !Task.isCancelled else { return }
-            self?.onDevicesChange?(devices)
+            self.onDevicesChange?(devices)
+            if self.needsRefresh {
+                self.publishCurrentDevices()
+            }
         }
     }
 }

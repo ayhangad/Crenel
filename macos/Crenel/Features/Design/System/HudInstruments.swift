@@ -19,6 +19,7 @@ struct HudFuse: View {
     var color: Color = Hud.Ink.ink1
     /// The notch's bottom corner radius; the fuse stays between the corners.
     var cornerInset: CGFloat = Hud.Notch.bottomRadius.compact
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -32,7 +33,7 @@ struct HudFuse: View {
                 .opacity(fraction > 0 ? 1 : 0)
         }
         .frame(height: 2)
-        .animation(.linear(duration: 1), value: fraction)
+        .animation(reduceMotion ? nil : .linear(duration: 1), value: fraction)
         .accessibilityHidden(true)
     }
 }
@@ -60,6 +61,11 @@ struct HudVUMeter: View {
     @State private var boost: Double
     @State private var litNow = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hudVisibility) private var hudVisibility
+
+    private var needsDecayLoop: Bool {
+        !isOff && hudVisibility?.isHidden != true && (boost > 0 || heldPeak > litNow)
+    }
 
     init(level: Double, cells: Int = 30, isOff: Bool = false, peak: Double? = nil, ignite: Bool = false) {
         self.level = level
@@ -119,9 +125,10 @@ struct HudVUMeter: View {
                 heldAt = Date()
             }
         }
-        .task {
-            // The brightest cell lingers, then falls a cell at a time.
-            while !Task.isCancelled {
+        .task(id: needsDecayLoop) {
+            guard needsDecayLoop else { return }
+            // The brightest cell lingers, then falls a cell at a time, and stops sleeping once settled.
+            while !Task.isCancelled, (boost > 0 || heldPeak > litNow) {
                 try? await Task.sleep(for: .milliseconds(110))
                 if boost > 0 { boost = boost > 0.08 ? boost * 0.72 : 0 }
                 if heldPeak > litNow, Date().timeIntervalSince(heldAt) > Hud.Motion.peakHold {

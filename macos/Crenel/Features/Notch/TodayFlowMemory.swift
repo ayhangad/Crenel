@@ -36,9 +36,9 @@ final class TodayFlowMemory: ObservableObject {
         appState.$meetingFlow
             .sink { [weak self] flow in self?.flowChanged(to: flow) }
             .store(in: &subscriptions)
-        appState.$recordingCaptureStatus
-            .sink { [weak self] status in self?.observe(status) }
-            .store(in: &subscriptions)
+        appState.liveTelemetry.onRecordingCaptureStatusChange = { [weak self] status in
+            self?.observe(status)
+        }
     }
 
     deinit {
@@ -104,6 +104,11 @@ final class TodayFlowMemory: ObservableObject {
 
     private func pushSample() {
         guard timer != nil else { return }
+        // Don't scroll real audio history off the chart while recording is paused.
+        guard appState?.recordingCaptureStatus.isPaused != true else {
+            bucketPeak = 0
+            return
+        }
         levels.append(bucketPeak)
         bucketPeak = 0
         if levels.count > Self.capacity {

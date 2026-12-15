@@ -186,7 +186,14 @@ final class LocalSpeechTranscriber: DictationTranscribing, DictationSpeechAssetM
             let text = try await resultsTask.value
             clearSession()
             return text
+        } catch is CancellationError {
+            resultsTask.cancel()
+            await analyzer.cancelAndFinishNow()
+            clearSession()
+            throw CancellationError()
         } catch {
+            resultsTask.cancel()
+            await analyzer.cancelAndFinishNow()
             clearSession()
             throw DictationFailure.transcriptionFailed
         }

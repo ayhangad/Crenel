@@ -15,9 +15,17 @@ protocol TranscriptionHTTPClient: Sendable {
 }
 
 struct URLSessionTranscriptionHTTPClient: TranscriptionHTTPClient, Sendable {
+    /// Ephemeral session so meeting transcripts and summaries are never persisted in URLCache.
+    static let sharedSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        return URLSession(configuration: config)
+    }()
+
     private let session: URLSession
 
-    init(session: URLSession = .shared) {
+    init(session: URLSession = URLSessionTranscriptionHTTPClient.sharedSession) {
         self.session = session
     }
 
@@ -85,7 +93,11 @@ struct MultipartFormFileBuilder: Sendable {
         let outputURL = fileManager.temporaryDirectory.appending(
             path: "\(Self.temporaryFilePrefix)\(UUID().uuidString).multipart"
         )
-        guard fileManager.createFile(atPath: outputURL.path, contents: nil) else {
+        guard fileManager.createFile(
+            atPath: outputURL.path,
+            contents: nil,
+            attributes: [.posixPermissions: 0o600]
+        ) else {
             throw TranscriptionServiceError.invalidFile(.unreadable)
         }
 

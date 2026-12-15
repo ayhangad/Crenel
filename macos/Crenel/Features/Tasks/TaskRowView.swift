@@ -166,6 +166,7 @@ private struct TaskRowTray: View {
     let onPick: (TaskStatus) -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: TaskStatus?
 
     var body: some View {
@@ -225,7 +226,7 @@ private struct TaskRowTray: View {
                                    bottomTrailingRadius: Hud.Row.radius, topTrailingRadius: Hud.Row.radius, style: .continuous)
                 .fill(Hud.Ink.hover)
         )
-        .animation(Hud.Motion.hover, value: hovered)
+        .animation(reduceMotion ? nil : Hud.Motion.hover, value: hovered)
     }
 }
 
@@ -333,12 +334,7 @@ enum TaskRowFormat {
     }
 
     private static func format(_ date: Date, _ pattern: String, _ calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = AppLanguage.locale
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        HudFormat.cached(pattern, date: date, calendar: calendar)
     }
 }
 

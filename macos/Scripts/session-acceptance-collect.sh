@@ -16,19 +16,23 @@ usage() {
 while (( $# > 0 )); do
   case "$1" in
     --client)
-      client="${2:-}"
+      (( $# >= 2 )) || { print -u2 -- "FAIL: --client için değer gerekli."; exit 2; }
+      client="$2"
       shift 2
       ;;
     --output-dir)
-      output_directory="${2:-}"
+      (( $# >= 2 )) || { print -u2 -- "FAIL: --output-dir için değer gerekli."; exit 2; }
+      output_directory="$2"
       shift 2
       ;;
     --last)
-      window="${2:-}"
+      (( $# >= 2 )) || { print -u2 -- "FAIL: --last için değer gerekli."; exit 2; }
+      window="$2"
       shift 2
       ;;
     --required-runs)
-      required_runs="${2:-}"
+      (( $# >= 2 )) || { print -u2 -- "FAIL: --required-runs için değer gerekli."; exit 2; }
+      required_runs="$2"
       shift 2
       ;;
     --help|-h)
@@ -65,7 +69,7 @@ readonly log_path="${output_directory}/session.ndjson"
 /usr/bin/log show \
   --style ndjson \
   --last "${window}" \
-  --predicate 'subsystem == "gad.Crenel" AND category == "meeting-session"' \
+  --predicate '(subsystem == "gad.Crenel" OR subsystem == "gad.Crenel.dev") AND category == "meeting-session"' \
   > "${log_path}"
 
 {

@@ -89,9 +89,10 @@ struct MeetingRetentionPolicy: Codable, Equatable, Sendable {
         try container.encodeIfPresent(days, forKey: .days)
     }
 
-    func cutoffDate(relativeTo date: Date) -> Date? {
+    func cutoffDate(relativeTo date: Date, calendar: Calendar = .current) -> Date? {
         guard let days else { return nil }
-        return date.addingTimeInterval(-TimeInterval(days) * 24 * 60 * 60)
+        return calendar.date(byAdding: .day, value: -days, to: date)
+            ?? date.addingTimeInterval(-TimeInterval(days) * 24 * 60 * 60)
     }
 }
 

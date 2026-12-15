@@ -2,6 +2,7 @@
 """Read-only acceptance test for the public download and Sparkle feed after publication."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -16,10 +17,32 @@ def fetch(url, *, headers_only=False):
     return subprocess.check_output([*args, url])
 
 
+def fetch_status_and_url(url):
+    args = [
+        "/usr/bin/curl",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--head",
+        "--max-time",
+        "25",
+        "--output",
+        "/dev/null",
+        "--write-out",
+        "%{http_code} %{url_effective}",
+        url,
+    ]
+    out = subprocess.check_output(args, text=True).strip()
+    status_str, _, effective_url = out.partition(" ")
+    return int(status_str), effective_url
+
+
 def check_public_release(version):
-    repo = "ayhangad/Crenel"
+    repo = os.environ.get("CRENEL_GITHUB_REPO", "ayhangad/Crenel")
     name = f"Crenel-{version}.dmg"
     download = f"https://github.com/{repo}/releases/download/v{version}/{name}"
+    latest_url = f"https://github.com/{repo}/releases/latest"
+    latest_dmg = f"https://github.com/{repo}/releases/latest/download/Crenel.dmg"
     feed_url = "https://ayhangad.github.io/Crenel/appcast.xml"
     namespace = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
     release = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases/tags/v{version}"))
@@ -28,7 +51,18 @@ def check_public_release(version):
         raise ValueError("Public stable DMG missing")
     if f"{name}.sha256" not in assets:
         raise ValueError("Published checksum missing")
+    if "Crenel.dmg" not in assets:
+        raise ValueError("Stable Crenel.dmg asset missing")
     fetch(download, headers_only=True)
+
+    latest_status, latest_effective = fetch_status_and_url(latest_url)
+    if latest_status != 200 or not latest_effective.rstrip("/").endswith(f"/releases/tag/v{version}"):
+        raise ValueError(f"/releases/latest did not resolve to v{version} (status={latest_status}, url={latest_effective})")
+
+    latest_dmg_status, _ = fetch_status_and_url(latest_dmg)
+    if latest_dmg_status != 200:
+        raise ValueError(f"/releases/latest/download/Crenel.dmg returned HTTP {latest_dmg_status}")
+
     items = ElementTree.fromstring(fetch(feed_url)).findall("./channel/item")
     for item in items:
         enclosure = item.find("enclosure")

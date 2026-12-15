@@ -75,14 +75,16 @@ struct MeetingMicrophoneGate: Equatable, Sendable {
         _ state: MeetingMicrophoneState,
         at timestamp: Date
     ) -> MeetingMicrophoneGateEvent? {
-        guard let latest = events.last, timestamp >= latest.timestamp else { return nil }
+        guard let latest = events.last else { return nil }
+        // User safety commands must never be dropped if wall clock steps backwards (NTP).
+        let effectiveTimestamp = max(timestamp, latest.timestamp)
         let safeState = state == .unknown ? MeetingMicrophoneState.closed : state
         manualMute = safeState == .closed
         return transition(
             to: safeState,
             source: .manualControl,
             confidence: .confirmed,
-            at: timestamp
+            at: effectiveTimestamp
         )
     }
 
@@ -107,11 +109,12 @@ struct MeetingMicrophoneGate: Equatable, Sendable {
     mutating func systemWasInterrupted(
         at timestamp: Date
     ) -> MeetingMicrophoneGateEvent? {
-        transition(
+        let effectiveTimestamp = events.last.map { max(timestamp, $0.timestamp) } ?? timestamp
+        return transition(
             to: .unknown,
             source: .systemInterruption,
             confidence: .unknown,
-            at: timestamp
+            at: effectiveTimestamp
         )
     }
 

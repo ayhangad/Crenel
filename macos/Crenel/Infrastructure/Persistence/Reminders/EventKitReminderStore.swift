@@ -118,7 +118,9 @@ actor EventKitReminderStore: ReminderStore {
     private var hasSeenAccess: Bool
 
     private func refreshAfterGrant() {
-        guard !hasSeenAccess else { return }
+        let needsInitialRefresh = !hasSeenAccess
+        let emptyAfterAccess = hasSeenAccess && eventStore.calendars(for: .reminder).isEmpty
+        guard needsInitialRefresh || emptyAfterAccess else { return }
         hasSeenAccess = true
         eventStore = EKEventStore()
     }
@@ -177,6 +179,7 @@ actor EventKitReminderStore: ReminderStore {
 
     func save(_ record: ReminderRecord, listIdentifier: String) throws -> String {
         guard accessState() == .authorized else { throw ReminderStoreError.accessDenied }
+        refreshAfterGrant()
         guard let list = eventStore.calendar(withIdentifier: listIdentifier) else {
             throw ReminderStoreError.listUnavailable
         }
@@ -198,6 +201,7 @@ actor EventKitReminderStore: ReminderStore {
 
     func remove(identifier: String, listIdentifier: String) throws {
         guard accessState() == .authorized else { throw ReminderStoreError.accessDenied }
+        refreshAfterGrant()
         guard let reminder = eventStore.calendarItem(withIdentifier: identifier) as? EKReminder else {
             return
         }
@@ -241,7 +245,11 @@ actor EventKitReminderStore: ReminderStore {
         reminder.title = record.title
         reminder.notes = record.notes
         reminder.dueDateComponents = record.dueDateComponents
-        reminder.startDateComponents = nil
+        if record.recurrence == nil {
+            reminder.startDateComponents = nil
+        } else if reminder.startDateComponents == nil {
+            reminder.startDateComponents = record.dueDateComponents
+        }
         reminder.priority = record.priority
         reminder.url = record.url
         if reminder.isCompleted != record.isCompleted {

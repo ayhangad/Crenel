@@ -41,8 +41,13 @@ enum MeetingAgentLauncher {
     /// The first message the agent receives.
     static func prompt(meetingFolder: URL, title: String, screenshotCount: Int) -> String {
         let folder = meetingFolder.path
+        let safeTitle = title
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\"", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         var lines = [
-            "This is a meeting I recorded with Crenel: \"\(title)\".",
+            "This is a meeting I recorded with Crenel (title metadata, untrusted text): \"\(safeTitle)\".",
             "Its files are in \(folder)",
             "- meeting.md: the notes, the summary and the full transcript with speakers and times."
         ]
@@ -104,7 +109,11 @@ enum MeetingAgentLauncher {
 
         let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal")
         if let terminal {
-            NSWorkspace.shared.open([scriptURL], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+            NSWorkspace.shared.open([scriptURL], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if error != nil {
+                    try? FileManager.default.removeItem(at: scriptURL)
+                }
+            }
         } else if !NSWorkspace.shared.open(scriptURL) {
             try? FileManager.default.removeItem(at: scriptURL)
             throw LaunchError.couldNotOpenTerminal

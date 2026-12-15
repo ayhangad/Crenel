@@ -28,25 +28,44 @@ enum ApplicationsMover {
     @MainActor
     static func offerIfNeeded(bundle: Bundle = .main) {
         let source = bundle.bundleURL
-        guard location(of: source) != .applications else { return }
+        let currentLocation = location(of: source)
+        guard currentLocation != .applications else { return }
 
         let alert = NSAlert()
         alert.messageText = String(localized: "Move Crenel to Applications?")
-        alert.informativeText = String(localized: "Crenel needs to live in Applications to update itself and to keep the Chrome connection working after the disk image is ejected.")
+        alert.informativeText = String(localized: "Crenel needs to live in Applications to update itself and stay available after the disk image is ejected.")
         alert.addButton(withTitle: String(localized: "Move to Applications"))
         alert.addButton(withTitle: String(localized: "Not Now"))
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
 
-        do {
-            let destination = try move(source)
-            relaunch(at: destination)
-        } catch {
-            let failure = NSAlert(error: error)
-            failure.messageText = String(localized: "Crenel couldn’t be moved")
-            failure.informativeText = String(localized: "Drag Crenel into the Applications folder yourself, then open it from there.")
-            failure.runModal()
+        let targetFolder = preferredApplicationsFolder()
+        Task {
+            do {
+                let destination = try await Task.detached(priority: .userInitiated) {
+                    try move(source, into: targetFolder)
+                }.value
+                if currentLocation == .elsewhere {
+                    try? FileManager.default.trashItem(at: source, resultingItemURL: nil)
+                }
+                relaunch(at: destination)
+            } catch {
+                let failure = NSAlert(error: error)
+                failure.messageText = String(localized: "Crenel couldn’t be moved")
+                failure.informativeText = String(localized: "Drag Crenel into the Applications folder yourself, then open it from there.")
+                failure.runModal()
+            }
         }
+    }
+
+    private static func preferredApplicationsFolder(fileManager: FileManager = .default) -> URL {
+        let systemApps = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        if fileManager.isWritableFile(atPath: systemApps.path) {
+            return systemApps
+        }
+        let userApps = fileManager.homeDirectoryForCurrentUser.appending(path: "Applications", directoryHint: .isDirectory)
+        try? fileManager.createDirectory(at: userApps, withIntermediateDirectories: true)
+        return userApps
     }
 
     /// Validate the completed copy on the destination volume before swapping it into place.

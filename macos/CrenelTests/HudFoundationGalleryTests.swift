@@ -13,10 +13,10 @@ final class HudFoundationGalleryTests: XCTestCase {
 
     func testInkAndLampTokensMatchTheSpec() {
         XCTAssertEqual(hex(Hud.Ink.ink1), "F3F1EC")
-        XCTAssertEqual(hex(Hud.Ink.ink2), "AAA7A1")
-        XCTAssertEqual(hex(Hud.Ink.ink3), "76736E")
-        XCTAssertEqual(hex(Hud.Ink.ink4), "4C4A47")
-        XCTAssertEqual(hex(Hud.Ink.ink5), "2E2D2B")
+        XCTAssertEqual(hex(Hud.Ink.ink2), "B3B0A9")
+        XCTAssertEqual(hex(Hud.Ink.ink3), "85827C")
+        XCTAssertEqual(hex(Hud.Ink.ink4), "6B6863")
+        XCTAssertEqual(hex(Hud.Ink.ink5), "353432")
         XCTAssertEqual(hex(Hud.LampColor.amber.color), "FFAD33")
         XCTAssertEqual(hex(Hud.LampColor.red.color), "FF5A47")
         XCTAssertEqual(hex(Hud.LampColor.teal.color), "34E6CB")
@@ -43,10 +43,10 @@ final class HudFoundationGalleryTests: XCTestCase {
             XCTAssertEqual(style.weight, weight)
             XCTAssertEqual(style.tracking, tracking, accuracy: 0.0001)
         }
-        XCTAssertEqual(hex(Hud.Style.meta.defaultColor), "76736E")
-        XCTAssertEqual(hex(Hud.Style.micro.defaultColor), "4C4A47")
-        XCTAssertEqual(hex(Hud.Style.unit.defaultColor), "76736E")
-        XCTAssertEqual(hex(Hud.Style.section.defaultColor), "76736E")
+        XCTAssertEqual(hex(Hud.Style.meta.defaultColor), "85827C")
+        XCTAssertEqual(hex(Hud.Style.micro.defaultColor), "6B6863")
+        XCTAssertEqual(hex(Hud.Style.unit.defaultColor), "85827C")
+        XCTAssertEqual(hex(Hud.Style.section.defaultColor), "85827C")
         // Geist's line box adds 0.295 em above the cap height and below the baseline.
         XCTAssertEqual(Hud.Style.body.trim, 13 * 0.295, accuracy: 0.0001)
     }

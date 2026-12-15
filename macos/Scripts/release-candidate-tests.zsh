@@ -62,3 +62,38 @@ rm "${fixture}/release"
 if upload_release_assets 2.0 example.dmg notes.md revision 2>/dev/null; then exit 1; fi
 [[ ! -f "${fixture}/release" ]]
 print 'Sparkle integrity and resumable publication checks passed.'
+
+# Prune handles newline-separated tags and asset names with spaces safely.
+: > "${fixture}/deleted.log"
+gh() {
+    case "$2" in
+        list) print -l 'v2.0' 'v1.9' 'v1.8' ;;
+        view)
+            case "$3" in
+                v1.9) print -l 'Crenel-1.9.dmg' 'Crenel 1.9 notes.txt' ;;
+                v1.8) print -n '' ;;
+            esac ;;
+        delete-asset) print -r -- "$3|$4" >> "${fixture}/deleted.log" ;;
+        *) return 1 ;;
+    esac
+}
+prune_earlier_release_assets 2.0
+[[ "$(<"${fixture}/deleted.log")" == $'v1.9|Crenel-1.9.dmg\nv1.9|Crenel 1.9 notes.txt' ]]
+
+# wait_for_website_version does not trip pipefail/SIGPIPE on large HTML.
+curl() {
+    print -r -- "<!doctype html><html><body>Crenel 2.0 is here$(printf ' %.0s' {1..2000})</body></html>"
+}
+wait_for_website_version 2.0
+
+# dokploy_config reads env vars or local release.env; values there override the defaults.
+local_env="${fixture}/release.env"
+cat > "${local_env}" <<'EOF'
+CRENEL_DOKPLOY_URL=https://deploy.example.com/
+CRENEL_DOKPLOY_API_KEY=secret-key
+CRENEL_DOKPLOY_APP_ID=app_123-xyz
+EOF
+cfg="$(CRENEL_DOKPLOY_URL= CRENEL_DOKPLOY_API_KEY= CRENEL_DOKPLOY_APP_ID= CRENEL_RELEASE_ENV="${local_env}" dokploy_config)"
+[[ "${cfg}" == $'https://deploy.example.com\nsecret-key\napp_123-xyz' ]]
+if CRENEL_DOKPLOY_URL= CRENEL_DOKPLOY_API_KEY= CRENEL_DOKPLOY_APP_ID= CRENEL_RELEASE_ENV="${fixture}/missing.env" HOME="${fixture}" dokploy_config >/dev/null; then exit 1; fi
+print 'Prune, website wait, and Dokploy config checks passed.'

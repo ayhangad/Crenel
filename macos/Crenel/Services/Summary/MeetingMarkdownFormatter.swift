@@ -37,7 +37,7 @@ enum MeetingMarkdownFormatter {
         let overview = summary.overview.trimmingCharacters(in: .whitespacesAndNewlines)
         let decisions = summary.decisions.isEmpty
             ? "- No explicit decisions found."
-            : summary.decisions.map { "- \($0)" }.joined(separator: "\n")
+            : summary.decisions.map { "- \(singleLine($0))" }.joined(separator: "\n")
         let actions = summary.actionItems.isEmpty
             ? "- No explicit action items found."
             : summary.actionItems.map(actionMarkdown).joined(separator: "\n")
@@ -121,10 +121,18 @@ enum MeetingMarkdownFormatter {
             details.append("Due: \(dueDate.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.locale)))")
         }
         let suffix = details.isEmpty ? "" : " _(\(details.joined(separator: ", ")))_"
-        return "- \(action.title)\(suffix)"
+        return "- \(singleLine(action.title))\(suffix)"
+    }
+
+    private static func singleLine(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\r\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func escapedHeading(_ value: String) -> String {
-        value.replacingOccurrences(of: "#", with: "\\#")
+        singleLine(value).replacingOccurrences(of: "#", with: "\\#")
     }
 }

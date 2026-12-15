@@ -86,6 +86,7 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         try Task.checkCancellation()
 
         let sources = Self.trackSources(for: request.audioFileURL, fileManager: fileManager)
+        let trackOffsets = Self.trackTimeOffsets(for: request.audioFileURL, sources: sources)
         uploadProgress(0)
         var perTrack: [[TranscriptSegment]] = []
         for (index, source) in sources.enumerated() {
@@ -94,7 +95,21 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
             let phrases = try await transcribeFile(source.url, engine: engine) { fraction in
                 uploadProgress(min(1, (Double(index) + min(1, max(0, fraction))) / count))
             }
-            perTrack.append(LocalTranscriptAssembler.sentenceSegments(from: phrases, speaker: source.speaker))
+            let offset = trackOffsets[source.url.standardizedFileURL] ?? 0
+            let rawSegments = LocalTranscriptAssembler.sentenceSegments(from: phrases, speaker: source.speaker)
+            let aligned = offset > 0
+                ? rawSegments.map {
+                    TranscriptSegment(
+                        id: $0.id,
+                        speakerID: $0.speakerID,
+                        speakerName: $0.speakerName,
+                        startTime: $0.startTime + offset,
+                        endTime: $0.endTime + offset,
+                        text: $0.text
+                    )
+                }
+                : rawSegments
+            perTrack.append(aligned)
         }
         uploadProgress(1)
 
@@ -132,6 +147,37 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
             ]
         }
         return [TrackSource(url: mixedURL, speaker: .single)]
+    }
+
+    /// Reads optional `capture.json` track `firstSampleTime` offsets so dual-track speakers align
+    /// with the mixed timeline when one track began slightly later than the other.
+    private static func trackTimeOffsets(for mixedURL: URL, sources: [TrackSource]) -> [URL: TimeInterval] {
+        guard sources.count > 1 else { return [:] }
+        let captureURL = mixedURL.deletingLastPathComponent().appending(path: "capture.json")
+        guard let data = try? Data(contentsOf: captureURL) else { return [:] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let capture = try? decoder.decode(RecordingCaptureResult.self, from: data) else { return [:] }
+        let timesBySource: [AudioSourceKind: TimeInterval] = Dictionary(
+            uniqueKeysWithValues: capture.tracks.compactMap { track in
+                track.firstSampleTime.map { (track.source, $0) }
+            }
+        )
+        guard let earliest = timesBySource.values.min() else { return [:] }
+        var offsets: [URL: TimeInterval] = [:]
+        for source in sources {
+            let kind: AudioSourceKind? = switch source.speaker {
+            case .microphone: .microphone
+            case .systemAudio: .systemAudio
+            default: nil
+            }
+            if let kind, let sampleTime = timesBySource[kind] {
+                let delta = max(0, sampleTime - earliest)
+                // Guard against mismatched clock epochs.
+                offsets[source.url.standardizedFileURL] = delta <= 600 ? delta : 0
+            }
+        }
+        return offsets
     }
 
     // MARK: - Locale
@@ -209,10 +255,16 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         for candidate in candidates {
             if SpeechTranscriber.isAvailable,
                let locale = await SpeechTranscriber.supportedLocale(equivalentTo: candidate) {
-                return Engine(locale: locale, kind: .speech)
+                let engine = Engine(locale: locale, kind: .speech)
+                if await AssetInventory.status(forModules: [engine.makeModule()]) != .unsupported {
+                    return engine
+                }
             }
             if let locale = await DictationTranscriber.supportedLocale(equivalentTo: candidate) {
-                return Engine(locale: locale, kind: .dictation)
+                let engine = Engine(locale: locale, kind: .dictation)
+                if await AssetInventory.status(forModules: [engine.makeModule()]) != .unsupported {
+                    return engine
+                }
             }
         }
         throw LocalMeetingTranscriptionError.unsupportedLocale(
@@ -232,7 +284,7 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
             break
         }
         do {
-            _ = try? await AssetInventory.reserve(locale: engine.locale)
+            await reserveLocale(engine.locale)
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
                 try await request.downloadAndInstall()
             }
@@ -243,6 +295,19 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         }
         guard await AssetInventory.status(forModules: [module]) == .installed else {
             throw LocalMeetingTranscriptionError.assetInstallationFailed(name)
+        }
+    }
+
+    private func reserveLocale(_ locale: Locale) async {
+        do {
+            _ = try await AssetInventory.reserve(locale: locale)
+        } catch {
+            // macOS limits how many locales one app may reserve; release another before retrying.
+            let reserved = await AssetInventory.reservedLocales
+            if let oldest = reserved.first(where: { $0.identifier != locale.identifier }) {
+                await AssetInventory.release(reservedLocale: oldest)
+                _ = try? await AssetInventory.reserve(locale: locale)
+            }
         }
     }
 

@@ -140,6 +140,8 @@ final class CrenelNotchController: ObservableObject {
     @Published private(set) var hoverIntent = false
     /// The closed notch was clicked on its ears.
     var onRequestExpand: (() -> Void)?
+    /// The user pressed Escape in an expanded panel (when no text field is active).
+    var onRequestCompact: (() -> Void)?
     /// The user started dragging the notch by its top band.
     var onDragBegan: (() -> Void)?
     /// The dragged notch was let go at this point (screen coordinates).
@@ -150,10 +152,14 @@ final class CrenelNotchController: ObservableObject {
     private var hostingView: NSHostingView<AnyView>?
     private var shapeFrameInWindow: CGRect = .zero
     private var expandedHoverFrame = CGRect.null
+    private var lastShapeShrinkAt = Date.distantPast
+    private var isPinned = false
     private var hoverPoll: Task<Void, Never>?
     private var mouseMonitors: [Any] = []
     private var screen: NSScreen?
     private var dragMonitor: Any?
+    private var globalDragEndMonitor: Any?
+    private var keyMonitor: Any?
     private var pressLocation: CGPoint?
     private var lastDragEnd = Date.distantPast
     private var animateNextFrame = false
@@ -169,6 +175,19 @@ final class CrenelNotchController: ObservableObject {
     init(expanded: @escaping () -> AnyView, compact: @escaping () -> AnyView) {
         self.expanded = expanded
         self.compact = compact
+    }
+
+    deinit {
+        hoverPoll?.cancel()
+        for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+        if let dragMonitor { NSEvent.removeMonitor(dragMonitor) }
+        if let globalDragEndMonitor { NSEvent.removeMonitor(globalDragEndMonitor) }
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    }
+
+    func setPinned(_ pinned: Bool) {
+        isPinned = pinned
+        refreshHoverPolling()
     }
 
     var availableContentSize: CGSize {
@@ -212,16 +231,19 @@ final class CrenelNotchController: ObservableObject {
             }
         }
         expandedHoverFrame = presentation == .expanded ? shapeFrameInWindow : .null
+        refreshHoverPolling()
+        updateMouseHandling()
+    }
+
+    private func refreshHoverPolling() {
         hoverPoll?.cancel()
         hoverPoll = nil
-        if presentation == .expanded {
-            hoverPoll = Self.pollExpandedHover { [weak self] in
-                guard let self else { return false }
-                updateMouseHandling()
-                return true
-            }
+        guard model.presentation == .expanded, !isPinned else { return }
+        hoverPoll = Self.pollExpandedHover { [weak self] in
+            guard let self else { return false }
+            updateMouseHandling()
+            return true
         }
-        updateMouseHandling()
     }
 
     static func pollExpandedHover(interval: Duration = .milliseconds(100),
@@ -328,22 +350,56 @@ final class CrenelNotchController: ObservableObject {
         guard mouseMonitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            Task { @MainActor in self?.updateMouseHandling() }
+            MainActor.assumeIsolated { self?.updateMouseHandling() }
         }) {
             mouseMonitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            Task { @MainActor in self?.updateMouseHandling() }
+            MainActor.assumeIsolated { self?.updateMouseHandling() }
             return event
         }) {
             mouseMonitors.append(local)
         }
         dragMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown]
         ) { [weak self] event in
             MainActor.assumeIsolated { self?.handleDrag(event) }
             return event
         }
+        globalDragEndMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseUp, .rightMouseDown]
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.cancelDragIfActive() }
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.handleKeyDown(event) ?? event }
+        }
+    }
+
+    private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard event.keyCode == 53 else { return event } // Escape
+        if model.isDragging {
+            cancelDragIfActive()
+            return nil
+        }
+        guard let panel, event.window === panel, model.presentation == .expanded else { return event }
+        // Let active text inputs handle Escape themselves (e.g. dismissing suggestions).
+        if panel.firstResponder is NSTextView { return event }
+        if panel.attachedSheet != nil || !(panel.childWindows?.isEmpty ?? true) { return event }
+        // A visible Esc button (Done, Keep, Later…) wins; Esc closes the notch only when
+        // nothing on the panel answers it. Recording Stop/Cancel use ⌘. instead of Esc.
+        if panel.performKeyEquivalent(with: event) { return nil }
+        onRequestCompact?()
+        return nil
+    }
+
+    private func cancelDragIfActive() {
+        pressLocation = nil
+        guard model.isDragging else { return }
+        lastDragEnd = Date()
+        animateNextFrame = true
+        model.isDragging = false
+        onDragEnded?(NSEvent.mouseLocation)
     }
 
     // MARK: Dragging to another screen
@@ -352,6 +408,10 @@ final class CrenelNotchController: ObservableObject {
     /// drag past a few points, and it follows the pointer as the closed notch. Let go and
     /// it settles at the top of the screen under the pointer.
     private func handleDrag(_ event: NSEvent) {
+        if event.type == .rightMouseDown {
+            cancelDragIfActive()
+            return
+        }
         guard let panel, event.window === panel else { return }
         let mouse = NSEvent.mouseLocation
         switch event.type {
@@ -394,7 +454,10 @@ final class CrenelNotchController: ObservableObject {
         guard model.presentation != .hidden else { return .null }
         let shape = screenRect(fromWindowRect: shapeFrameInWindow, in: panel)
         let band = max(model.metrics.topInset, 24)
-        return CGRect(x: shape.minX, y: shape.maxY - band, width: shape.width, height: band)
+        // Exclude trailing window/pin tool buttons on the open panel so clicks don't drag.
+        let trailingExclusion: CGFloat = model.presentation == .expanded ? 80 : 0
+        let width = max(0, shape.width - trailingExclusion)
+        return CGRect(x: shape.minX, y: shape.maxY - band, width: width, height: band)
     }
 
     static func expandedHoverBounds(previous: CGRect, current: CGRect) -> CGRect {
@@ -402,8 +465,10 @@ final class CrenelNotchController: ObservableObject {
     }
 
     private func shapeFrameDidChange(_ frame: CGRect) {
+        let shrank = frame.height + 8 < shapeFrameInWindow.height
         shapeFrameInWindow = frame
         if model.presentation == .expanded {
+            if shrank { lastShapeShrinkAt = Date() }
             expandedHoverFrame = Self.expandedHoverBounds(previous: expandedHoverFrame, current: frame)
         }
         updateMouseHandling()
@@ -423,21 +488,34 @@ final class CrenelNotchController: ObservableObject {
         guard let panel, !model.isDragging else { return }
         let mouse = NSEvent.mouseLocation
         let shape = screenRect(fromWindowRect: shapeFrameInWindow, in: panel)
-        let insideShape = model.presentation != .hidden && shape.contains(mouse)
+        let hasPresentedModal = panel.attachedSheet != nil || (panel.childWindows?.contains(where: \.isVisible) ?? false)
+        let insideShape = model.presentation != .hidden && (shape.contains(mouse) || hasPresentedModal)
         // Only on a change: re-setting it on every move makes the window server rebuild
         // the panel's mouse handling and delays SwiftUI's hover inside it.
         if panel.ignoresMouseEvents == insideShape {
             panel.ignoresMouseEvents = !insideShape
         }
 
+        // Once the pointer is back inside the settled shrunk shape, release the old tall hover union
+        // so moving below the panel later collapses it cleanly.
+        if model.presentation == .expanded,
+           !expandedHoverFrame.isNull,
+           expandedHoverFrame.height > shapeFrameInWindow.height + 8,
+           shape.contains(mouse),
+           Date().timeIntervalSince(lastShapeShrinkAt) > 0.6 {
+            expandedHoverFrame = shapeFrameInWindow
+        }
+
         let hoverZone: CGRect
         switch model.presentation {
         case .expanded:
             hoverZone = shape.union(screenRect(fromWindowRect: expandedHoverFrame.isNull ? shapeFrameInWindow : expandedHoverFrame, in: panel)).insetBy(dx: -10, dy: -10)
-        case .compact, .hidden:
+        case .compact:
             hoverZone = shape.union(idleTriggerRect(in: panel)).insetBy(dx: -6, dy: -4)
+        case .hidden:
+            hoverZone = .null
         }
-        let hovering = hoverZone.contains(mouse)
+        let hovering = hasPresentedModal || hoverZone.contains(mouse)
         if hovering != isHovering {
             isHovering = hovering
         }
@@ -468,8 +546,9 @@ final class CrenelNotchController: ObservableObject {
     ) -> Bool {
         guard isHovering else { return false }
         switch presentation {
-        case .expanded, .hidden: return true
+        case .expanded: return true
         case .compact: return !isStrip
+        case .hidden: return false
         }
     }
 
@@ -599,6 +678,7 @@ struct CrenelNotchRootView: View {
                                 .overlayPreferenceValue(NotchPassThroughKey.self, alignment: .top) { anchors in
                                     GeometryReader { proxy in
                                     Color.clear
+                                        .frame(height: max(metrics.hardware.height, 1))
                                         .contentShape(NotchEarTapShape(height: max(metrics.hardware.height, 1),
                                                                        holes: anchors.map { proxy[$0] }), eoFill: true)
                                         .onTapGesture(perform: onRequestExpand)

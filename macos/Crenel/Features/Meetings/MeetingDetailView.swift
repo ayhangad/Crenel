@@ -62,14 +62,18 @@ struct MeetingDetailContent: Identifiable {
 final class MeetingAudioPlayer: ObservableObject {
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var isPlaying = false
+    @Published private(set) var playbackFailed = false
 
     let duration: TimeInterval
     private let player: AVPlayer
     private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
 
     init(url: URL, duration: TimeInterval) {
         self.duration = max(duration, 0.1)
-        player = AVPlayer(url: url)
+        let item = AVPlayerItem(url: url)
+        player = AVPlayer(playerItem: item)
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -82,17 +86,41 @@ final class MeetingAudioPlayer: ObservableObject {
                 }
             }
         }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isPlaying = false
+                self.currentTime = self.duration
+            }
+        }
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
+            if observed.status == .failed {
+                Task { @MainActor [weak self] in
+                    self?.playbackFailed = true
+                    self?.isPlaying = false
+                }
+            }
+        }
     }
 
     deinit {
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        statusObservation?.invalidate()
     }
 
     func pause() { player.pause(); isPlaying = false }
 
     func togglePlayback() {
+        guard !playbackFailed else { return }
         if isPlaying {
             player.pause()
             isPlaying = false
@@ -106,6 +134,7 @@ final class MeetingAudioPlayer: ObservableObject {
     }
 
     func play(from seconds: TimeInterval) {
+        guard !playbackFailed else { return }
         seek(to: seconds)
         player.play()
         isPlaying = true
@@ -300,9 +329,9 @@ struct MeetingDetailView: View {
     @Namespace private var segmentGlide
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    // State keeps the controller alive without subscribing this entire detail tree to
-    // its 4 Hz playback updates. MeetingPlayerView is the only observing view.
-    @State private var player: MeetingAudioPlayer
+    // StateObject ensures AVPlayer is created once per view identity, never on parent redraws.
+    @StateObject private var player: MeetingAudioPlayer
+    @State private var hasAudio: Bool
 
     init(
         content: MeetingDetailContent,
@@ -329,10 +358,15 @@ struct MeetingDetailView: View {
         self.isProcessing = isProcessing
         self.importedActionIDs = importedActionIDs
         self.showsHeader = showsHeader
-        let player = MeetingAudioPlayer(url: content.audioURL, duration: content.meeting.duration)
-        // Opens with the needle at a moment (an action item's source), without playing.
-        if startAt > 0 { player.seek(to: startAt) }
-        _player = State(initialValue: player)
+        let audioURL = content.audioURL
+        let duration = content.meeting.duration
+        _player = StateObject(wrappedValue: {
+            let player = MeetingAudioPlayer(url: audioURL, duration: duration)
+            // Opens with the needle at a moment (an action item's source), without playing.
+            if startAt > 0 { player.seek(to: startAt) }
+            return player
+        }())
+        _hasAudio = State(initialValue: FileManager.default.fileExists(atPath: audioURL.path))
     }
 
     var body: some View {
@@ -345,11 +379,23 @@ struct MeetingDetailView: View {
                     .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
             }
 
-            MeetingPlayerView(player: player, audioURL: content.audioURL)
+            if hasAudio {
+                MeetingPlayerView(player: player, audioURL: content.audioURL)
+                    .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
+            } else {
+                HStack(spacing: 10) {
+                    HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
+                    Text("Audio deleted after the transcript was saved")
+                        .hudTrimmed(.meta, Hud.Ink.ink3)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Hud.Layout.rowPad)
+                .padding(.vertical, 8)
                 .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
+            }
 
             RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
-                           hasAudio: FileManager.default.fileExists(atPath: content.audioURL.path),
+                           hasAudio: hasAudio,
                            onSeek: player.play(from:))
                 .padding(.horizontal, Hud.Layout.rowPad)
                 .padding(.top, Hud.Layout.block)

@@ -22,6 +22,7 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
     /// is replaced the first time access is seen, whichever path granted it (the system
     /// prompt, onboarding, or a switch flipped in System Settings).
     private var storeCreatedWithAccess: Bool
+    private var lastEmptyStoreRebuild: Date?
 
     func selectCalendars(_ ids: [String]?) async { selectedCalendarIDs = ids }
 
@@ -37,12 +38,20 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
 
     /// A store made right after the grant can also come up empty while the calendar daemon
     /// loads its accounts, which kept the agenda blank for minutes. With access granted, a
-    /// store that sees no calendars is replaced on every query until one shows up.
+    /// store that sees no calendars is replaced at most every 30 s until one shows up.
     private func replaceStoreIfCreatedWithoutAccess() {
         guard EventKitAccess.hasFullAccess(.event) else { return }
-        guard !storeCreatedWithAccess || eventStore.calendars(for: .event).isEmpty else { return }
+        if !storeCreatedWithAccess {
+            eventStore = EKEventStore()
+            storeCreatedWithAccess = true
+            lastEmptyStoreRebuild = Date()
+            return
+        }
+        guard eventStore.calendars(for: .event).isEmpty else { return }
+        let now = Date()
+        if let lastEmptyStoreRebuild, now.timeIntervalSince(lastEmptyStoreRebuild) < 30 { return }
         eventStore = EKEventStore()
-        storeCreatedWithAccess = true
+        lastEmptyStoreRebuild = now
     }
 
     func authorizationState() -> CalendarAccessState {

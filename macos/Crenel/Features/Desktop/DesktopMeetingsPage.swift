@@ -136,7 +136,6 @@ struct DesktopMeetingsPage: View {
         }
         .scrollIndicators(.never)
         .focusable()
-        .focusEffectDisabled()
         .onKeyPress(.downArrow) { moveSelection(by: 1) }
         .onKeyPress(.upArrow) { moveSelection(by: -1) }
     }

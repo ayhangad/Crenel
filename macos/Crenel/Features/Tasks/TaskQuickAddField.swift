@@ -73,7 +73,7 @@ struct TaskQuickAddField: View {
 
             // Below the field: what was recognised, or quick picks while nothing is.
             if hasText {
-                HStack(spacing: 4) {
+                DesktopFlow(spacing: 4) {
                     if suggestions.isEmpty {
                         ForEach(QuickPick.allCases, id: \.self) { pick in
                             Button {

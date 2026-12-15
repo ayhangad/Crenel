@@ -6,10 +6,18 @@ protocol AgentHTTPClient: Sendable {
 }
 
 struct URLSessionAgentHTTPClient: AgentHTTPClient {
+    /// Single shared ephemeral session so connection pools aren't leaked and nothing hits URLCache.
+    static let sharedSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        return URLSession(configuration: config)
+    }()
+
     private let session: URLSession
 
     /// Ephemeral by default: dictated text and responses are never written to the URL cache.
-    init(session: URLSession = URLSession(configuration: .ephemeral)) {
+    init(session: URLSession = URLSessionAgentHTTPClient.sharedSession) {
         self.session = session
     }
 

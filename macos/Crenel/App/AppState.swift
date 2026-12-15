@@ -6,6 +6,19 @@ final class PanelNavigation {
     var tab: AppState.PanelTab = .meetings
 }
 
+/// High-frequency live meters and partial dictation text live in an `@Observable` container
+/// so only views that actually read them redraw during recording and dictation.
+@MainActor
+@Observable
+final class LiveTelemetry {
+    var recordingCaptureStatus = RecordingCaptureStatus.idle {
+        didSet { onRecordingCaptureStatusChange?(recordingCaptureStatus) }
+    }
+    var dictationLevel: Float = 0
+    var dictationPartialTranscript = ""
+    @ObservationIgnored var onRecordingCaptureStatusChange: ((RecordingCaptureStatus) -> Void)?
+}
+
 @MainActor
 final class AppState: ObservableObject {
     @Published var isCalendarEnabled = true
@@ -20,6 +33,7 @@ final class AppState: ObservableObject {
     /// The selected panel tab lives in its own observable, so a tab switch redraws only
     /// the band and the panel's tab host, not every view that watches AppState.
     let panelNavigation = PanelNavigation()
+    let liveTelemetry = LiveTelemetry()
     var selectedTab: PanelTab {
         get { panelNavigation.tab }
         set { panelNavigation.tab = newValue }
@@ -41,7 +55,9 @@ final class AppState: ObservableObject {
     @Published private(set) var upcomingMeetings: [Meeting] = []
     @Published private(set) var meetingReminderLevel: MeetingReminderLevel = .none
     @Published private(set) var secondsUntilMeeting: TimeInterval?
-    @Published private(set) var recordingCaptureStatus = RecordingCaptureStatus.idle
+    var recordingCaptureStatus: RecordingCaptureStatus {
+        liveTelemetry.recordingCaptureStatus
+    }
     @Published private(set) var availableMicrophones: [MicrophoneDevice] = []
     @Published private(set) var selectedMicrophoneID: String?
     @Published private(set) var lastRecordingResult: RecordingCaptureResult?
@@ -52,8 +68,12 @@ final class AppState: ObservableObject {
     @Published private(set) var tasks: [TaskItem] = []
     @Published private(set) var taskStorageStatus: TaskStorageStatus = .localNotConnected
     @Published private(set) var dictationState: DictationState = .idle
-    @Published private(set) var dictationLevel: Float = 0
-    @Published private(set) var dictationPartialTranscript = ""
+    var dictationLevel: Float {
+        liveTelemetry.dictationLevel
+    }
+    var dictationPartialTranscript: String {
+        liveTelemetry.dictationPartialTranscript
+    }
     @Published private(set) var dictationHistory: [DictationHistoryEntry] = []
     @Published private(set) var dictationDailyWords = DictationDailyWords()
     @Published private(set) var dictationAvailability: DictationAvailability = .disabled
@@ -154,7 +174,7 @@ final class AppState: ObservableObject {
             storedMeetings.removeAll { $0.id == storedMeeting.id }
             storedMeetings.insert(storedMeeting, at: 0)
         }
-        recordingCaptureStatus = .idle
+        updateRecordingCaptureStatus(.idle)
         send(.localRecordingSaved(sessionID: result.session.id))
     }
 
@@ -166,6 +186,7 @@ final class AppState: ObservableObject {
     func removeStoredMeeting(id: UUID) {
         storedMeetings.removeAll { $0.id == id }
         processingJobs.removeAll { $0.meetingID == id }
+        actionItemCounts.removeValue(forKey: id)
         if lastStoredMeeting?.id == id {
             lastStoredMeeting = nil
         }
@@ -283,12 +304,13 @@ final class AppState: ObservableObject {
     }
 
     func recordingFailed(_ failure: AppFailure) {
-        recordingCaptureStatus = .idle
+        updateRecordingCaptureStatus(.idle)
         send(.fail(failure))
     }
 
     func updateRecordingCaptureStatus(_ status: RecordingCaptureStatus) {
-        recordingCaptureStatus = status
+        guard liveTelemetry.recordingCaptureStatus != status else { return }
+        liveTelemetry.recordingCaptureStatus = status
     }
 
     func updateAvailableMicrophones(_ devices: [MicrophoneDevice]) {
@@ -304,9 +326,13 @@ final class AppState: ObservableObject {
     }
 
     func cancelCurrentFlow() {
-        recordingCaptureStatus = .idle
+        updateRecordingCaptureStatus(.idle)
         recordingSafetyMessage = nil
         send(.cancel)
+    }
+
+    var retryPhaseForFailure: MeetingFlowState.Phase? {
+        flowMachine.retryPhase
     }
 
     func recoverFromFailure() {
@@ -394,12 +420,13 @@ final class AppState: ObservableObject {
         dictationHistory = []
         dictationDailyWords = DictationDailyWords()
         dictationState = .idle
-        dictationPartialTranscript = ""
-        dictationLevel = 0
+        updateDictationPartialTranscript("")
+        updateDictationLevel(0)
         storedMeetings = []
         lastStoredMeeting = nil
         lastRecordingResult = nil
         processingJobs = []
+        actionItemCounts.removeAll()
         tasks = []
         recordingRecoverySummary = nil
         presentedMeetingDetail = nil
@@ -431,15 +458,18 @@ final class AppState: ObservableObject {
     }
 
     func updateDictationState(_ state: DictationState) {
+        guard dictationState != state else { return }
         dictationState = state
     }
 
     func updateDictationLevel(_ level: Float) {
-        dictationLevel = level
+        guard liveTelemetry.dictationLevel != level else { return }
+        liveTelemetry.dictationLevel = level
     }
 
     func updateDictationPartialTranscript(_ text: String) {
-        dictationPartialTranscript = text
+        guard liveTelemetry.dictationPartialTranscript != text else { return }
+        liveTelemetry.dictationPartialTranscript = text
     }
 
     func updateDictationHistory(_ history: [DictationHistoryEntry]) {

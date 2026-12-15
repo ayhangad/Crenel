@@ -8,6 +8,7 @@ struct TasksView: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.crenelActions) private var actions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hudVisibility) private var hudVisibility
     @State private var showsHistory: Bool
     /// The row whose actions are in view.
     @State private var revealedID: UUID?
@@ -37,11 +38,48 @@ struct TasksView: View {
     }
 
     var body: some View {
-        TimelineView(.everyMinute) { context in
-            let presentation = appState.taskPresentation(now: context.date)
-            VStack(alignment: .leading, spacing: 0) {
+        TimelineView(HudPausableSchedule.everyMinute(paused: hudVisibility?.isHidden == true)) { context in
+            tasksBody(now: context.date)
+        }
+    }
+
+    @ViewBuilder
+    private func tasksBody(now: Date) -> some View {
+        let presentation = appState.taskPresentation(now: now)
+        VStack(alignment: .leading, spacing: 0) {
+                if let pendingTask = taskPendingDeletion {
+                    inlineConfirmation(
+                        title: "Delete “\(pendingTask.title)”?",
+                        detail: appState.taskStorageStatus.isReminders
+                            ? "Deleted from Reminders and all your devices."
+                            : "Deleted permanently from this Mac.",
+                        confirmTitle: "Delete"
+                    ) {
+                        if editingID == pendingTask.id { editingID = nil }
+                        revealedID = nil
+                        heldIDs.remove(pendingTask.id)
+                        taskPendingDeletion = nil
+                        actions.tasks.delete(pendingTask)
+                    } onCancel: {
+                        taskPendingDeletion = nil
+                    }
+                    .padding(.bottom, Hud.Layout.block)
+                } else if showsClearHistoryConfirmation {
+                    inlineConfirmation(
+                        title: "Clear finished tasks?",
+                        detail: "Finished tasks will be deleted permanently.",
+                        confirmTitle: "Delete all"
+                    ) {
+                        showsClearHistoryConfirmation = false
+                        actions.tasks.clearHistory()
+                    } onCancel: {
+                        showsClearHistoryConfirmation = false
+                    }
+                    .padding(.bottom, Hud.Layout.block)
+                }
+
                 if showsHistory {
-                    historyContent(presentation, now: context.date)
+                    historyContent(presentation, now: now)
                         .transition(.opacity.combined(with: .offset(x: 14)))
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -50,42 +88,50 @@ struct TasksView: View {
                             initialText: initialInput,
                             onSubmit: actions.tasks.add
                         )
-                                                .padding(.bottom, Hud.Layout.section)
-                        activeContent(presentation, now: context.date)
+                        .padding(.bottom, Hud.Layout.section)
+                        activeContent(presentation, now: now)
                     }
                     .transition(.opacity.combined(with: .offset(x: -14)))
                 }
                 footer(presentation)
                     .padding(.top, HudRowKind.icon.sectionGap)
-            }
         }
         .animation(motion(Hud.Motion.enter), value: showsHistory)
         .animation(motion(Hud.Motion.card), value: editingID)
         .animation(motion(Hud.Motion.enter), value: appState.tasks)
         .onChange(of: appState.tasks) { _, tasks in settlePendingStatus(tasks) }
-        .alert(
-            "Delete task?",
-            isPresented: deleteTaskAlertBinding,
-            presenting: taskPendingDeletion
-        ) { task in
-            Button("Delete", role: .destructive) {
-                if editingID == task.id { editingID = nil }
-                revealedID = nil
-                heldIDs.remove(task.id)
-                actions.tasks.delete(task)
+    }
+
+    private func inlineConfirmation(
+        title: String,
+        detail: String,
+        confirmTitle: LocalizedStringKey,
+        onConfirm: @escaping () -> Void,
+        onCancel: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: Hud.Layout.pair) {
+            HStack(spacing: 8) {
+                HudLamp(.red, form: .dot)
+                Text(title).hudTrimmed(.body, Hud.Ink.ink1)
+                Spacer(minLength: 0)
             }
-            Button("Cancel", role: .cancel) {}
-        } message: { task in
-            Text(appState.taskStorageStatus.isReminders
-                 ? "“\(task.title)” will be deleted from Reminders and all your devices."
-                 : "“\(task.title)” will be deleted permanently.")
+            Text(detail).hud(.meta, Hud.Ink.ink2)
+            HudActions {
+                EmptyView()
+            } buttons: {
+                HudButton("Cancel", kind: .secondary, size: .small, action: onCancel)
+                HudButton(confirmTitle, kind: .danger, size: .small, action: onConfirm)
+            }
         }
-        .alert("Clear finished tasks?", isPresented: $showsClearHistoryConfirmation) {
-            Button("Delete all", role: .destructive, action: actions.tasks.clearHistory)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Finished tasks will be deleted permanently.")
-        }
+        .padding(Hud.Layout.rowPad)
+        .background(
+            RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                .fill(Color(white: 1, opacity: 0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                .stroke(Color(white: 1, opacity: 0.08), lineWidth: 1)
+        )
     }
 
     // MARK: Open tasks
@@ -354,13 +400,6 @@ struct TasksView: View {
             }
         }
         return [today, later, done].filter { !$0.rows.isEmpty }
-    }
-
-    private var deleteTaskAlertBinding: Binding<Bool> {
-        Binding(
-            get: { taskPendingDeletion != nil },
-            set: { if !$0 { taskPendingDeletion = nil } }
-        )
     }
 
     private func motion(_ animation: Animation) -> Animation? {

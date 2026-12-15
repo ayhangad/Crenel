@@ -71,8 +71,10 @@ actor TranscriptionProcessingWorker {
                         languageCode: preferences.transcription.languageCode,
                         requestsDiarization: true, idempotencyKey: job.idempotencyKey)
                     let eventHandler = onEvent
+                    let progressGate = ProgressThrottle()
                     result = try await retryPolicy.execute { _ in
                         try await transcriptionService.transcribe(request) { progress in
+                            guard progressGate.shouldEmit(progress) else { return }
                             Task { await eventHandler(.uploadProgress(meetingID: job.meetingID, progress: progress)) }
                         }
                     }
@@ -95,6 +97,7 @@ actor TranscriptionProcessingWorker {
                 } catch {
                     stored = StoredTranscription(transcript: result.transcript, summary: canResume ? existing?.summary : nil)
                     stored.summaryFailure = (error as? MeetingAnalysisError)?.errorDescription
+                        ?? (error as? AgentMeetingSummaryError)?.errorDescription
                         ?? "Couldn’t create the summary. The transcript was kept, so you can try the summary again."
                 }
                 try Task.checkCancellation()
@@ -133,5 +136,24 @@ actor TranscriptionProcessingWorker {
                 }
             }
         }
+    }
+}
+
+private final class ProgressThrottle: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastProgress: Double = -1
+    private var lastTime: CFAbsoluteTime = 0
+
+    func shouldEmit(_ progress: Double) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let now = CFAbsoluteTimeGetCurrent()
+        let clamped = min(max(progress, 0), 1)
+        if clamped >= 1 || clamped <= 0 || abs(clamped - lastProgress) >= 0.01 || now - lastTime >= 0.1 {
+            lastProgress = clamped
+            lastTime = now
+            return true
+        }
+        return false
     }
 }

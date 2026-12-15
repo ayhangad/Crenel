@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://crenel.ayhan.fyi/sitemap.xml

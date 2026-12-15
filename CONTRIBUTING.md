@@ -44,8 +44,11 @@ Gereksinimler: macOS 26+, güncel Xcode, [XcodeGen](https://github.com/yonaskolb
 - API anahtarları yalnızca Keychain'de tutulur.
 - Arayüz metinleri İngilizce yazılır. Çeviri desteği henüz yok; eklenecek dil String Catalog
   ile gelecek.
-- Davranış değiştiren her değişiklik test içerir. Arayüz değişikliklerinde ekran dışı render
-  testlerini (`CrenelDesignGalleryTests`) güncelleyin.
+- Davranış değiştiren her değişiklik test içerir. Arayüz değişikliklerinde ilgili ekran dışı
+  render testlerini (`CrenelDesignGalleryTests`, `HudFoundationGalleryTests`,
+  `NotchShellGalleryTests`, `TodaySurfaceGalleryTests`, `RecordingsGalleryTests`,
+  `TasksGalleryTests`, `DesktopGalleryTests`, `SettingsGalleryTests`,
+  `AgentWindowGalleryTests`) güncelleyin.
 
 ## Doğrulama
 

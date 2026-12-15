@@ -11,6 +11,10 @@ struct PrivacySafeDiagnostic: Equatable, Sendable {
 
 enum AppLogger {
     private static let subsystem = Bundle.main.bundleIdentifier ?? "Crenel"
+    private static var isRunningTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
     private static let flow = Logger(subsystem: subsystem, category: "meeting-flow")
     private static let lifecycle = Logger(subsystem: subsystem, category: "lifecycle")
     private static let audio = Logger(subsystem: subsystem, category: "audio")
@@ -96,7 +100,7 @@ enum AppLogger {
         case .writerFailed: event = "writerError"
         default: return
         }
-        if let code = IssueReport.Event(rawValue: event) { IssueReport.note(code) }
+        if !isRunningTests, let code = IssueReport.Event(rawValue: event) { IssueReport.note(code) }
         audio.notice("system-capture state=\(event, privacy: .public)")
     }
 
@@ -113,16 +117,18 @@ enum AppLogger {
         let active = detection?.audioProcess?.hasActiveIO == true
         let readable = detection?.client?.callControlsPresent == true
         let readFailed = detection?.processReadFailed == true
-        IssueReport.stopped(reason)
+        if !isRunningTests { IssueReport.stopped(reason) }
         audio.notice("recording-stop reason=\(reason.rawValue, privacy: .public) elapsed=\(seconds) version=\(version, privacy: .public) client=\(client, privacy: .public) io=\(active) controlsReadable=\(readable) processReadFailed=\(readFailed)")
     }
 
     static func recordingOperationFailed(operation: String, error: Error) {
-        switch operation {
-        case "start": IssueReport.note(.startFailed)
-        case "stop-and-save": IssueReport.note(.saveFailed)
-        case "screenshot": IssueReport.note(.screenshotFailed)
-        default: break
+        if !isRunningTests {
+            switch operation {
+            case "start": IssueReport.note(.startFailed)
+            case "stop-and-save": IssueReport.note(.saveFailed)
+            case "screenshot": IssueReport.note(.screenshotFailed)
+            default: break
+            }
         }
         let diagnostic = PrivacySafeDiagnostic(error: error)
         audio.error(

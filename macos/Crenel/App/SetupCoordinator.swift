@@ -175,6 +175,11 @@ final class SetupCoordinator: ObservableObject {
             }
         }
     }
+
+    func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
+    }
 }
 
 extension SetupSystem {
@@ -185,7 +190,8 @@ extension SetupSystem {
         requestSystemAudio: @escaping @MainActor () async -> Void,
         requestAccessibility: @escaping @MainActor () -> Void,
         requestInputMonitoring: @escaping @MainActor () -> Void,
-        notificationStatus: @escaping @MainActor () -> UNAuthorizationStatus
+        notificationStatus: @escaping @MainActor () -> UNAuthorizationStatus,
+        onNotificationAuthorizationChange: (@MainActor (UNAuthorizationStatus) -> Void)? = nil
     ) -> SetupSystem {
         let store = EKEventStore()
         return SetupSystem(
@@ -225,7 +231,9 @@ extension SetupSystem {
                     if (try? await store.requestFullAccessToReminders()) == true { EventKitAccess.markGranted(.reminder) }
                 case .microphone: _ = await AVCaptureDevice.requestAccess(for: .audio)
                 case .notifications:
-                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                    let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+                    let settings = await UNUserNotificationCenter.current().notificationSettings()
+                    onNotificationAuthorizationChange?(granted ? .authorized : settings.authorizationStatus)
                 case .systemAudio: await requestSystemAudio()
                 case .accessibility: requestAccessibility()
                 case .inputMonitoring: requestInputMonitoring()
@@ -250,14 +258,28 @@ extension SetupSystem {
 final class NotificationAuthorizationCache {
     private var status: UNAuthorizationStatus = .notDetermined
     private var refreshing = false
+    var onChange: (() -> Void)?
+
+    func record(_ newStatus: UNAuthorizationStatus) {
+        let changed = status != newStatus
+        status = newStatus
+        if changed {
+            onChange?()
+        }
+    }
 
     func current() -> UNAuthorizationStatus {
         if !refreshing {
             refreshing = true
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 let settings = await UNUserNotificationCenter.current().notificationSettings()
+                guard let self else { return }
+                let changed = self.status != settings.authorizationStatus
                 self.status = settings.authorizationStatus
                 self.refreshing = false
+                if changed {
+                    self.onChange?()
+                }
             }
         }
         return status

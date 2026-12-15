@@ -168,7 +168,11 @@ struct NotchClosedView: View {
     }
 
     private func ears(totalWidth: CGFloat?) -> some View {
-        NotchFlankLayout(gap: metrics.earGap, totalWidth: totalWidth) {
+        let hasScreenshotButton: Bool = {
+            if case .recording(_, nil) = state, screenshot != nil, !isPaused { return true }
+            return false
+        }()
+        return NotchFlankLayout(gap: metrics.earGap, totalWidth: totalWidth) {
             HStack(spacing: Hud.Notch.earGap) { leading }
                 .padding(.leading, Hud.Notch.earPadding)
                 .padding(.trailing, Hud.Notch.earInnerPadding)
@@ -177,7 +181,7 @@ struct NotchClosedView: View {
                 .padding(.leading, Hud.Notch.earInnerPadding)
         }
         .frame(height: metrics.hardware.height > 0 ? metrics.hardware.height : Hud.Notch.compactHeight)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: hasScreenshotButton ? .contain : .ignore)
         .accessibilityLabel(accessibilityText)
     }
 

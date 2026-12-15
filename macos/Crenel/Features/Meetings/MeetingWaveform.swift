@@ -212,18 +212,18 @@ struct MeetingWaveformScrubber: View {
     var headOverhang: (top: CGFloat, bottom: CGFloat) = (2, 9)
     var height: CGFloat = 28
     @State private var peaks: [Double]?
+    @State private var loadedURL: URL?
 
     init(player: MeetingAudioPlayer, audioURL: URL, headOverhang: (top: CGFloat, bottom: CGFloat) = (2, 9), height: CGFloat = 28) {
         self.player = player
         self.audioURL = audioURL
         self.headOverhang = headOverhang
         self.height = height
-        _peaks = State(initialValue: MeetingWaveformPeaks.shared.cached(for: audioURL))
     }
 
     var body: some View {
         MeetingWaveformView(
-            peaks: peaks,
+            peaks: loadedURL == audioURL ? peaks : nil,
             progress: player.duration > 0 ? player.currentTime / player.duration : 0,
             headOverhang: headOverhang,
             height: height
@@ -231,8 +231,11 @@ struct MeetingWaveformScrubber: View {
             player.seek(to: fraction * player.duration)
         }
         .task(id: audioURL) {
-            guard peaks == nil else { return }
-            peaks = await MeetingWaveformPeaks.shared.peaks(for: audioURL)
+            let url = audioURL
+            let decoded = await MeetingWaveformPeaks.shared.peaks(for: url)
+            guard !Task.isCancelled else { return }
+            loadedURL = url
+            peaks = decoded
         }
         .accessibilityElement()
         .accessibilityLabel("Playback position")

@@ -5,14 +5,15 @@ import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Wallpaper from '../components/Wallpaper.astro';
 
-interface Props { title?: string; description?: string; path?: string }
+interface Props { title?: string; description?: string; noindex?: boolean }
 const {
   title = "Crenel: your Mac's notch, at work",
   description = 'Calendar, dictation, tasks and meeting notes in the MacBook notch. Free and open source. On-device transcription and notes by default.',
+  noindex = false,
 } = Astro.props;
 // Pages are built as files (releases.html); the public URL has no extension.
 const path = Astro.url.pathname.replace(/index\.html$/, '').replace(/\.html$/, '');
-const canonical = Astro.site ? new URL(path, Astro.site).href : undefined;
+const canonical = !noindex && Astro.site ? new URL(path, Astro.site).href : undefined;
 const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
 ---
 <!doctype html>
@@ -20,20 +21,30 @@ const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>document.documentElement.classList.add('js');</script>
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
     {canonical && <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#fbf8fb" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Crenel" />
+    {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={og} />
+    <meta property="og:image:alt" content="Crenel in the MacBook notch showing calendar, dictation, tasks, and meeting notes" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:creator" content="@ayhangad" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={og} />
+    <slot name="head" />
   </head>
   <body>
+    <a href="#main" class="skip-link">Skip to content</a>
     <Sprite />
     <!-- The page background: colour at the top, fading to white as it scrolls. -->
     <Wallpaper />

@@ -42,6 +42,7 @@ monorepo_root="${repo_root:h}"
 artifact_root="$(checked_artifact_directory "${repo_root}" "${version}")" || { print -u2 "Invalid artifact directory."; exit 2; }
 archive_path="${artifact_root}/Crenel.xcarchive"
 export_path="${artifact_root}/export"
+export_options_plist="${artifact_root}/ExportOptions.plist"
 dmg_work="${artifact_root}/dmg"
 updates_dir="${repo_root}/artifacts/release/updates"
 dmg_path="${updates_dir}/Crenel-${version}.dmg"
@@ -51,9 +52,10 @@ sparkle_version="2.10.1"
 sparkle_sha256="1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 sparkle_tools="${artifact_root}/sparkle-tools"
 venv="${HOME}/.cache/crenel-release-venv"
-build_number="$(git -C "${monorepo_root}" rev-list --count HEAD)"
+github_repo="${CRENEL_GITHUB_REPO:-ayhangad/Crenel}"
+site_url="${CRENEL_SITE_URL:-https://crenel.ayhan.fyi/}"
 feed_url="https://ayhangad.github.io/Crenel/appcast.xml"
-download_prefix="https://github.com/ayhangad/Crenel/releases/download/v${version}/"
+download_prefix="https://github.com/${github_repo}/releases/download/v${version}/"
 
 cd "${repo_root}"
 
@@ -62,18 +64,36 @@ fail() { print -u2 "BLOCKED: $1"; exit 2; }
 # MARK: Preflight
 
 command -v xcodegen >/dev/null 2>&1 || fail "xcodegen not found."
+
+if [[ "$(git -C "${monorepo_root}" rev-parse --is-shallow-repository)" == "true" ]]; then
+    fail "git repository is shallow; fetch full history so the build number is monotonic."
+fi
+build_number="$(git -C "${monorepo_root}" rev-list --count HEAD)"
+
 if (( signed )); then
     developer_id_line="$(security find-identity -v -p codesigning | grep 'Developer ID Application:' | head -1 || true)"
     [[ -n "${developer_id_line}" ]] || fail "no Developer ID Application identity in the Keychain."
     developer_id_identity="${developer_id_line#*\"}"
     developer_id_identity="${developer_id_identity%\"*}"
+    team_id="${CRENEL_TEAM_ID:-}"
+    if [[ -z "${team_id}" && "${developer_id_identity}" =~ '\(([A-Z0-9]{10})\)$' ]]; then
+        team_id="${match[1]}"
+    fi
+    [[ -n "${team_id}" ]] || fail "could not determine Apple Team ID from signing identity or CRENEL_TEAM_ID."
     xcrun notarytool history --keychain-profile "${notary_profile}" >/dev/null 2>&1 \
         || fail "notarytool profile missing or invalid: ${notary_profile}"
+    security find-generic-password -s "https://sparkle-project.org" -a "gad.Crenel" >/dev/null 2>&1 \
+        || fail "Sparkle EdDSA key missing in login Keychain (service https://sparkle-project.org, account gad.Crenel)."
 fi
+
+print "Generating the Xcode project…"
+xcodegen generate
+
 if (( publish )); then
     [[ -f "${notes_source}" ]] || fail "release notes missing: ${notes_source}"
     gh auth status >/dev/null 2>&1 || fail "gh is not logged in."
-    [[ -z "$(git -C "${monorepo_root}" status --porcelain)" ]] || fail "working tree is not clean."
+    [[ -z "$(git -C "${monorepo_root}" status --porcelain)" ]] \
+        || fail "working tree is not clean (including any diff from xcodegen generate)."
 fi
 
 if [[ ! -x "${venv}/bin/dmgbuild" ]]; then
@@ -96,14 +116,25 @@ fi
 
 # MARK: Build
 
-print "Generating the Xcode project…"
-xcodegen generate
-
 print "Running tests…"
 xcodebuild test -project Crenel.xcodeproj -scheme Crenel -destination 'platform=macOS' \
     -derivedDataPath "${artifact_root}/dd-test" CODE_SIGNING_ALLOWED=NO -quiet
 
 if (( signed )); then
+    cat > "${export_options_plist}" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>method</key>
+    <string>developer-id</string>
+    <key>signingStyle</key>
+    <string>manual</string>
+    <key>teamID</key>
+    <string>${team_id}</string>
+</dict>
+</plist>
+EOF
     print "Archiving Crenel ${version} (${build_number}) with Developer ID…"
     xcodebuild archive -project Crenel.xcodeproj -scheme Crenel -configuration Release \
         -archivePath "${archive_path}" -derivedDataPath "${artifact_root}/dd" \
@@ -111,7 +142,7 @@ if (( signed )); then
         CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${developer_id_identity}" \
         OTHER_CODE_SIGN_FLAGS="--timestamp" -quiet
     xcodebuild -exportArchive -archivePath "${archive_path}" -exportPath "${export_path}" \
-        -exportOptionsPlist QA/ExportOptions.plist -quiet
+        -exportOptionsPlist "${export_options_plist}" -quiet
 else
     print "Building an unsigned Release of Crenel ${version} (${build_number})…"
     xcodebuild build -project Crenel.xcodeproj -scheme Crenel -configuration Release \
@@ -181,8 +212,8 @@ done
     --embed-release-notes \
     --maximum-deltas 0 \
     "${updates_dir}"
-grep -q "sparkle:shortVersionString>${version}<" "${updates_dir}/appcast.xml" \
-    || grep -q "sparkle:shortVersionString=\"${version}\"" "${updates_dir}/appcast.xml" \
+grep -Fq "sparkle:shortVersionString>${version}<" "${updates_dir}/appcast.xml" \
+    || grep -Fq "sparkle:shortVersionString=\"${version}\"" "${updates_dir}/appcast.xml" \
     || { print -u2 "FAIL: ${version} is not in the appcast."; exit 1; }
 
 if (( !publish )); then
@@ -221,9 +252,9 @@ prune_earlier_release_assets "${version}" || print -u2 "WARN: couldn't remove ev
 print "Redeploying the website…"
 if redeploy_website; then
     if wait_for_website_version "${version}"; then
-        print "      crenel.ayhan.fyi shows ${version}."
+        print "      ${site_url} shows ${version}."
     else
-        print -u2 "WARN: crenel.ayhan.fyi does not show ${version} yet; check the Dokploy deployment."
+        print -u2 "WARN: ${site_url} does not show ${version} yet; check the Dokploy deployment."
     fi
 fi
 

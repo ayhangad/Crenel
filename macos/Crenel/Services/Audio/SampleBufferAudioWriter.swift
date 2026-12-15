@@ -129,8 +129,8 @@ final class SampleBufferAudioWriter {
     }
 
     private func fillGap(_ duration: Double, in file: AVAudioFile) throws {
-        // Reject a reset or invalid device clock rather than expanding a bogus gap.
-        guard duration.isFinite, duration <= 86_400,
+        // Reject a reset or invalid device clock rather than blocking the capture queue on a huge gap.
+        guard duration.isFinite, duration <= 7_200,
               let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 8192) else {
             throw RecordingCaptureError.sourceFailed(source, "Invalid audio timeline.")
         }
@@ -149,8 +149,12 @@ final class SampleBufferAudioWriter {
     }
 
     func finish() async throws -> TimeInterval? {
+        try await finishWithTimeline().firstSampleTime
+    }
+
+    func finishWithTimeline() async throws -> (firstSampleTime: TimeInterval?, lastSampleTime: TimeInterval?) {
         var fileToClose: AVAudioFile?
-        let result: (RecordingCaptureError?, TimeInterval?) = lock.withLock {
+        let result: (RecordingCaptureError?, TimeInterval?, TimeInterval?) = lock.withLock {
             if terminalError == nil,
                let finalBuffer = privacyGate?.flush(),
                let audioFile {
@@ -165,14 +169,14 @@ final class SampleBufferAudioWriter {
             audioFile = nil
             converter = nil
             privacyGate?.reset()
-            return (terminalError, firstSampleTime)
+            return (terminalError, firstSampleTime, lastSampleTime)
         }
 
         // AVAudioFile finalizes the AAC container when its last strong reference is released.
         withExtendedLifetime(fileToClose) {}
         fileToClose = nil
         if let error = result.0 { throw error }
-        return result.1
+        return (result.1, result.2)
     }
 
     func cancel() {

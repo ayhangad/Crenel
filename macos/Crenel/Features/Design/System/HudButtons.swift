@@ -110,6 +110,7 @@ private struct HudButtonBody: View {
     let configuration: ButtonStyle.Configuration
     @State private var isHovering = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let isIcon = kind == .icon || kind == .iconFramed
@@ -133,14 +134,14 @@ private struct HudButtonBody: View {
                         .padding(.bottom, 1)
                 }
             }
-            .offset(y: configuration.isPressed ? 0.5 : 0)
+            .offset(y: (!reduceMotion && configuration.isPressed) ? 0.5 : 0)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Rectangle())
             .environment(\.hudButtonKind, kind)
             .environment(\.hudButtonSize, size)
             .onHover { isHovering = $0 }
-            .animation(Hud.Motion.hover, value: isHovering)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
     }
 
     private var foreground: Color {
@@ -424,6 +425,7 @@ struct HudKnobStyle: ButtonStyle {
 private struct HudKnobBody: View {
     let small: Bool
     let configuration: ButtonStyle.Configuration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
     var body: some View {
@@ -442,10 +444,10 @@ private struct HudKnobBody: View {
                 )
             )
             .overlay(Circle().strokeBorder(Color(white: 1, opacity: 0.09), lineWidth: 1))
-            .offset(y: configuration.isPressed ? 0.5 : 0)
+            .offset(y: (!reduceMotion && configuration.isPressed) ? 0.5 : 0)
             .contentShape(Circle())
             .onHover { isHovering = $0 }
-            .animation(Hud.Motion.hover, value: isHovering)
+            .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
     }
 }
 

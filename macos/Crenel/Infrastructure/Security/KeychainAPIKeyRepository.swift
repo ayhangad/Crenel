@@ -73,7 +73,10 @@ struct SystemKeychainDataStore: KeychainDataStore, Sendable {
         case errSecDuplicateItem:
             let updateStatus = SecItemUpdate(
                 query(service: service, account: account) as CFDictionary,
-                [kSecValueData as String: data] as CFDictionary
+                [
+                    kSecValueData as String: data,
+                    kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+                ] as CFDictionary
             )
             guard updateStatus == errSecSuccess else {
                 throw KeychainDataStoreError.status(updateStatus)
@@ -114,8 +117,15 @@ private enum KeychainDataStoreError: Error {
 }
 
 actor KeychainAPIKeyRepository: APIKeyRepository {
-    static let defaultService = "gad.Crenel.transcription-api-keys"
-    static let openAIService = "gad.Crenel.openai-api-key"
+    static var servicePrefix: String {
+        #if DEBUG
+        "gad.Crenel.dev"
+        #else
+        "gad.Crenel"
+        #endif
+    }
+    static let defaultService = "\(servicePrefix).transcription-api-keys"
+    static let openAIService = "\(servicePrefix).openai-api-key"
     static let account = "elevenlabs-api-key"
     static let legacyElevenLabsAccount = "elevenLabs"
 

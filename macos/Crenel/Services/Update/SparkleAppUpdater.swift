@@ -40,7 +40,11 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
     }
 
     func installAndRelaunch() {
-        guard let reply = installReply else { return }
+        guard let reply = installReply else {
+            version = nil
+            publish(.idle)
+            return
+        }
         installReply = nil
         reply(.install)
     }
@@ -139,6 +143,9 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
         if let version { publish(.restarting(version)) }
+        if !applicationTerminated {
+            retryTerminatingApplication()
+        }
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
@@ -148,11 +155,9 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
     func showUpdateInFocus() {}
 
     func dismissUpdateInstallation() {
-        // Sparkle ends the session (an error, or an update that went away). An update
-        // that is still waiting for Restart keeps its reply and stays ready.
-        if installReply == nil {
-            version = nil
-            publish(.idle)
-        }
+        // Sparkle only calls this when the update session ends; clear any stale reply so UI never sticks.
+        installReply = nil
+        version = nil
+        publish(.idle)
     }
 }

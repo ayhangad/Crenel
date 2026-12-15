@@ -212,11 +212,13 @@ Bu alt bölüm aşağıdaki eski mikrofon gate ve kayıt kapsamı kurallarının
   Crenel mikrofonu ayrıca kapatılmalıdır. Başkalarının rızası kullanıcıya aittir.
   `BrowserBridgeCleanup` eski sürümlerin Chrome native-host manifestini ve socket dizinini
   açılışta siler.
-- **Geliştirme kimliği (2026-11-24).** Debug yapılandırması `gad.Crenel.dev` ("Crenel Dev")
+- **Geliştirme kimliği (2026-11-24 / 2026-12-15).** Debug yapılandırması `gad.Crenel.dev` ("Crenel Dev")
   kimliğiyle derlenir. Apple Development ile Developer ID imzaları farklı designated
   requirement üretir; aynı bundle ID'de TCC tek kayıt tuttuğu için her Xcode koşusu veya test
-  yayın sürümünün mikrofon/takvim iznini düşürüyordu. Debug ayrı UserDefaults ve izinlerle
-  çalışır. Tarayıcı soket kuralı Debug'da `gad.Crenel.dev` bekler.
+  yayın sürümünün mikrofon/takvim iznini düşürüyordu. Debug ayrı `UserDefaults`, ayrı
+  `Application Support/Crenel Dev` veri klasörü (`AppStorageLayout.defaultFolderName`) ve ayrı
+  `gad.Crenel.dev.*` Keychain servis ön eki (`KeychainAPIKeyRepository.servicePrefix`) ile çalışır;
+  `LegacyIdentityMigration` Debug'da atlanır.
 - **Takvim store'u (2026-11-24).** `EventKitMeetingProvider` izin varken hiç takvim görmeyen
   store'u her sorguda yeniden kurar; izinden hemen sonra açılan store takvim servisi
   hesapları yüklerken boş kalabiliyordu. `applicationDidBecomeActive` kurulum izinlerini ve
@@ -245,6 +247,31 @@ Bu alt bölüm aşağıdaki eski mikrofon gate ve kayıt kapsamı kurallarının
   düşer. Eski sürümlerin "anahtar yoktu" kaydı, macOS'un o Mac için varsayılanı açık değer
   olarak canlı uygulanarak geri yüklenir.
 
+### 2026-12-15 — Kapsamlı denetim iyileştirmeleri (C18)
+
+- **Depolama gizliliği ve bütünlüğü:** Özel veri klasörleri `0700`, JSON/sohbet/ekran görüntüsü
+  ve multipart geçici dosyaları atomik `0600` izinleriyle yazılır (`AppStorageLayout`). Daha yeni
+  şema sürümüne sahip toplantılar (`unsupportedSchema`) veya geçici I/O hataları karantinaya
+  taşınmaz. `RemindersTaskRepository` yazma/silme işlemlerini FIFO sıralar ve bozuk yan dosyayı
+  sessizce sıfırlamadan yedekler; `MeetingRetentionCleanupService` aktif düzenlenen/işlenen
+  toplantıları `excluding:` ile korur.
+- **Derin bağlantı ve font bildirimi:** `macos/project.yml` içine `crenel` URL şeması
+  (`crenel://meeting/<UUID>`) ve `ATSApplicationFontsPath: "."` eklendi; `AppDelegate.application(_:open:)`
+  doğrudan ilgili toplantıyı açar.
+- **Ses, dikte ve Agent güvenliği:** `CoreAudioTapRecorder` 48 kHz AAC çıktısı, hizalı
+  `AudioBufferList` belleği ve NaN koruması kullanır; `RecordingRecoveryService` tek izli kesintili
+  kayıtları da kurtarır; `TextInsertionService` `UCKeyTranslate` ile aktif klavye yerleşimine göre
+  gerçek `v`/`z` sanal tuş kodlarını çözer ve şifre yöneticilerinin gizli pano kayıtlarını
+  snapshot'lamaz. Codex sohbet modu `CodexSafety.chatDisabledFeatures` ile kabuk/MCP/eklenti
+  araçlarını kapatır ve `AgentChatTurn.validatedSessionID` ile oturum kimliklerini doğrular;
+  HTTP istemcileri paylaşılan `.ephemeral` `URLSession` kullanır.
+- **Performans ve arayüz:** Yüksek frekanslı kayıt/dikte telemetrisi `AppState.LiveTelemetry`
+  (`@Observable`) sınıfına ayrıldı. Masaüstü (`DesktopWindowHost`) ve Agent (`AgentWindowHost`)
+  pencereleri kapandığında içeriklerini unmount ederek zamanlayıcıları ve mikrofon seviye testini
+  durdurur; gizli notch sekmelerinde `TimelineView` ve VU döngüleri durur. `Hud.Ink` ikincil/üçüncül
+  tonları koyu zeminde okunabilirlik için yükseltildi (`B3B0A9`, `85827C`, `6B6863`, `353432`);
+  `DateFormatter` ve Agent Markdown ayrıştırması önbelleğe alındı.
+
 ## Masaüstü ve notch birlikte çalışma sözleşmesi
 
 Açılışta yalnız notch başlatılır; masaüstü pencere otomatik restore edilmez.
@@ -267,7 +294,8 @@ Notch'un MainPanel siyah paleti korunur. Masaüstü ana eylemleri environment ü
 nötr gri 0.82 kullanır; ana metin tam beyaz yerine 0.90 gridir.
 Kullanıcı düzeltmesi: yüzeylere mavi alt ton eklenmez.
 
-DesktopWindowController 1120×680 içerik boyutuyla açılır, 960×540'a küçültülebilir.
+DesktopWindowController (güncel: C12/C18) 1240×760 içerik boyutuyla açılır, 1100×680'e
+küçültülebilir (üç sütunlu Meetings görünümü için). (25 Eylül 2026 turunda 1120×680 / 960×540 idi.)
 NSHostingView.sizingOptions boş bırakılır: SwiftUI ideal/minimum içerik ölçüsü pencereyi
 kilitlemez. Eski autosave boyutu yüklenmez; aynı oturumda pencere yeniden kullanılır.
 

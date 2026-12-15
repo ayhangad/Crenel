@@ -141,16 +141,27 @@ enum CalendarAppLink {
 
 /// Texts for agenda rows in the expanded notch and desktop.
 enum AgendaRowText {
-    static func subtitle(for item: Meeting, calendar: Calendar = .current) -> String {
+    static func subtitle(for item: Meeting, now: Date = Date(), calendar: Calendar = .current) -> String {
         var parts: [String] = []
         if item.isAllDay {
             parts.append("All day")
         } else {
             let start = NotchAgendaFormatter.clockText(item.startDate, calendar: calendar)
             let end = NotchAgendaFormatter.clockText(item.endDate, calendar: calendar)
-            let day = calendar.isDate(item.startDate, inSameDayAs: Date())
-                ? ""
-                : (calendar.isDateInTomorrow(item.startDate) ? "Tomorrow " : "")
+            let day: String
+            if calendar.isDate(item.startDate, inSameDayAs: now) {
+                day = ""
+            } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+                      calendar.isDate(item.startDate, inSameDayAs: tomorrow) {
+                day = "Tomorrow "
+            } else {
+                let formatter = DateFormatter()
+                formatter.calendar = calendar
+                formatter.timeZone = calendar.timeZone
+                formatter.locale = AppLanguage.locale
+                formatter.dateFormat = "EEE d MMM"
+                day = "\(formatter.string(from: item.startDate)) "
+            }
             parts.append("\(day)\(start)–\(end)")
         }
         if let location = item.location, item.meetingURL == nil || !location.contains("://") {
@@ -162,8 +173,8 @@ enum AgendaRowText {
         return parts.joined(separator: " · ")
     }
 
-    static func accessibilityLabel(for item: Meeting) -> String {
+    static func accessibilityLabel(for item: Meeting, now: Date = Date(), calendar: Calendar = .current) -> String {
         let action = item.meetingURL == nil ? "open in Calendar" : "join meeting"
-        return "\(item.title), \(subtitle(for: item)), \(action)"
+        return "\(item.title), \(subtitle(for: item, now: now, calendar: calendar)), \(action)"
     }
 }

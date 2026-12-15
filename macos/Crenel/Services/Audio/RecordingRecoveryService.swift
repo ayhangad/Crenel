@@ -26,7 +26,7 @@ actor RecordingRecoveryService {
             ?? fileManager.homeDirectoryForCurrentUser
                 .appending(path: "Library/Application Support", directoryHint: .isDirectory)
         layout = AppStorageLayout(
-            root: rootURL ?? defaultRoot.appending(path: "Crenel", directoryHint: .isDirectory)
+            root: rootURL ?? defaultRoot.appending(path: AppStorageLayout.defaultFolderName, directoryHint: .isDirectory)
         )
         self.durationLoader = durationLoader ?? { url in
             try await RecordingRecoveryService.loadDuration(from: url)
@@ -148,7 +148,19 @@ actor RecordingRecoveryService {
         let recordingURL = directory.appending(path: "recording.m4a")
 
         if !trustExistingRecording || !fileManager.fileExists(atPath: recordingURL.path) {
-            session.audioFileURL = try await mixer.mix(tracks: tracks, outputURL: recordingURL)
+            if tracks.count == 1, let single = tracks.first {
+                let duration = try await durationLoader(single.fileURL)
+                guard duration.isFinite, duration > 0 else {
+                    throw RecoveryError.invalidRecoveredDuration
+                }
+                if fileManager.fileExists(atPath: recordingURL.path) {
+                    try fileManager.removeItem(at: recordingURL)
+                }
+                try fileManager.copyItem(at: single.fileURL, to: recordingURL)
+                session.audioFileURL = recordingURL
+            } else {
+                session.audioFileURL = try await mixer.mix(tracks: tracks, outputURL: recordingURL)
+            }
         } else {
             session.audioFileURL = recordingURL
         }
@@ -168,11 +180,14 @@ actor RecordingRecoveryService {
         in directory: URL,
         originalTracks: [CapturedAudioTrack]
     ) -> [CapturedAudioTrack] {
-        AudioSourceKind.allCases.map { source in
+        AudioSourceKind.allCases.compactMap { source in
             let fileName = source == .microphone ? "microphone.m4a" : "system-audio.m4a"
+            let url = directory.appending(path: fileName)
+            guard let size = (try? fileManager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+                  size.int64Value > 0 else { return nil }
             return CapturedAudioTrack(
                 source: source,
-                fileURL: directory.appending(path: fileName),
+                fileURL: url,
                 firstSampleTime: originalTracks.first(where: { $0.source == source })?.firstSampleTime
             )
         }

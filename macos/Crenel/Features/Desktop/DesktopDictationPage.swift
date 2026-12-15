@@ -235,7 +235,10 @@ struct DesktopDictationPage: View {
     }
 
     private func addTerm() {
-        let terms = newTerm.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let terms = newTerm
+            .split(separator: ",")
+            .map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+            .filter { !$0.isEmpty }
         guard !terms.isEmpty else { return }
         preferences.update { preferences in
             for term in terms where !preferences.dictationVocabulary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) {

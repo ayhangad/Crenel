@@ -16,9 +16,13 @@ test("site previews describe the on-device defaults", async ({ page }) => {
   }
 });
 
-test("FAQ discloses where dictation clean-up sends text", async ({ page }) => {
+test("FAQ and privacy panel accurately disclose dictation, Codex, and Agent screenshot handling", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("body")).toContainText("If dictation clean-up uses OpenAI, Anthropic or Claude Code, the dictated text goes to that provider");
+  const body = page.locator("body");
+  await expect(body).toContainText("If dictation clean-up uses an OpenAI or Anthropic API key, the dictated text goes to that provider; Claude Code and Codex are not used for dictation clean-up.");
+  await expect(body).not.toContainText("If dictation clean-up uses OpenAI, Anthropic or Claude Code");
+  await expect(body).toContainText("Choosing OpenAI or Codex sends transcript text (and any meeting screenshots you share in Agent chat) to OpenAI.");
+  await expect(body).toContainText("Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI");
 });
 
 test("Download buttons fetch the newest DMG directly, GitHub stays a separate link", async ({ page }) => {

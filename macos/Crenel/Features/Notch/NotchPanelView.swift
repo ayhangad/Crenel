@@ -155,6 +155,8 @@ struct NotchPanelView: View {
         .environment(\.notchPanelIgnites, NotchPanelIgnition.ignites(openedAt: notchOpenedAt, reduceMotion: reduceMotion))
         .onMoveCommand { direction in
             guard appState.presentedMeetingDetail == nil else { return }
+            // Never steal Left/Right arrows while the user is typing in a text field.
+            if NSApp.keyWindow?.firstResponder is NSTextView { return }
             switch direction {
             case .left:
                 appState.selectPanelTab(offset: -1)

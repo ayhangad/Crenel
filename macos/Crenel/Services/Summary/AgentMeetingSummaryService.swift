@@ -158,6 +158,7 @@ struct AgentMeetingSummaryService: MeetingSummaryGenerating {
     private func withValidationRetries<T>(_ operation: () async throws -> T) async throws -> T {
         var attempt = 0
         while true {
+            try Task.checkCancellation()
             do {
                 return try await operation()
             } catch MeetingAnalysisError.invalidResponse where attempt < profile.invalidResponseRetries {
@@ -229,14 +230,31 @@ struct AgentMeetingSummaryService: MeetingSummaryGenerating {
 
     /// Extracts the JSON object from a model answer (tolerating code fences or surrounding prose).
     static func parse(_ text: String) throws -> AgentOutput {
-        guard let open = text.firstIndex(of: "{"), let close = text.lastIndex(of: "}"), open < close else {
-            throw MeetingAnalysisError.invalidResponse
+        // Prefer a fenced JSON block when present so surrounding prose with `{}` can't break slicing.
+        let candidates: [Substring]
+        if let fenced = extractFencedJSON(from: text) {
+            candidates = [fenced, text[...]]
+        } else {
+            candidates = [text[...]]
         }
-        do {
-            return try JSONDecoder().decode(AgentOutput.self, from: Data(text[open...close].utf8))
-        } catch {
-            throw MeetingAnalysisError.invalidResponse
+        for candidate in candidates {
+            guard let open = candidate.firstIndex(of: "{"),
+                  let close = candidate.lastIndex(of: "}"),
+                  open < close else { continue }
+            if let decoded = try? JSONDecoder().decode(AgentOutput.self, from: Data(candidate[open...close].utf8)) {
+                return decoded
+            }
         }
+        throw MeetingAnalysisError.invalidResponse
+    }
+
+    private static func extractFencedJSON(from text: String) -> Substring? {
+        guard let fenceStart = text.range(of: "```") else { return nil }
+        let afterFence = text[fenceStart.upperBound...]
+        guard let lineEnd = afterFence.firstIndex(of: "\n") else { return nil }
+        let bodyStart = afterFence.index(after: lineEnd)
+        guard let fenceEnd = text[bodyStart...].range(of: "```") else { return nil }
+        return text[bodyStart..<fenceEnd.lowerBound]
     }
 
     /// Short reference (`s1`…) → segment UUID for one chunk. Split pieces of one segment share it.

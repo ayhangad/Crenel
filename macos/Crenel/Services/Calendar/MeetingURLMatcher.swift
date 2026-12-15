@@ -60,13 +60,15 @@ struct MeetingURLMatcher: Sendable {
         from url: URL,
         remainingRedirectDepth: Int
     ) -> URL? {
-        guard let host = url.host?.lowercased() else { return nil }
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased() else { return nil }
         if hostRules.contains(where: { $0.matches(host) }) {
             guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-                return url
+                return nil
             }
             components.scheme = "https"
-            return components.url ?? url
+            return components.url
         }
 
         guard remainingRedirectDepth > 0, isKnownRedirectHost(host),

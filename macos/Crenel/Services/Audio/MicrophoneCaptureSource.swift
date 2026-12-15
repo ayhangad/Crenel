@@ -26,6 +26,7 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
     private var outputURL: URL?
     private var currentInput: AVCaptureDeviceInput?
     private var activeDeviceID: String?
+    private var isStopped = false
     private var observationTokens: [NSObjectProtocol] = []
 
     init(
@@ -59,21 +60,24 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
         }
 
         let input = try AVCaptureDeviceInput(device: device)
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
+        try captureQueue.sync {
+            isStopped = false
+            session.beginConfiguration()
+            defer { session.commitConfiguration() }
 
-        guard session.canAddInput(input), session.canAddOutput(output) else {
-            throw RecordingCaptureError.sourceFailed(.microphone, "Couldn’t create the audio session.")
+            guard session.canAddInput(input), session.canAddOutput(output) else {
+                throw RecordingCaptureError.sourceFailed(.microphone, "Couldn’t create the audio session.")
+            }
+
+            session.addInput(input)
+            session.addOutput(output)
+            output.setSampleBufferDelegate(self, queue: captureQueue)
+            currentInput = input
+            activeDeviceID = device.uniqueID
+            self.outputURL = outputURL
+            writer = SampleBufferAudioWriter(outputURL: outputURL, source: kind)
+            writer?.frames = frames
         }
-
-        session.addInput(input)
-        session.addOutput(output)
-        output.setSampleBufferDelegate(self, queue: captureQueue)
-        currentInput = input
-        activeDeviceID = device.uniqueID
-        self.outputURL = outputURL
-        writer = SampleBufferAudioWriter(outputURL: outputURL, source: kind)
-        writer?.frames = frames
         startObservingDeviceChanges()
 
         if let selectedDeviceID, selectedDeviceID != device.uniqueID {
@@ -96,25 +100,26 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
 
     func stop() async throws -> CapturedAudioTrack {
         stopObservingDeviceChanges()
-        await stopSession()
+        let (writer, outputURL) = await stopSessionAndSnapshot()
         guard let writer, let outputURL else {
             throw RecordingCaptureError.sourceFailed(.microphone, "Recording isn’t ready.")
         }
         defer { reset() }
-        guard let firstSampleTime = try await writer.finish() else {
+        let timeline = try await writer.finishWithTimeline()
+        guard let firstSampleTime = timeline.firstSampleTime else {
             throw RecordingCaptureError.sourceDidNotProduceAudio(.microphone)
         }
         return CapturedAudioTrack(
             source: .microphone,
             fileURL: outputURL,
             firstSampleTime: firstSampleTime,
-            lastSampleTime: writer.lastSampleTime
+            lastSampleTime: timeline.lastSampleTime
         )
     }
 
     func cancel() async {
         stopObservingDeviceChanges()
-        await stopSession()
+        let (writer, _) = await stopSessionAndSnapshot()
         writer?.cancel()
         reset()
     }
@@ -125,23 +130,27 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
         }
     }
 
-    private func stopSession() async {
+    private func stopSessionAndSnapshot() async -> (SampleBufferAudioWriter?, URL?) {
         await withCheckedContinuation { continuation in
-            captureQueue.async { [session] in
+            captureQueue.async { [self] in
+                isStopped = true
                 if session.isRunning {
                     session.stopRunning()
                 }
-                continuation.resume()
+                output.setSampleBufferDelegate(nil, queue: nil)
+                continuation.resume(returning: (writer, outputURL))
             }
         }
     }
 
     private func reset() {
-        output.setSampleBufferDelegate(nil, queue: nil)
-        currentInput = nil
-        activeDeviceID = nil
-        writer = nil
-        outputURL = nil
+        captureQueue.sync {
+            output.setSampleBufferDelegate(nil, queue: nil)
+            currentInput = nil
+            activeDeviceID = nil
+            writer = nil
+            outputURL = nil
+        }
     }
 
     private func resolvedDevice(excluding excludedID: String? = nil) -> AVCaptureDevice? {
@@ -199,7 +208,7 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
 
     private func handleDisconnectedDevice(id: String, name: String) {
         captureQueue.async { [weak self] in
-            guard let self, self.activeDeviceID == id else { return }
+            guard let self, !self.isStopped, self.activeDeviceID == id else { return }
             if let replacement = self.resolvedDevice(excluding: id),
                self.replaceInput(with: replacement) {
                 self.onConnectionStateChange?(.recovered(deviceName: replacement.localizedName))
@@ -212,7 +221,7 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
 
     private func handleConnectedDevice(id: String) {
         captureQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isStopped else { return }
             let shouldReconnect = self.activeDeviceID == nil
                 || (self.selectedDeviceID == id && self.activeDeviceID != id)
             guard shouldReconnect,

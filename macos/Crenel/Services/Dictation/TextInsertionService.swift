@@ -146,7 +146,12 @@ final class TextInsertionService: DictationTextInserting {
         pasteboard: any DictationPasteboard = SystemDictationPasteboard(),
         keystrokes: any PasteKeystrokeSending = SystemPasteKeystrokeSender(),
         restoreDelay: Duration = .milliseconds(400),
-        sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async -> Void = { duration in
+            // Run in a detached task so parent cancellation can't prematurely restore the clipboard before ⌘V lands.
+            await Task.detached(priority: .userInitiated) {
+                try? await Task.sleep(for: duration)
+            }.value
+        }
     ) {
         self.elements = elements
         self.pasteboard = pasteboard
@@ -472,6 +477,13 @@ final class SystemDictationPasteboard: DictationPasteboard {
             var result: [[String: Data]] = []
             for item in items {
                 let types = item.types
+                // Never copy password-manager concealed clipboard entries into RAM or re-write them on restore.
+                if types.contains(where: {
+                    $0.rawValue == "org.nspasteboard.ConcealedType"
+                        || $0.rawValue == "com.agilebits.onepassword"
+                }) {
+                    continue
+                }
                 guard types.count <= remainingTypes else { return nil }
                 remainingTypes -= types.count
                 var values: [String: Data] = [:]
@@ -521,11 +533,52 @@ final class SystemPasteKeystrokeSender: PasteKeystrokeSending {
     nonisolated init() {}
 
     func sendPaste() -> Bool {
-        sendCommand(CGKeyCode(kVK_ANSI_V))
+        sendCommand(Self.keyCode(forCharacter: "v", fallback: CGKeyCode(kVK_ANSI_V)))
     }
 
     func sendUndo() -> Bool {
-        sendCommand(CGKeyCode(kVK_ANSI_Z))
+        sendCommand(Self.keyCode(forCharacter: "z", fallback: CGKeyCode(kVK_ANSI_Z)))
+    }
+
+    /// Resolves the virtual keycode for an ASCII letter on the active keyboard layout so
+    /// ⌘Z/⌘V never send ⌘W on AZERTY or ⌘Y on QWERTZ.
+    static func keyCode(forCharacter target: Character, fallback: CGKeyCode) -> CGKeyCode {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let rawLayout = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+            return fallback
+        }
+        let layoutData = Unmanaged<CFData>.fromOpaque(rawLayout).takeUnretainedValue() as Data
+        let lowerTarget = String(target).lowercased()
+        return layoutData.withUnsafeBytes { bytes -> CGKeyCode in
+            guard let layoutPtr = bytes.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else {
+                return fallback
+            }
+            let keyboardType = UInt32(LMGetKbdType())
+            for code in UInt16(0)..<UInt16(128) {
+                var deadKeyState: UInt32 = 0
+                var chars = [UniChar](repeating: 0, count: 4)
+                var length = 0
+                let status = UCKeyTranslate(
+                    layoutPtr,
+                    code,
+                    UInt16(kUCKeyActionDown),
+                    // With ⌘ held, as the shortcut is sent: "Dvorak – QWERTY ⌘" maps keys differently.
+                    UInt32((cmdKey >> 8) & 0xFF),
+                    keyboardType,
+                    OptionBits(kUCKeyTranslateNoDeadKeysBit),
+                    &deadKeyState,
+                    chars.count,
+                    &length,
+                    &chars
+                )
+                guard status == noErr, length > 0 else { continue }
+                let produced = String(utf16CodeUnits: chars, count: length).lowercased()
+                if produced == lowerTarget {
+                    return CGKeyCode(code)
+                }
+            }
+            return fallback
+        }
     }
 
     /// The key with ⌘ and nothing else.

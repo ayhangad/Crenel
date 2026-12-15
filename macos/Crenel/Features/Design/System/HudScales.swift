@@ -403,6 +403,7 @@ struct HudSchematic: View {
 
     var lit: Set<Part> = []
     var scanning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let box = CGSize(width: 150, height: 92)
     private static let body = HudSVGPath.path("M22 4H128V66H22ZM8 72H142L136 84H14ZM22 66H128")
@@ -426,7 +427,7 @@ struct HudSchematic: View {
             }
         }
         .frame(width: Self.box.width, height: Self.box.height)
-        .animation(.easeOut(duration: 0.3), value: lit)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: lit)
         .hudScanner(scanning, radius: 6)
         .accessibilityHidden(true)
     }

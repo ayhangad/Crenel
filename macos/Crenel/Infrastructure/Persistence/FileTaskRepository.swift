@@ -73,7 +73,7 @@ actor FileTaskRepository: TaskRepository {
             ?? fileManager.homeDirectoryForCurrentUser
                 .appending(path: "Library/Application Support", directoryHint: .isDirectory)
         layout = AppStorageLayout(
-            root: rootURL ?? defaultRoot.appending(path: "Crenel", directoryHint: .isDirectory)
+            root: rootURL ?? defaultRoot.appending(path: AppStorageLayout.defaultFolderName, directoryHint: .isDirectory)
         )
 
         let encoder = JSONEncoder()
@@ -154,7 +154,7 @@ actor FileTaskRepository: TaskRepository {
 
     private func write(_ document: StoreDocument) throws {
         let data = try encoder.encode(document)
-        try data.write(to: storeURL, options: .atomic)
+        try AppStorageLayout.writePrivateData(data, to: storeURL, fileManager: fileManager)
     }
 
     private func validateUniqueIDs(_ tasks: [TaskItem]) throws {

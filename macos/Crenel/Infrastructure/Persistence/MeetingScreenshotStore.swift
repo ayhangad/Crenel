@@ -25,20 +25,36 @@ enum MeetingScreenshotStore {
     ) throws -> MeetingScreenshot {
         guard !images.isEmpty else { throw StoreError.noImages }
         let folder = recordingDirectory.appending(path: folderName, directoryHint: .isDirectory)
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        var index = load(from: recordingDirectory)
-        let number = index.count + 1
+        try fileManager.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        var index = load(from: recordingDirectory, fileManager: fileManager)
+        let maxExisting = (try? fileManager.contentsOfDirectory(atPath: folder.path))?
+            .compactMap { name -> Int? in
+                guard let prefix = name.split(separator: "-", maxSplits: 1).first else { return nil }
+                return Int(prefix)
+            }
+            .max() ?? 0
+        let number = max(index.count, maxExisting) + 1
         let stamp = TranscriptTextFormatter.timestamp(max(0, offset)).replacingOccurrences(of: ":", with: "-")
         var fileNames: [String] = []
         for (displayIndex, image) in images.enumerated() {
             let suffix = images.count > 1 ? "-\(displayIndex + 1)" : ""
             let name = String(format: "%03d", number) + "-\(stamp)\(suffix).png"
-            try writePNG(image, to: folder.appending(path: name))
+            let fileURL = folder.appending(path: name)
+            try writePNG(image, to: fileURL)
+            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
             fileNames.append(name)
         }
         let screenshot = MeetingScreenshot(offset: max(0, offset), takenAt: takenAt, fileNames: fileNames)
         index.append(screenshot)
-        try encoder.encode(index).write(to: folder.appending(path: indexFileName), options: .atomic)
+        try AppStorageLayout.writePrivateData(
+            encoder.encode(index),
+            to: folder.appending(path: indexFileName),
+            fileManager: fileManager
+        )
         return screenshot
     }
 
@@ -73,24 +89,38 @@ enum MeetingScreenshotStore {
         return shots
     }
 
-    static func combine(_ sources: [(URL, TimeInterval)], into directory: URL) throws {
+    static func combine(
+        _ sources: [(URL, TimeInterval)],
+        into directory: URL,
+        fileManager: FileManager = .default
+    ) throws {
         var index: [MeetingScreenshot] = []
         let folder = directory.appending(path: folderName, directoryHint: .isDirectory)
         for (part, source) in sources.enumerated() {
-            for var shot in load(from: source.0) {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for var shot in load(from: source.0, fileManager: fileManager) {
+                try fileManager.createDirectory(
+                    at: folder,
+                    withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700]
+                )
                 shot.offset += source.1
                 shot.fileNames = try shot.fileNames.map { name in
                     let newName = "part-\(part + 1)-\(name)"
                     let original = source.0.appending(path: folderName).appending(path: name)
-                    try FileManager.default.copyItem(at: original, to: folder.appending(path: newName))
+                    let destination = folder.appending(path: newName)
+                    try fileManager.copyItem(at: original, to: destination)
+                    try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
                     return newName
                 }
                 index.append(shot)
             }
         }
         if !index.isEmpty {
-            try encoder.encode(index).write(to: folder.appending(path: indexFileName), options: .atomic)
+            try AppStorageLayout.writePrivateData(
+                encoder.encode(index),
+                to: folder.appending(path: indexFileName),
+                fileManager: fileManager
+            )
         }
     }
 

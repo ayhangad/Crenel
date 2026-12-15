@@ -190,6 +190,7 @@ struct HudGauge<Center: View>: View {
     @ViewBuilder var center: () -> Center
 
     @State private var sweep: Double?
+    @State private var ignitionTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(value: Double, ticks: Int = 60, major: Int = 15, size: CGFloat = 104, tint: Color = Hud.Ink.ink1,
@@ -228,16 +229,21 @@ struct HudGauge<Center: View>: View {
             }
             .onAppear { if ignite { runIgnition() } }
             .onChange(of: igniteTrigger) { _, _ in runIgnition() }
+            .onDisappear { ignitionTask?.cancel(); ignitionTask = nil }
     }
 
     private func runIgnition() {
+        ignitionTask?.cancel()
+        ignitionTask = nil
         guard !reduceMotion else {
             sweep = nil
             return
         }
         sweep = 0
         withAnimation(Hud.Motion.igniteUp) { sweep = 1 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Hud.Motion.igniteUpDuration) {
+        ignitionTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Hud.Motion.igniteUpDuration))
+            guard !Task.isCancelled else { return }
             withAnimation(Hud.Motion.igniteDown) { sweep = nil }
         }
     }

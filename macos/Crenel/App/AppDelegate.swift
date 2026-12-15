@@ -12,13 +12,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let legacyIdentityMigration: Void = LegacyIdentityMigration.runIfNeeded()
     let appState = AppState()
 
-    private var reminderPresentationTask: Task<Void, Never>?
     private var editingMeetingIDs = Set<UUID>()
     private var recordingTask: Task<Void, Never>?
     private var terminationCleanupTask: Task<Void, Never>?
     private var retentionCleanupTask: Task<Void, Never>?
     private var processingTask: Task<Void, Never>?
     private var permissionRefreshTask: Task<Void, Never>?
+    private var accessibilityPermissionTask: Task<Void, Never>?
+    private var meetingDetailTask: Task<Void, Never>?
     private var transientStatusTask: Task<Void, Never>?
     private var meetingAutoStopTask: Task<Void, Never>?
     private var pendingRelaunchURL: URL?
@@ -26,7 +27,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var meetingLifecyclePolicy = MeetingSessionLifecyclePolicy()
     private var notchHoverObservation: AnyCancellable?
     private var screenParametersObservation: AnyCancellable?
-    private var accessibilityDisplayObservation: AnyCancellable?
     private var workspaceWillSleepObservation: AnyCancellable?
     private var workspaceDidWakeObservation: AnyCancellable?
     private var workspaceTerminationObservation: AnyCancellable?
@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activeNotchScreen: NSScreen?
     private var onboardingWindowController: NSWindowController?
     private var onboardingCloseObserver: NSObjectProtocol?
-    let meetingNotifications = MeetingNotificationService()
+    private var debugObservers: [NSObjectProtocol] = []
+    lazy var meetingNotifications = MeetingNotificationService()
     private var notificationLeadTime: TimeInterval = 600
     private var calendarEnabled = true
     private let notchScreenResolver = NotchScreenResolver()
@@ -45,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let applicationRelauncher = ApplicationRelauncher()
     private let microphoneGateHotKey = GlobalHotKeyMonitor()
     private let launchAtLoginService: any LaunchAtLoginServicing = LaunchAtLoginService()
-    private let calendarProvider = EventKitMeetingProvider()
+    private lazy var calendarProvider = EventKitMeetingProvider()
     private lazy var meetingMonitor = MeetingMonitor(provider: calendarProvider)
     private lazy var meetingSessionCoordinator = MeetingSessionCoordinator()
     private lazy var recordingLibrary = FileMeetingRepository()
@@ -72,17 +73,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notificationAuthorization = NotificationAuthorizationCache()
     private(set) lazy var setupCoordinator: SetupCoordinator = {
         let coordinator = SetupCoordinator(system: .live(
-            systemAudio: { [unowned self] in self.audioPermissionService.currentSnapshot().systemAudio },
-            requestSystemAudio: { [unowned self] in
+            systemAudio: { [weak self] in self?.audioPermissionService.currentSnapshot().systemAudio ?? .notDetermined },
+            requestSystemAudio: { [weak self] in
+                guard let self else { return }
                 let snapshot = await self.audioPermissionService.requestSystemAudioAccess()
                 self.appState.updateAudioCapturePermissions(snapshot)
             },
-            requestAccessibility: { [unowned self] in self.requestAccessibilityAccess() },
-            requestInputMonitoring: { [unowned self] in self.dictationCoordinator.requestInputMonitoringAccess() },
-            notificationStatus: { [unowned self] in self.notificationAuthorization.current() }
+            requestAccessibility: { [weak self] in self?.requestAccessibilityAccess() },
+            requestInputMonitoring: { [weak self] in self?.dictationCoordinator.requestInputMonitoringAccess() },
+            notificationStatus: { [weak self] in self?.notificationAuthorization.current() ?? .notDetermined },
+            onNotificationAuthorizationChange: { [weak self] status in
+                self?.notificationAuthorization.record(status)
+            }
         ))
-        coordinator.onGranted = { [unowned self] capability in
-            self.capabilityGranted(capability)
+        coordinator.onGranted = { [weak self] capability in
+            self?.capabilityGranted(capability)
+        }
+        notificationAuthorization.onChange = { [weak coordinator] in
+            coordinator?.refresh()
         }
         return coordinator
     }()
@@ -175,12 +183,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
     private lazy var notchHoverController = NotchHoverController(
         onExpand: { [weak self] in
-            guard let self else { return }
-            await self.notch.expand(on: self.resolvedActiveNotchScreen())
+            guard let self, let screen = self.resolvedActiveNotchScreen() else { return }
+            await self.notch.expand(on: screen)
         },
         onCompact: { [weak self] in
-            guard let self else { return }
-            await self.notch.compact(on: self.resolvedActiveNotchScreen())
+            guard let self, let screen = self.resolvedActiveNotchScreen() else { return }
+            await self.notch.compact(on: screen)
         },
         isStillHovering: { [weak self] in self?.notch.pointerIsStillOnNotch() ?? false }
     )
@@ -295,6 +303,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if let meetingID = ReminderTaskMapper.meetingID(from: url) {
+                openMeetingFromDeepLink(id: meetingID)
+                return
+            }
+        }
+    }
+
+    private func openMeetingFromDeepLink(id: UUID) {
+        if let meeting = appState.storedMeetings.first(where: { $0.id == id }) {
+            showDesktop(section: .meetings)
+            openStoredMeeting(meeting)
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            guard let meeting = try? await self.meetingRepository.load(id: id) else {
+                self.showDesktop(section: .meetings)
+                return
+            }
+            self.showDesktop(section: .meetings)
+            self.openStoredMeeting(meeting)
+        }
+    }
+
     func desktopSettings(category: SettingsCategory = .general) -> some View {
             SettingsView(
                 onRequestMicrophoneAccess: self.requestMicrophoneAccess,
@@ -392,35 +426,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadInitialPreferences()
 
         Task {
-            let screen = resolvedActiveNotchScreen(preferPhysicalNotch: true)
+            guard let screen = resolvedActiveNotchScreen(preferPhysicalNotch: true) else { return }
             await notch.compact(on: screen)
         }
     }
 
+    private static var isRunningUnderTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         launchPendingRelaunchIfNeeded()
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            // Fn's own system action must work again while Crenel is not running.
-            FnKeySystemActionGuard().update(dictationEnabled: false, trigger: .fnHold)
-        }
-        reminderPresentationTask?.cancel()
+        guard !Self.isRunningUnderTests else { return }
+        // Fn's own system action must work again while Crenel is not running.
+        FnKeySystemActionGuard().update(dictationEnabled: false, trigger: .fnHold)
         recordingTask?.cancel()
         terminationCleanupTask?.cancel()
         retentionCleanupTask?.cancel()
         processingTask?.cancel()
         permissionRefreshTask?.cancel()
+        accessibilityPermissionTask?.cancel()
+        meetingDetailTask?.cancel()
         transientStatusTask?.cancel()
         meetingAutoStopTask?.cancel()
+        setupCoordinator.stopWatching()
+        dictationCoordinator.stop()
+        taskCoordinator.stop()
         notchHoverController.cancel()
         notchHoverObservation = nil
         screenParametersObservation = nil
-        accessibilityDisplayObservation = nil
         workspaceWillSleepObservation = nil
         workspaceDidWakeObservation = nil
         workspaceTerminationObservation = nil
         workspaceScreensDidWakeObservation = nil
         workspaceSessionDidResignObservation = nil
         workspaceSessionDidBecomeObservation = nil
+        if let desktopSettingsObserver { NotificationCenter.default.removeObserver(desktopSettingsObserver) }
+        if let desktopOpenObserver { NotificationCenter.default.removeObserver(desktopOpenObserver) }
+        desktopSettingsObserver = nil
+        desktopOpenObserver = nil
+        for observer in debugObservers {
+            DistributedNotificationCenter.default().removeObserver(observer)
+        }
+        debugObservers.removeAll()
         meetingMonitor.stop()
         Task { await meetingSessionCoordinator.stop() }
         microphoneDeviceService.stopMonitoring()
@@ -528,6 +577,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         logRecordingStop(.quit)
         recordingTask?.cancel()
+        // Processing is not cancelled here: a cancelled job is marked failed and is not
+        // retried, while a job still running at exit is restored as queued on next launch.
         appState.cancelCurrentFlow()
         terminationCleanupTask = Task { [weak self] in
             guard let self else {
@@ -626,8 +677,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.updateAccessibilityPermission(
             granted: SystemAccessibilityAuthorizer().isTrusted(prompt: false)
         )
+        accessibilityPermissionTask?.cancel()
+        accessibilityPermissionTask = nil
         guard let duration else { return }
-        Task { [weak self] in
+        accessibilityPermissionTask = Task { [weak self] in
             let clock = ContinuousClock()
             let deadline = clock.now.advanced(by: duration)
             while !Task.isCancelled, clock.now < deadline {
@@ -805,10 +858,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         do {
-            try launchAtLoginService.setEnabled(false)
+            // Release Fn guard BEFORE wiping UserDefaults so macOS restores the user's real 🌐 setting.
+            dictationCoordinator.releaseFnKeyGuard()
+            retentionCleanupTask?.cancel()
+            retentionCleanupTask = nil
+            agentWindowController?.window?.close()
+            agentWindowController = nil
+
+            do {
+                try launchAtLoginService.setEnabled(false)
+            } catch {
+                AppLogger.persistenceFailed(operation: "disable-launch-at-login", error: error)
+            }
             if let identifier = Bundle.main.bundleIdentifier {
                 UserDefaults.standard.removePersistentDomain(forName: identifier)
             }
+            // Prevent LegacyIdentityMigration from re-importing old gad.MeetingNotch defaults on next launch.
+            LegacyIdentityMigration.markCompleted()
+
             dictationCoordinator.controller.reset()
             try await taskCoordinator.repository.reset()
             appliedTaskStorage = nil
@@ -822,6 +889,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try await processingQueue.removeAll()
             appState.resetPersistedContent()
             applyRuntimePreferences(.default)
+            startPeriodicRetentionCleanup()
             presentOnboarding()
 
             if keychainDeletionFailed {
@@ -842,7 +910,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine: MeetingTranscriptionEngine
     ) async -> TranscriptionSettingsSaveResult {
         do {
-            var preferences = try await appSettingsRepository.load()
             let normalizedInput = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
             let newKey = normalizedInput.flatMap { $0.isEmpty ? nil : $0 }
             if let newKey {
@@ -858,8 +925,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
-            preferences.transcription.languageCode = languageCode
-            try await appSettingsRepository.save(preferences)
+            try await appSettingsRepository.update { preferences in
+                preferences.transcription.languageCode = languageCode
+            }
             // Only the language changed: nothing to verify, nothing to retry.
             guard newKey != nil else { return .saved(retriedJobCount: 0) }
 
@@ -889,9 +957,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty else { return .failed(message: "Key can't be empty.") }
                 do {
+                    try await AnthropicAPIKeyValidator().validate(trimmed)
                     try await anthropicKeys.saveAPIKey(trimmed)
                     await self?.reapplyAgentProvider()
                     return .succeeded(message: "Anthropic key saved to Keychain.")
+                } catch let error as AgentError {
+                    return .failed(message: error.errorDescription ?? "Couldn't validate the Anthropic key.")
                 } catch {
                     return .failed(message: "Couldn't save the key.")
                 }
@@ -1161,8 +1232,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let model = agentWorkspaceModel
             Task { await model.reloadPreferences() }
         }
+        var appliedInitial = false
         agentResolution.apply(preferences.crenel, microphoneID: preferences.selectedMicrophoneID) { [weak self] crenel, microphoneID in
-            self?.dictationCoordinator.apply(crenel, microphoneID: microphoneID)
+            if !appliedInitial {
+                appliedInitial = true
+                self?.dictationCoordinator.apply(crenel, microphoneID: microphoneID)
+            } else {
+                self?.dictationCoordinator.updateAgentPreferences(crenel.agent)
+            }
         }
         let storage = preferences.crenel.taskStorage
         if appliedTaskStorage == nil {
@@ -1268,11 +1345,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tool = chat.tool
             guard let executable = await Task.detached(priority: .userInitiated, operation: { CLIToolLocator.locate(tool) }).value else { return }
             let folder = await self.meetingRepository.meetingDirectoryURL(for: chat.meetingID)
-            let root = await self.meetingRepository.meetingsDirectoryURL()
             let meeting = try? await self.meetingRepository.load(id: chat.meetingID)
             do {
                 try MeetingAgentLauncher.launch(tool: tool, executable: executable, meetingFolder: folder,
-                    workingDirectory: root, title: meeting?.title ?? "Meeting",
+                    workingDirectory: folder, title: meeting?.title ?? "Meeting",
                     screenshotCount: meeting?.screenshots?.count ?? 0)
             } catch {
                 AppLogger.persistenceFailed(operation: "open-chat-in-terminal", error: error)
@@ -1301,9 +1377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func saveCrenelPreferences(_ crenel: CrenelPreferences) async -> SettingsActionResult {
         do {
-            var preferences = try await appSettingsRepository.load()
-            preferences.crenel = crenel
-            try await appSettingsRepository.save(preferences)
+            let preferences = try await appSettingsRepository.update { $0.crenel = crenel }
             applyCrenelPreferences(preferences)
             return .succeeded(message: nil)
         } catch {
@@ -1365,6 +1439,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboardingCloseObserver = nil
         onboardingWindowController = nil
         setupCoordinator.onReturnFromSystem = {}
+        setupCoordinator.stopWatching()
         if desktopController?.window?.isVisible != true {
             NSApp.setActivationPolicy(.accessory)
         }
@@ -1374,11 +1449,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             guard let self else { return }
             do {
-                var preferences = try await self.appSettingsRepository.load()
-                preferences.hasCompletedOnboarding = true
                 UserDefaults.standard.set(true, forKey: Self.unifiedSetupShownKey)
                 self.setupCoordinator.refresh()
-                try await self.appSettingsRepository.save(preferences)
+                let preferences = try await self.appSettingsRepository.update {
+                    $0.hasCompletedOnboarding = true
+                }
                 self.applyRuntimePreferences(preferences)
                 self.onboardingWindowController?.close()
             } catch {
@@ -1388,10 +1463,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func configureNotchInteraction() {
-        updateNotchTransitionConfiguration()
         // A strip holds buttons, so hovering it does not open the panel; a click on its
         // ears does.
         notch.onRequestExpand = { [weak self] in self?.presentNotch(followPointer: false) }
+        notch.onRequestCompact = { [weak self] in
+            guard let self else { return }
+            if self.appState.isNotchPinned { self.toggleNotchPin() }
+            self.notchHoverController.markCompact()
+            Task { [weak self] in
+                guard let self, let screen = self.resolvedActiveNotchScreen() else { return }
+                await self.notch.compact(on: screen)
+            }
+        }
         notch.onDragBegan = { [weak self] in
             guard let self else { return }
             self.notchHoverController.markCompact()
@@ -1411,28 +1494,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .sink { [weak self] _ in
             self?.screenParametersDidChange()
         }
-
-        accessibilityDisplayObservation = NotificationCenter.default.publisher(
-            for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification
-        )
-        .sink { [weak self] _ in
-            self?.updateNotchTransitionConfiguration()
-        }
     }
 
     /// The notch was dragged and let go: it works on that screen from now on, and Crenel
     /// remembers the choice across restarts.
     private func dropNotch(at point: CGPoint) {
-        let screen = notchScreenResolver.dropScreen(at: point) ?? resolvedActiveNotchScreen()
+        guard let screen = notchScreenResolver.dropScreen(at: point) ?? resolvedActiveNotchScreen() else { return }
         notchScreenResolver.rememberPreferredScreen(screen)
         activeNotchScreen = screen
         updateNotchPanelPresentation(for: screen)
         notchHoverController.markCompact()
         Task { await notch.compact(on: screen) }
-    }
-
-    private func updateNotchTransitionConfiguration() {
-        // Motion follows the Reduce Motion setting inside the notch views themselves.
     }
 
     private func presentNotch(followPointer: Bool) {
@@ -1443,9 +1515,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func expandNotch(followPointer: Bool) async {
         let previousScreen = activeNotchScreen
-        let targetScreen = followPointer
+        guard let targetScreen = followPointer
             ? (notchScreenResolver.presentationScreen() ?? resolvedActiveNotchScreen())
-            : resolvedActiveNotchScreen()
+            : resolvedActiveNotchScreen() else { return }
         let needsRelocation = notchHoverController.presentationState == .expanded
             && !notchScreenResolver.isSameScreen(previousScreen, targetScreen)
 
@@ -1471,23 +1543,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updater.onRelaunched = { [weak self] version in self?.updateCoordinator.showUpdated(version) }
         updateCoordinator.attach(updater)
         simulatedUpdater = updater
-        DistributedNotificationCenter.default().addObserver(
+        debugObservers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("gad.Crenel.debug.update"), object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.updateCoordinator.checkForUpdates() }
-        }
+        })
     }
 
     private func installPerformanceProbe() {
-        DistributedNotificationCenter.default().addObserver(
+        debugObservers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("gad.Crenel.debug.tabCycle"), object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in await self?.runTabCycle() }
-        }
+        })
     }
 
     private func runTabCycle() async {
-        let signposter = OSSignposter(subsystem: "gad.Crenel", category: .pointsOfInterest)
+        let signposter = OSSignposter(
+            subsystem: Bundle.main.bundleIdentifier ?? "gad.Crenel",
+            category: .pointsOfInterest
+        )
         if !appState.isNotchPinned { toggleNotchPin() }
         await expandNotch(followPointer: false)
         try? await Task.sleep(for: .seconds(1.5))
@@ -1505,10 +1580,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func toggleNotchPin() {
         let isPinned = appState.toggleNotchPin()
+        notch.setPinned(isPinned)
         notchHoverController.setPinned(isPinned, isHovering: notch.isHovering)
     }
 
-    private func resolvedActiveNotchScreen(preferPhysicalNotch: Bool = false) -> NSScreen {
+    private func resolvedActiveNotchScreen(preferPhysicalNotch: Bool = false) -> NSScreen? {
         let resolved: NSScreen?
         if preferPhysicalNotch {
             resolved = notchScreenResolver.startupScreen()
@@ -1516,7 +1592,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             resolved = notchScreenResolver.availableScreen(matching: activeNotchScreen)
         }
 
-        let screen = resolved ?? NSScreen.main ?? NSScreen.screens[0]
+        guard let screen = resolved ?? NSScreen.main ?? NSScreen.screens.first else {
+            activeNotchScreen = nil
+            return nil
+        }
         activeNotchScreen = screen
         updateNotchPanelPresentation(for: screen)
         return screen
@@ -1534,7 +1613,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func screenParametersDidChange() {
         // A display came or went: the notch goes to the screen the user chose when it is
         // connected, else to the built-in notch.
-        let screen = resolvedActiveNotchScreen(preferPhysicalNotch: true)
+        guard let screen = resolvedActiveNotchScreen(preferPhysicalNotch: true) else {
+            Task { await notch.hide() }
+            return
+        }
         Task {
             await notch.hide()
             switch notchHoverController.presentationState {
@@ -1578,7 +1660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .notifications:
             Task { await meetingNotifications.refreshStatus() }
         case .inputMonitoring:
-            dictationCoordinator.requestInputMonitoringAccess()
+            dictationCoordinator.startMonitoringIfPermitted()
         }
     }
 
@@ -1628,8 +1710,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             checkForUpdates: { [weak self] in self?.updateCoordinator.checkForUpdates() },
             togglePause: { [weak self] in
                 guard let self, self.appState.meetingFlow.isRecording else { return }
+                let wasPaused = self.appState.recordingCaptureStatus.isPaused
                 self.recordingCoordinator.togglePause()
-                IssueReport.note(self.appState.recordingCaptureStatus.isPaused ? .paused : .resumed)
+                let isPaused = self.appState.recordingCaptureStatus.isPaused
+                if isPaused != wasPaused {
+                    IssueReport.note(isPaused ? .paused : .resumed)
+                }
             },
             takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() },
             continueInAgent: { [weak self] meeting in self?.continueMeetingInAgent(meeting) }
@@ -1752,17 +1838,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func finalizeRecordingAfterStopRequest() {
-        recordingTask?.cancel()
+        let previousTask = recordingTask
+        previousTask?.cancel()
         recordingTask = Task { [weak self] in
+            await previousTask?.value
             guard let self else { return }
             do {
+                try Task.checkCancellation()
                 let result = try await self.recordingCoordinator.stop()
+                try Task.checkCancellation()
                 await self.meetingSessionCoordinator.recordingStopped(
                     at: result.session.endedAt ?? Date()
                 )
+                try Task.checkCancellation()
                 let storedMeeting = try await self.meetingRepository.saveCapture(result)
                 self.appState.recordingSaved(result, storedMeeting: storedMeeting)
                 await self.enqueueForProcessing(storedMeeting)
+            } catch is CancellationError {
+                return
             } catch {
                 AppLogger.recordingOperationFailed(operation: "stop-and-save", error: error)
                 self.presentRecordingFailure(self.recordingFailure(from: error))
@@ -1791,8 +1884,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             processingRestartRequested = true
             processingTask?.cancel()
         case .preparingRecording, .recording, .finalizingAudio:
-            recordingTask?.cancel()
+            let previousTask = recordingTask
+            previousTask?.cancel()
             recordingTask = Task { [weak self] in
+                await previousTask?.value
                 guard let self else { return }
                 await self.recordingCoordinator.cancel()
                 await self.meetingSessionCoordinator.recordingStopped()
@@ -1841,8 +1936,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func runRetentionCleanup() async {
         do {
             let preferences = try await appSettingsRepository.load()
+            let activeProcessingIDs = Set(
+                appState.processingJobs
+                    .filter { $0.state != .failed }
+                    .map(\.meetingID)
+            )
+            let protectedIDs = editingMeetingIDs.union(activeProcessingIDs)
             let report = try await retentionCleanupService.cleanup(
-                policy: preferences.meetingRetentionPolicy
+                policy: preferences.meetingRetentionPolicy,
+                excluding: protectedIDs
             )
             report.deletedMeetingIDs.forEach { appState.removeStoredMeeting(id: $0) }
             for meetingID in report.deletedMeetingIDs {
@@ -1945,7 +2047,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openStoredMeeting(_ meeting: StoredMeeting) {
-        Task { [weak self] in
+        meetingDetailTask?.cancel()
+        meetingDetailTask = Task { [weak self] in
             guard let self else { return }
             let audioURL = await self.meetingRepository.audioFileURL(for: meeting)
             let transcription: StoredTranscription?
@@ -1955,6 +2058,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppLogger.persistenceFailed(operation: "load-transcript-detail", error: error)
                 transcription = nil
             }
+            guard !Task.isCancelled else { return }
             let markdown: String?
             if let stored = try? await self.meetingRepository.loadMarkdown(for: meeting.id) {
                 markdown = stored
@@ -1966,6 +2070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 markdown = nil
             }
+            guard !Task.isCancelled else { return }
             self.appState.presentMeetingDetail(
                 MeetingDetailContent(
                     meeting: meeting,
@@ -2038,6 +2143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func deleteStoredMeeting(_ meeting: StoredMeeting) {
         guard !editingMeetingIDs.contains(meeting.id) else { return }
+        guard !appState.processingJobs.contains(where: { $0.meetingID == meeting.id && $0.state != .failed }) else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Delete meeting?"
@@ -2045,6 +2151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
+        guard !editingMeetingIDs.contains(meeting.id) else { return }
+        guard !appState.processingJobs.contains(where: { $0.meetingID == meeting.id && $0.state != .failed }) else { return }
 
         deleteStoredMeetingConfirmed(meeting)
     }
@@ -2053,8 +2161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.meetingRepository.delete(id: meeting.id)
                 try? await self.processingQueue.remove(meetingID: meeting.id)
+                try await self.meetingRepository.delete(id: meeting.id)
                 self.appState.removeStoredMeeting(id: meeting.id)
             } catch {
                 AppLogger.persistenceFailed(
@@ -2067,7 +2175,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func restoreProcessingQueue(for meetings: [StoredMeeting]) async {
         do {
-            var jobs = try await processingQueue.restore()
+            var jobs: [ProcessingJob]
+            do {
+                jobs = try await processingQueue.restore()
+            } catch ProcessingJobRepositoryError.corruptStore {
+                AppLogger.persistenceFailed(
+                    operation: "restore-processing-queue-corrupt",
+                    error: ProcessingJobRepositoryError.corruptStore
+                )
+                jobs = []
+            }
             let existingMeetingIDs = Set(jobs.map(\.meetingID))
             for meeting in meetings
                 where meeting.processingStatus == .recorded
@@ -2227,23 +2344,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func recover(from failure: AppFailure) {
+        let failedPhase = appState.retryPhaseForFailure
         switch failure.recoveryAction {
         case .openSystemSettings:
             let permissions = audioPermissionService.currentSnapshot()
             let source: AudioSourceKind = permissions.microphone != .authorized
                 ? .microphone
                 : .systemAudio
-            appState.recoverFromFailure()
+            appState.resetFlow()
             if source == .systemAudio {
                 requestSystemAudioAccess()
             } else {
                 openSystemSettings(for: source)
             }
         case .requestPermission:
-            appState.recoverFromFailure()
+            appState.resetFlow()
             beginRecording()
-        default:
-            appState.recoverFromFailure()
+        case .retry, .checkConnection:
+            appState.resetFlow()
+            switch failedPhase {
+            case .preparingRecording:
+                beginRecording()
+            case .uploading, .transcribing, .summarizing:
+                if let failedJob = appState.processingJobs.last(where: { $0.state == .failed }),
+                   let meeting = appState.storedMeetings.first(where: { $0.id == failedJob.meetingID }) {
+                    retryProcessing(meeting)
+                }
+            default:
+                break
+            }
+        case .updateCredentials:
+            appState.resetFlow()
+            showDesktop(section: .settings, category: .ai)
+        case .freeDiskSpace:
+            appState.resetFlow()
+            openDataDirectory()
+        case .dismiss:
+            appState.resetFlow()
         }
     }
 
@@ -2276,8 +2413,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func presentMeetingReminder() {
         // The closed notch carries the reminder itself: amber minutes and a burning fuse,
         // then the "Starting now" strip. It never opens the panel on its own.
-        reminderPresentationTask?.cancel()
-        reminderPresentationTask = nil
         notch.pulse()
     }
 }

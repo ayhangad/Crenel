@@ -407,6 +407,26 @@ Doğrulanmış Meet mikrofonu kayıt kapsamından ayrı izlenir, manuel kapatma 
 - [ ] Cihaz kabulü: notch görev alanına yazıp kapattıktan sonra Dia/Paseo'da imleç titremiyor,
   yazı tıklamadan ön plandaki uygulamaya gidiyor. Kullanıcı doğrulayacak.
 
+### C18 · Kapsamlı denetim düzeltmeleri (2026-12-15)
+
+- [x] Uygulama yaşam döngüsü, durum makinesi, veri bütünlüğü, derin bağlantılar (`crenel://`),
+  Debug/Release veri izolasyonu ve domain kenar durumları. — ✅ 2026-12-15
+  (`AuditRegressionTests` + tam `xcodebuild test`: 749 test, 6 opt-in atlandı, 0 hata; Release build başarılı)
+- [x] Ses motoru, dikte, transkripsiyon, Agent güvenlik kapıları ve CLI/HTTP servis sağlamlaştırma. — ✅ 2026-12-15
+  (`AuditRegressionTests`, `AgentProviderTests`, `TextInsertionTests`, `RecordingCoordinatorTests`, `LocalMeetingProcessingTests`; Release build başarılı)
+- [x] Performans (canlı telemetri ayrımı, boşta zamanlayıcılar, Agent Markdown önbelleği),
+  UI/UX, notch motoru ve erişilebilirlik/kontrast düzeltmeleri. — ✅ 2026-12-15
+  (`HudFoundationGalleryTests`, `DesktopWorkspaceTests`, `SettingsGalleryTests`, `NotchHoverControllerTests`, `NotchShellGalleryTests`, `TasksGalleryTests` dahil 749 test, 0 hata)
+- [x] Web sitesi güvenlik/erişilebilirlik/SEO/gizlilik metni, yayın betikleri, CI/CD ve dokümantasyon güncellemeleri. — ✅ 2026-12-15
+  (`website` `npm run build` + 12/12 Playwright testi; `release-candidate-tests.zsh`, `privacy-canary-audit-tests.sh`, `session-acceptance-audit-tests.sh` ve `py_compile` geçti; `.github/workflows/ci.yml` eklendi)
+- [x] Denetim gerilemelerini düzelt (kullanıcı kararları 2026-12-15): yazma hatasında sistem
+  sesi silinmez; Esc notch'u kapatır, kayıt iptali/durdurma Esc'ten ayrılır (`⌘.`); daha kısa
+  saklama süresi silmeden önce onay ister; HTTP toplam süre sınırı kalkar; Görevler yazısı ve
+  gönderilmemiş Agent taslağı kaybolmaz; çıkışta işleme kuyrukta kalır; bozuk Reminders yan
+  dosyası yedeklenip yenilenir; site yeniden yayın ayarları ve Dockerfile önbelleği geri gelir. — ✅ 2026-12-15
+  (752 macOS testi, 6 opt-in atlandı, 0 hata; `release-candidate-tests.zsh`; web build + 12/12 Playwright.
+  Esc'in paneldeki `esc` butonuna gitmesi cihazda doğrulanacak.)
+
 ### Backlog (ileride değerlendirilecek — öncelik performans ve kararlılık)
 
 Kullanıcı kararı (2026-12-12): mevcut özelliklerin kararlılığı ve performansı önceliklidir; aşağıdaki fikirler sonraki sürümler için bekletilir.

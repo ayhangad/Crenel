@@ -10,7 +10,7 @@ enum HudGlyph: String, CaseIterable, Sendable {
     case link, bell, place, transcript, sliders, shield, warning, people, keyboard
     case edit, copy, trash, more, play, pause, waveform, search, archive, accessibility
     case sun, gauge, clock, globe, share, download, camera, screenshot
-    case agent, ai
+    case agent, ai, check
 
     /// True when the glyph has a lit, solid form (`f-*`).
     var hasSolid: Bool { HudGlyphArt.solid[self] != nil }
@@ -137,6 +137,9 @@ enum HudGlyphArt {
         .camera: [
             stroke("M1.75 4.75H4.75L6 2.75H10L11.25 4.75H14.25V13.25H1.75Z"),
             stroke("M6.75 6.5H9.25L10.5 7.75V10.25L9.25 11.5H6.75L5.5 10.25V7.75Z")
+        ],
+        .check: [
+            stroke("M3.25 8.5L6.5 11.75L12.75 4.75")
         ]
     ]
 

@@ -7,46 +7,65 @@ import Lamp from './Lamp.astro';
 import Seg from './Seg.astro';
 ---
 <div class="notch-stage">
-  <div class="notch" id="notch" data-size="compact" data-state="meeting" role="button" tabindex="0" aria-expanded="false"
-    aria-controls="notch-today" aria-label="Notch preview, meeting countdown" aria-describedby="notch-help">
-    <span class="shoulder l"></span><span class="shoulder r"></span>
+  <div class="notch" id="notch" data-size="compact" data-state="meeting">
+    <span class="shoulder l" aria-hidden="true"></span><span class="shoulder r" aria-hidden="true"></span>
     <div class="body">
-      <!-- Meeting countdown (compact). -->
-      <div class="layer on" data-layer="meeting">
-        <div class="ears">
-          <div class="ear l"><Icon id="i-video" size={14} /><span class="clip">Design review</span></div>
-          <div></div>
-          <div class="ear r"><span class="seg-live" data-min><Seg text="12" h={13} cells={2} /></span><span class="unit">min</span></div>
-        </div>
-      </div>
+      <button
+        type="button"
+        class="notch-trigger"
+        id="notch-trigger"
+        data-state="meeting"
+        aria-expanded="false"
+        aria-controls="notch-today"
+        aria-label="Notch preview, meeting countdown"
+        aria-describedby="notch-help"
+      >
+        <!-- Meeting countdown (compact). -->
+        <span class="layer on" data-layer="meeting">
+          <span class="ears">
+            <span class="ear l"><Icon id="i-video" size={14} /><span class="clip">Design review</span></span>
+            <span aria-hidden="true"></span>
+            <span class="ear r"><span class="seg-live" data-min><Seg text="12" h={13} cells={2} /></span><span class="unit">min</span></span>
+          </span>
+        </span>
 
-      <!-- Dictation (strip). -->
-      <div class="layer" data-layer="dictation">
-        <div class="ears">
-          <div class="ear l"><Lamp on="r" dot /><span>Listening</span></div>
-          <div></div>
-          <div class="ear r"><span class="vu"><i></i><i></i><i></i><i></i><i></i></span><span class="seg-live" data-secs><Seg text="0:00" h={13} /></span></div>
-        </div>
-        <div class="strip"><span class="words" data-words></span></div>
-      </div>
+        <!-- Dictation (strip). -->
+        <span class="layer" data-layer="dictation">
+          <span class="ears">
+            <span class="ear l"><Lamp on="r" dot /><span>Listening</span></span>
+            <span aria-hidden="true"></span>
+            <span class="ear r"><span class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="seg-live" data-secs><Seg text="0:00" h={13} /></span></span>
+          </span>
+          <span class="strip"><span class="words" data-words></span></span>
+        </span>
 
-      <!-- Notes ready (strip). -->
-      <div class="layer" data-layer="ready">
-        <div class="ears">
-          <div class="ear l"><Icon id="i-tape" size={14} /><span>Design review</span></div>
-          <div></div>
-          <div class="ear r"><Lamp on="g" /><span>Ready</span></div>
-        </div>
-        <div class="strip">
-          <Lamp on="g" />
-          <span class="words">Notes and 3 action items</span>
-          <span class="key light">Open<span class="kbd">↩</span></span>
-        </div>
-      </div>
+        <!-- Notes ready (strip). -->
+        <span class="layer" data-layer="ready">
+          <span class="ears">
+            <span class="ear l"><Icon id="i-tape" size={14} /><span>Design review</span></span>
+            <span aria-hidden="true"></span>
+            <span class="ear r"><Lamp on="g" /><span>Ready</span></span>
+          </span>
+          <span class="strip">
+            <Lamp on="g" />
+            <span class="words">Notes and 3 action items</span>
+            <span class="key light">Open<span class="kbd">↩</span></span>
+          </span>
+        </span>
+      </button>
 
-      <!-- Open: the Today panel. -->
-      <div class="layer" data-layer="open" id="notch-today">
-        <div class="panel"><img src="/media/panel-today.webp" alt="" width="560" height="516" loading="eager" /></div>
+      <!-- Open: the Today panel (sibling region, not nested inside the button). -->
+      <div class="layer" data-layer="open" id="notch-today" role="region" aria-label="Today panel preview" aria-hidden="true">
+        <div class="panel">
+          <img
+            src="/media/panel-today.webp"
+            alt="Crenel open Today panel showing the next meeting countdown, Record and Join controls, day timeline, and agenda"
+            width="560"
+            height="516"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -57,7 +76,9 @@ import Seg from './Seg.astro';
   import { segSVG } from '../lib/seg';
 
   const notch = document.getElementById('notch');
-  if (notch) {
+  const trigger = document.getElementById('notch-trigger');
+  const todayPanel = document.getElementById('notch-today');
+  if (notch && trigger) {
     const SIZE: Record<string, string> = { meeting: 'compact', dictation: 'strip', ready: 'strip', open: 'open' };
     const ORDER = ['meeting', 'dictation', 'ready'];
     const LABEL: Record<string, string> = {
@@ -70,7 +91,8 @@ import Seg from './Seg.astro';
     const wordsEl = notch.querySelector<HTMLElement>('[data-words]');
     const WORDS = "Let's move the launch to Tuesday and send the notes to the team".split(' ');
     const seg = (text: string, cells = 0) => `<span class="segd">${segSVG(text, 13, cells)}</span>`;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+    let reduced = motionQuery.matches;
 
     let state = 'meeting';
     let step = 0;
@@ -83,20 +105,6 @@ import Seg from './Seg.astro';
       const now = new Date();
       const secs = 1800 - ((now.getMinutes() % 30) * 60 + now.getSeconds());
       if (minEl) minEl.innerHTML = seg(String(Math.max(1, Math.ceil(secs / 60))), 2);
-    };
-
-    const show = (next: string) => {
-      state = next;
-      notch.dataset.state = next;
-      notch.setAttribute('aria-expanded', String(next === 'open'));
-      notch.setAttribute('aria-label', `Notch preview, ${LABEL[next]}`);
-      notch.dataset.size = SIZE[next];
-      for (const l of layers) l.classList.toggle('on', l.dataset.layer === next);
-      clearInterval(dictTimer);
-      if (next === 'dictation') {
-        if (reduced && wordsEl) wordsEl.textContent = WORDS.join(' ');
-        else runDictation();
-      }
     };
 
     const runDictation = () => {
@@ -116,9 +124,25 @@ import Seg from './Seg.astro';
       dictTimer = window.setInterval(draw, 330);
     };
 
+    const show = (next: string) => {
+      state = next;
+      notch.dataset.state = next;
+      notch.dataset.size = SIZE[next];
+      trigger.dataset.state = next;
+      trigger.setAttribute('aria-expanded', String(next === 'open'));
+      trigger.setAttribute('aria-label', `Notch preview, ${LABEL[next]}`);
+      todayPanel?.setAttribute('aria-hidden', String(next !== 'open'));
+      for (const l of layers) l.classList.toggle('on', l.dataset.layer === next);
+      clearInterval(dictTimer);
+      if (next === 'dictation') {
+        if (reduced && wordsEl) wordsEl.textContent = WORDS.join(' ');
+        else runDictation();
+      }
+    };
+
     const cycle = () => {
       clearTimeout(timer);
-      if (hovering || reduced || document.activeElement === notch) return;
+      if (hovering || reduced || document.activeElement === trigger) return;
       timer = window.setTimeout(() => {
         step = (step + 1) % ORDER.length;
         show(ORDER[step]);
@@ -126,18 +150,30 @@ import Seg from './Seg.astro';
       }, HOLD[state] ?? 4000);
     };
 
+    motionQuery.addEventListener('change', (e) => {
+      reduced = e.matches;
+      if (reduced) {
+        clearTimeout(timer);
+        clearInterval(dictTimer);
+        if (state === 'dictation' && wordsEl) wordsEl.textContent = WORDS.join(' ');
+      } else {
+        if (state === 'dictation') runDictation();
+        cycle();
+      }
+    });
+
     const open = () => { hovering = true; clearTimeout(timer); show('open'); };
     const close = () => { hovering = false; show(ORDER[step]); cycle(); };
 
     const toggle = () => { if (state === 'open') close(); else open(); };
     notch.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') open(); });
     notch.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') close(); });
-    notch.addEventListener('focus', () => clearTimeout(timer));
-    notch.addEventListener('blur', close);
-    notch.addEventListener('click', (e) => {
+    trigger.addEventListener('focus', () => clearTimeout(timer));
+    trigger.addEventListener('blur', close);
+    trigger.addEventListener('click', (e) => {
       if ((e as PointerEvent).pointerType !== 'mouse') toggle();
     });
-    notch.addEventListener('keydown', (e) => {
+    trigger.addEventListener('keydown', (e) => {
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
         if (!e.repeat) toggle();

@@ -52,9 +52,31 @@ final class DictationCoordinator {
         if isEnabled {
             startTriggerMonitoring()
         } else {
+            inputMonitoringRecheck?.cancel()
+            inputMonitoringRecheck = nil
             controller.stopTriggerMonitoring()
             appState.updateDictationAvailability(.disabled)
         }
+    }
+
+    func updateAgentPreferences(_ agent: AgentPreferences) {
+        controller.refiner = DictationRefiner(preferences: agent)
+    }
+
+    func releaseFnKeyGuard() {
+        fnKeyGuard.release()
+    }
+
+    func stop() {
+        inputMonitoringRecheck?.cancel()
+        inputMonitoringRecheck = nil
+        controller.stopTriggerMonitoring()
+    }
+
+    func startMonitoringIfPermitted() {
+        inputMonitoringRecheck?.cancel()
+        inputMonitoringRecheck = nil
+        startTriggerMonitoring()
     }
 
     func requestInputMonitoringAccess() {

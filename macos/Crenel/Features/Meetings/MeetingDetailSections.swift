@@ -169,7 +169,7 @@ struct MeetingPlayerView: View {
             VStack(spacing: 6) {
                 HudKnob(player.isPlaying ? .pause : .play, small: true, help: player.isPlaying ? "Pause" : "Play",
                         action: player.togglePlayback)
-                Text(TranscriptTextFormatter.timestamp(player.currentTime))
+                Text("\(TranscriptTextFormatter.timestamp(player.currentTime)) / \(TranscriptTextFormatter.timestamp(player.duration))")
                     .hud(.micro, Hud.Ink.ink2)
                     .fixedSize()
                     .accessibilityHidden(true)
@@ -479,10 +479,7 @@ struct MeetingForYouSection: View {
             parts.append(assignee)
         }
         if let date = item.dueDate {
-            let formatter = DateFormatter()
-            formatter.locale = AppLanguage.locale
-            formatter.dateFormat = "EEE d"
-            parts.append(String(localized: "by \(formatter.string(from: date))"))
+            parts.append(String(localized: "by \(HudFormat.cached("EEE d", date: date))"))
         } else {
             parts.append(String(localized: "no date"))
         }
@@ -647,7 +644,7 @@ struct MeetingTranscriptStateConsole: View {
             }
         }
         .hudScanner(state == .preparing, radius: Hud.Radius.console)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

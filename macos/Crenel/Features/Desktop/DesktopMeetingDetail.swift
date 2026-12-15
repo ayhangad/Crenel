@@ -173,15 +173,14 @@ struct DesktopMeetingDetail: View {
     @State private var messageFailed = false
     @State private var importing = Set<UUID>()
     @State private var hoveredSegment: AnyHashable?
+    @State private var hasAudio = true
+    @State private var audioFileBytes: Int64?
     @FocusState private var speakerFieldFocused: Bool
     @Namespace private var transcriptSpace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var appState: AppState
 
     static let inlineSelectionLimit = 80
-
-    /// False once the audio was deleted after its transcript (Settings › Recording).
-    private var hasAudio: Bool { FileManager.default.fileExists(atPath: content.audioURL.path) }
 
     init(content: MeetingDetailContent, actions: DesktopActions, isProcessing: Bool, importedActionIDs: Set<UUID>,
          openSettings: @escaping (SettingsCategory) -> Void, onChanged: @escaping () -> Void) {
@@ -248,6 +247,18 @@ struct DesktopMeetingDetail: View {
         .onDisappear { player.pause() }
         .onReceive(NotificationCenter.default.publisher(for: .desktopDidClose)) { _ in player.pause() }
         .sheet(isPresented: Binding(get: { editingSpeakerID != nil }, set: { if !$0 { editingSpeakerID = nil } })) { renameSheet }
+        .task(id: content.audioURL) {
+            let url = content.audioURL
+            let result = await Task.detached(priority: .utility) { () -> (exists: Bool, bytes: Int64?) in
+                let exists = FileManager.default.fileExists(atPath: url.path)
+                guard exists else { return (false, nil) }
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64
+                return (true, bytes)
+            }.value
+            guard !Task.isCancelled else { return }
+            hasAudio = result.exists
+            audioFileBytes = result.bytes
+        }
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(1.6))
@@ -706,7 +717,7 @@ struct DesktopMeetingDetail: View {
     private var audioText: String {
         let tracks = [meeting.microphoneFileName, meeting.systemAudioFileName].compactMap { $0 }.count
         var parts = [tracks > 1 ? "\(tracks) tracks" : "1 track"]
-        if let bytes = (try? FileManager.default.attributesOfItem(atPath: content.audioURL.path))?[.size] as? Int64, bytes > 0 {
+        if let bytes = audioFileBytes, bytes > 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
         }
         return parts.joined(separator: " · ")
@@ -714,7 +725,7 @@ struct DesktopMeetingDetail: View {
 
     private func transcriptText(_ transcript: Transcript) -> String {
         let lines = transcript.segments.count
-        let language = transcript.languageCode.flatMap { Locale(identifier: "en").localizedString(forLanguageCode: $0) }
+        let language = transcript.languageCode.flatMap { AppLanguage.locale.localizedString(forLanguageCode: $0) }
         return [lines > 0 ? "\(lines) lines" : nil, language].compactMap { $0 }.joined(separator: " · ").ifEmpty("Ready")
     }
 
@@ -801,7 +812,7 @@ private struct DesktopPlayerWell: View {
                     let bars = max(8, Int(proxy.size.width / 3))
                     // Until the file is read (or if it can't be), the bars stay unlit ghosts.
                     HudWaveform(samples: peaks.map { DesktopWaveform.resample($0, to: bars) } ?? [Double](repeating: 0, count: bars),
-                                progress: peaks == nil ? 0 : position / player.duration, headOverhang: (4, 4)) { fraction in
+                                progress: position / player.duration, headOverhang: (4, 4)) { fraction in
                         scrubTime = fraction * player.duration
                     }
                     .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in

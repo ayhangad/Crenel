@@ -55,23 +55,33 @@ struct AgentTranscriptPanel: View {
             ForEach(Array(shots.enumerated()), id: \.offset) { _, shot in screenshot(shot) }
         } else {
             let placed = MeetingMarkdownFormatter.placement(of: shots, in: transcript.segments)
+            let selectable = TranscriptPresentationPolicy.allowsInlineTextSelection(segmentCount: transcript.segments.count)
             ForEach(Array(transcript.segments.enumerated()), id: \.element.id) { index, segment in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(verbatim: DesktopFormat.speakerName(segment)).hud(.label, Hud.Ink.ink2).lineLimit(1)
                         Text(verbatim: TranscriptTextFormatter.timestamp(segment.startTime)).hud(.micro, Hud.Ink.ink4)
                     }
-                    Text(verbatim: segment.text.trimmingCharacters(in: .whitespacesAndNewlines))
-                        .font(Hud.font(12.5, .regular))
-                        .foregroundStyle(Hud.Ink.ink2)
-                        .lineSpacing(3)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    segmentBodyText(segment.text.trimmingCharacters(in: .whitespacesAndNewlines), selectable: selectable)
                     ForEach(Array((placed[index] ?? []).enumerated()), id: \.offset) { _, shot in
                         screenshot(shot).padding(.top, 4)
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func segmentBodyText(_ text: String, selectable: Bool) -> some View {
+        let base = Text(verbatim: text)
+            .font(Hud.font(12.5, .regular))
+            .foregroundStyle(Hud.Ink.ink2)
+            .lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+        if selectable {
+            base.textSelection(.enabled)
+        } else {
+            base
         }
     }
 
@@ -95,6 +105,7 @@ struct AgentScreenshotThumbnail: View {
     var maxHeight: CGFloat = 150
     let onOpen: () -> Void
     var onAsk: (() -> Void)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: NSImage?
     @State private var hovering = false
 
@@ -151,10 +162,16 @@ struct AgentScreenshotThumbnail: View {
             }
         }
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovering)
         .task(id: url) { if image == nil { image = await AgentImageCache.thumbnail(url) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: caption ?? "Screenshot"))
+        .accessibilityActions {
+            Button("Open large", action: onOpen)
+            if let onAsk {
+                Button("Ask about this screenshot", action: onAsk)
+            }
+        }
     }
 }
 
@@ -218,8 +235,18 @@ enum AgentImageCache {
         folder.appending(path: MeetingScreenshotStore.folderName).appending(path: name)
     }
 
-    private static let cache = NSCache<NSURL, NSImage>()
-    private static let largeCache = NSCache<NSURL, NSImage>()
+    private static let cache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 80
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+    private static let largeCache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 12
+        cache.totalCostLimit = 96 * 1024 * 1024
+        return cache
+    }()
 
     static func cached(_ url: URL, large: Bool = false) -> NSImage? {
         (large ? largeCache : cache).object(forKey: url as NSURL)

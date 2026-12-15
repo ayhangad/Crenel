@@ -13,9 +13,7 @@ enum MeetingPeopleFormatter {
         case 3: return String(localized: "\(names[0]), \(names[1]) and \(names[2])")
         default:
             let rest = names.count - 2
-            return rest == 1
-                ? String(localized: "\(names[0]), \(names[1]) and 1 other")
-                : String(localized: "\(names[0]), \(names[1]) and \(rest) others")
+            return String(localized: "\(names[0]), \(names[1]) and \(rest) others")
         }
     }
 

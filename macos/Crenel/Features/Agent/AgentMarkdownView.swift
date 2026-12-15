@@ -11,7 +11,7 @@ struct AgentMarkdownView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(AgentMarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(AgentMarkdownBlock.cachedParse(text).enumerated()), id: \.offset) { _, block in
                 view(for: block)
             }
         }
@@ -46,11 +46,16 @@ struct AgentMarkdownView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case .code(let code):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(verbatim: code)
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(Hud.Ink.ink1)
-                    .padding(12)
+            ZStack(alignment: .topTrailing) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    Text(verbatim: code)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(Hud.Ink.ink1)
+                        .padding(12)
+                        .padding(.trailing, 28)
+                }
+                AgentCopyChip(text: code, label: "Copy code")
+                    .padding(6)
             }
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(white: 1, opacity: 0.04)))
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Hud.Layer.ring))
@@ -68,8 +73,7 @@ struct AgentMarkdownView: View {
     }
 
     private func inline(_ text: String) -> Text {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        if let attributed = try? AttributedString(markdown: text, options: options) {
+        if let attributed = AgentMarkdownBlock.cachedInline(text) {
             return Text(attributed)
         }
         return Text(verbatim: text)
@@ -100,6 +104,28 @@ enum AgentMarkdownBlock: Equatable {
     case code(String)
     case image(alt: String, path: String)
     case rule
+
+    @MainActor private static var blockCache: [String: [AgentMarkdownBlock]] = [:]
+    @MainActor private static var inlineCache: [String: AttributedString] = [:]
+
+    @MainActor
+    static func cachedParse(_ markdown: String) -> [AgentMarkdownBlock] {
+        if let cached = blockCache[markdown] { return cached }
+        let parsed = parse(markdown)
+        if blockCache.count >= 256 { blockCache.removeAll(keepingCapacity: true) }
+        blockCache[markdown] = parsed
+        return parsed
+    }
+
+    @MainActor
+    static func cachedInline(_ text: String) -> AttributedString? {
+        if let cached = inlineCache[text] { return cached }
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        guard let attributed = try? AttributedString(markdown: text, options: options) else { return nil }
+        if inlineCache.count >= 1024 { inlineCache.removeAll(keepingCapacity: true) }
+        inlineCache[text] = attributed
+        return attributed
+    }
 
     static func parse(_ markdown: String) -> [AgentMarkdownBlock] {
         var blocks: [AgentMarkdownBlock] = []
@@ -149,5 +175,32 @@ enum AgentMarkdownBlock: Equatable {
         if let code { blocks.append(.code(code.joined(separator: "\n"))) }
         flush()
         return blocks
+    }
+}
+
+struct AgentCopyChip: View {
+    let text: String
+    var label: String = "Copy"
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.4))
+                copied = false
+            }
+        } label: {
+            HudIcon(copied ? .check : .copy, size: 11)
+                .foregroundStyle(copied ? Hud.Ink.ok : Hud.Ink.ink3)
+                .frame(width: 24, height: 24)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: 1, opacity: 0.06)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(copied ? "Copied" : label)
+        .accessibilityLabel(copied ? "Copied" : label)
     }
 }

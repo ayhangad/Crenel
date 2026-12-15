@@ -11,6 +11,20 @@ import { getReleases } from '../lib/releases';
 
 const releases = await getReleases();
 const current = releases.find((r) => r.latest) ?? releases[0];
+const siteUrl = Astro.site ? Astro.site.href : 'https://crenel.ayhan.fyi/';
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Crenel',
+  operatingSystem: 'macOS 26 or later',
+  applicationCategory: 'ProductivityApplication',
+  ...(current ? { softwareVersion: current.version } : {}),
+  url: siteUrl,
+  downloadUrl: LATEST_DMG,
+  license: 'https://opensource.org/licenses/MIT',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  description: 'Calendar, dictation, tasks and meeting notes in the MacBook notch. Free and open source. On-device transcription and notes by default.',
+};
 
 const sizes = [
   { key: 'closed', n: '1', name: 'Closed', text: 'One thing on each side of the camera: the next meeting and the minutes until it starts.', src: '/media/ill-meeting.webp', alt: 'Closed notch: Design review in 8 minutes' },
@@ -59,14 +73,17 @@ const faqs = [
   { q: 'Is Crenel free?', a: 'Yes. Crenel is free and open source under the MIT license. Every line is on GitHub.' },
   { q: 'Which Macs does it run on?', a: 'Any Mac on macOS 26 or later, Apple silicon or Intel. It is signed and notarized by Apple.' },
   { q: 'My Mac has no notch. Does it work?', a: 'Yes. On a display without a notch, Crenel draws its own at the top of the screen, external displays included.' },
-  { q: 'Does anything leave my Mac?', a: "Not unless you choose a provider. Apple Speech transcribes the combined recording locally. Choosing ElevenLabs or Deepgram sends that provider the audio. For notes and tasks, Apple’s model processes the transcript locally. Choosing OpenAI sends the text to OpenAI. Choosing Anthropic or Claude Code sends it to Anthropic, including when Claude Code uses your existing sign-in. Dictation is transcribed on your Mac. If dictation clean-up uses OpenAI, Anthropic or Claude Code, the dictated text goes to that provider." },
+  { q: 'Does anything leave my Mac?', a: "Not unless you choose a provider. Apple Speech transcribes the combined recording locally. Choosing ElevenLabs or Deepgram sends that provider the audio. For notes, tasks and the Agent chat window, Apple's model processes the transcript locally by default. Choosing OpenAI or Codex sends transcript text (and any meeting screenshots you share in Agent chat) to OpenAI. Choosing Anthropic or Claude Code sends them to Anthropic, including when Claude Code or Codex uses your existing sign-in. Dictation is transcribed on your Mac. If dictation clean-up uses an OpenAI or Anthropic API key, the dictated text goes to that provider; Claude Code and Codex are not used for dictation clean-up." },
   { q: 'Do I need an account?', a: 'No. There is nothing to sign up for, and there are no analytics.' },
   { q: 'Which calls can it record?', a: 'Anything your Mac plays. Zoom and Google Meet calls are noticed on their own; for Slack, Teams, FaceTime or anything else, press Record. Nothing to install in the browser.' },
   { q: 'Who is responsible for recording a call?', a: 'You are. Meet recordings include all audio playing on your Mac. Crenel also records your microphone unless you turn it off in Crenel. It does not notify anyone on the call. Whether you may record, and asking the others, is up to you and the law where you are.' },
 ];
 ---
 <Base>
-  <main>
+  <Fragment slot="head">
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+  <main id="main">
     <!-- Hero. -->
     <section class="hero">
       <div class="notch-hint" aria-hidden="true">
@@ -169,9 +186,9 @@ const faqs = [
         <div class="details">
           {details.map((d) => (
             <article class={`detail reveal tone-${d.tone}`}>
-              <span class="tt">
-                <svg class="off" viewBox="0 0 16 16" width="18" height="18"><use href={`#i-${d.icon}`} /></svg>
-                <svg class="lit" viewBox="0 0 16 16" width="18" height="18"><use href={`#${SOLID.has(d.icon) ? 'f' : 'i'}-${d.icon}`} /></svg>
+              <span class="tt" aria-hidden="true">
+                <svg class="off" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><use href={`#i-${d.icon}`} /></svg>
+                <svg class="lit" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><use href={`#${SOLID.has(d.icon) ? 'f' : 'i'}-${d.icon}`} /></svg>
               </span>
               <h3>{d.title}</h3>
               <p>{d.text}</p>
@@ -197,7 +214,7 @@ const faqs = [
           </div>
           <div class="privacy-grid">
             <div><h3><Lamp on="g" />On your Mac</h3><p>Recordings, transcripts, notes and tasks are stored on your Mac.</p></div>
-            <div><h3><Lamp on="g" />Your providers</h3><p>Apple’s models run on your Mac. ElevenLabs or Deepgram can transcribe audio. OpenAI or Anthropic can process text. Claude Code sends text to Anthropic using your sign-in.</p></div>
+            <div><h3><Lamp on="g" />Your providers</h3><p>Apple's models run on your Mac. ElevenLabs or Deepgram can transcribe audio. OpenAI or Anthropic API keys can process dictation and notes. Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI, using your existing sign-in.</p></div>
             <div><h3><Lamp on="g" />Open source</h3><p>Every line is on <a href={REPO}>GitHub</a>, under the MIT license. Read it, build it, change it.</p></div>
           </div>
         </div>
@@ -241,14 +258,17 @@ const faqs = [
   </main>
 
   <script>
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+    let reduced = motionQuery.matches;
 
     // ── Three sizes: tabs switch the frame, and advance on their own until one is clicked.
     const root = document.getElementById('sizes');
+    let stopSizesAuto = () => {};
+    let resumeSizesAuto = () => {};
     if (root) {
       const tabs = [...root.querySelectorAll<HTMLButtonElement>('.size-tab')];
       const frames = [...root.querySelectorAll<HTMLElement>('.sizes-frame .frame')];
-      let i = 0, timer = 0, auto = !reduced, visible = false;
+      let i = 0, timer = 0, auto = !reduced, manual = false, visible = false;
       const show = (n: number) => {
         i = n;
         tabs.forEach((t, k) => {
@@ -271,10 +291,22 @@ const faqs = [
         if (!auto || !visible) return;
         timer = window.setTimeout(() => { show((i + 1) % tabs.length); next(); }, 4200);
       };
-      const stopAuto = () => { auto = false; clearTimeout(timer); root.classList.remove('auto'); };
-      root.addEventListener('focusin', stopAuto);
+      const stopAuto = (isManual = true) => {
+        if (isManual) manual = true;
+        auto = false;
+        clearTimeout(timer);
+        root.classList.remove('auto');
+      };
+      stopSizesAuto = () => stopAuto(false);
+      resumeSizesAuto = () => {
+        if (manual) return;
+        auto = true;
+        root.classList.add('auto');
+        if (visible) { show(i); next(); }
+      };
+      root.addEventListener('focusin', () => stopAuto(true));
       tabs.forEach((tab, k) => {
-        tab.addEventListener('click', () => { stopAuto(); show(k); });
+        tab.addEventListener('click', () => { stopAuto(true); show(k); });
         tab.addEventListener('keydown', (event) => {
           const target = {
             ArrowLeft: (k + tabs.length - 1) % tabs.length,
@@ -283,7 +315,7 @@ const faqs = [
           }[event.key];
           if (target === undefined) return;
           event.preventDefault();
-          stopAuto();
+          stopAuto(true);
           show(target);
           tabs[target].focus();
         });
@@ -300,8 +332,8 @@ const faqs = [
     const shots = [...document.querySelectorAll<HTMLElement>('.story-stage .frame')];
     const dots = [...document.querySelectorAll<HTMLElement>('.story-dots .dot')];
     let active = -1, cycle = 0;
-    const activate = (n: number) => {
-      if (n === active) return;
+    const activate = (n: number, force = false) => {
+      if (n === active && !force) return;
       active = n;
       steps.forEach((s, k) => s.classList.toggle('on', k === n));
       dots.forEach((d, k) => { d.classList.toggle('on', k === n); d.querySelector('.lamp')?.classList.toggle('on-w', k === n); });
@@ -312,6 +344,16 @@ const faqs = [
       clearInterval(cycle);
       if (mine.length > 1 && !reduced) cycle = window.setInterval(() => { j = (j + 1) % mine.length; paint(); }, 2600);
     };
+    motionQuery.addEventListener('change', (e) => {
+      reduced = e.matches;
+      if (reduced) {
+        stopSizesAuto();
+        clearInterval(cycle);
+      } else {
+        resumeSizesAuto();
+        if (active >= 0) activate(active, true);
+      }
+    });
     const io = new IntersectionObserver((entries) => {
       for (const e of entries) if (e.isIntersecting) activate(Number((e.target as HTMLElement).dataset.step));
     }, { rootMargin: '-45% 0px -45% 0px' });

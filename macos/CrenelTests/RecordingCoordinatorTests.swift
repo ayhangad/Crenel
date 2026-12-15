@@ -58,7 +58,7 @@ final class RecordingCoordinatorTests: XCTestCase {
         XCTAssertNotNil(result.session.endedAt)
         XCTAssertEqual(result.session.audioFileURL?.lastPathComponent, "recording.m4a")
         let manifest = temporaryRoot
-            .appending(path: "Crenel/Temporary/\(session.id.uuidString)/capture.json")
+            .appending(path: "\(AppStorageLayout.defaultFolderName)/Temporary/\(session.id.uuidString)/capture.json")
         XCTAssertTrue(FileManager.default.fileExists(atPath: manifest.path))
     }
 
@@ -79,7 +79,7 @@ final class RecordingCoordinatorTests: XCTestCase {
             XCTAssertTrue(systemAudio.didCancel)
         }
 
-        let temporaryDirectory = temporaryRoot.appending(path: "Crenel/Temporary")
+        let temporaryDirectory = temporaryRoot.appending(path: "\(AppStorageLayout.defaultFolderName)/Temporary")
         let remaining = (try? FileManager.default.contentsOfDirectory(
             at: temporaryDirectory,
             includingPropertiesForKeys: nil
@@ -111,7 +111,7 @@ final class RecordingCoordinatorTests: XCTestCase {
             XCTFail("Unexpected error: \(error)")
         }
 
-        let temporaryDirectory = temporaryRoot.appending(path: "Crenel/Temporary")
+        let temporaryDirectory = temporaryRoot.appending(path: "\(AppStorageLayout.defaultFolderName)/Temporary")
         let remaining = (try? FileManager.default.contentsOfDirectory(
             at: temporaryDirectory,
             includingPropertiesForKeys: nil
@@ -164,7 +164,7 @@ final class RecordingCoordinatorTests: XCTestCase {
             systemAudioScope: .explicitManualGlobal
         )
         let directory = temporaryRoot
-            .appending(path: "Crenel/Temporary/\(session.id.uuidString)")
+            .appending(path: "\(AppStorageLayout.defaultFolderName)/Temporary/\(session.id.uuidString)")
 
         do {
             _ = try await coordinator.stop()

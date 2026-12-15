@@ -178,12 +178,12 @@ enum Hud {
 
         // Backlit ink: a hair warm, like a lit instrument face. Never pure grey.
         static let ink1 = Color(hud: 0xF3F1EC)
-        static let ink2 = Color(hud: 0xAAA7A1)
-        static let ink3 = Color(hud: 0x76736E)
-        static let ink4 = Color(hud: 0x4C4A47)
-        static let ink5 = Color(hud: 0x2E2D2B)
+        static let ink2 = Color(hud: 0xB3B0A9)
+        static let ink3 = Color(hud: 0x85827C)
+        static let ink4 = Color(hud: 0x6B6863)
+        static let ink5 = Color(hud: 0x353432)
         /// Unlit annunciator words.
-        static let ghostWord = Color(hud: 0x3A3936)
+        static let ghostWord = Color(hud: 0x6E6B66)
         /// Text on the lit (primary) key.
         static let onKey = Color(hud: 0x0B0B0A)
         /// Danger ink on a secondary key.

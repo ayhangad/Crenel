@@ -177,10 +177,12 @@ struct DesktopSidebar: View {
 private struct DesktopRecordingCard: View {
     let actions: DesktopActions
     @Environment(\.crenelActions) private var controls
-    private var paused: Bool { appState.recordingCaptureStatus.isPaused }
+    private var captureStatus: RecordingCaptureStatus { appState.liveTelemetry.recordingCaptureStatus }
+    private var paused: Bool { captureStatus.isPaused }
     let startedAt: Date
     @EnvironmentObject private var appState: AppState
     @Environment(\.desktopFixedNow) private var fixedNow
+    @State private var showsScreenshotSaved = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.block) {
@@ -197,10 +199,14 @@ private struct DesktopRecordingCard: View {
                     Text(verbatim: title).hudTrimmed(.meta).truncationMode(.tail)
                 }
             }
-            if !paused, let issue = appState.recordingCaptureStatus.attentionMessage {
+            if !paused, let issue = captureStatus.attentionMessage {
                 Text(verbatim: issue).hud(.meta, Hud.Ink.signal).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                HudIconButton(.screenshot, framed: true, small: true,
+                              tint: showsScreenshotSaved ? Hud.Ink.ok : nil,
+                              help: "Screenshot every screen and link it to what’s being said",
+                              action: controls.takeScreenshot)
                 Spacer(minLength: 0)
                 HudIconButton(paused ? .play : .pause, framed: true, small: true,
                               help: paused ? "Resume recording" : "Pause recording", action: controls.togglePause)
@@ -220,6 +226,20 @@ private struct DesktopRecordingCard: View {
         }
         .padding(Hud.Layout.edge)
         .hudWell()
+        .task(id: appState.recordingScreenshotSavedAt) {
+            guard let savedAt = appState.recordingScreenshotSavedAt else {
+                showsScreenshotSaved = false
+                return
+            }
+            let remaining = 2 - (fixedNow ?? Date()).timeIntervalSince(savedAt)
+            guard remaining > 0 else {
+                showsScreenshotSaved = false
+                return
+            }
+            showsScreenshotSaved = true
+            try? await Task.sleep(for: .seconds(remaining))
+            showsScreenshotSaved = false
+        }
     }
 
     @ViewBuilder private var elapsed: some View {
@@ -235,7 +255,7 @@ private struct DesktopRecordingCard: View {
     private var micOpen: Bool { !paused && (appState.meetingMicrophoneGate?.permitsAudio ?? true) }
 
     private var level: Double {
-        Double(max(appState.recordingCaptureStatus.microphone.level, appState.recordingCaptureStatus.systemAudio.level))
+        Double(max(captureStatus.microphone.level, captureStatus.systemAudio.level))
     }
 
     /// The calendar meeting this recording belongs to, when there is exactly one candidate.

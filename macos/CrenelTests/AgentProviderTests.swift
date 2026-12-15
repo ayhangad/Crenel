@@ -146,7 +146,10 @@ final class AgentProviderTests: XCTestCase {
     }
 
     func testAnthropicKeychainServiceFollowsExistingPrefix() {
-        XCTAssertEqual(KeychainAPIKeyRepository.anthropicService, "gad.Crenel.anthropic-api-key")
+        XCTAssertEqual(
+            KeychainAPIKeyRepository.anthropicService,
+            "\(KeychainAPIKeyRepository.servicePrefix).anthropic-api-key"
+        )
     }
 
     func testErrorMessagesAreReadableAndNeverEchoSecrets() {

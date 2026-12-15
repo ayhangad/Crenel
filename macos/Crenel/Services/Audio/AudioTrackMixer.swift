@@ -156,6 +156,7 @@ actor AudioTrackMixer: AudioTrackMixing {
         var result: [SourceAudio] = []
         let earliestSampleTime = captures.compactMap(\.firstSampleTime).min() ?? 0
 
+        var rawFiles: [(capture: CapturedAudioTrack, file: AVAudioFile, duration: TimeInterval)] = []
         for source in AudioSourceKind.allCases {
             guard let capture = captures.first(where: { $0.source == source }) else {
                 throw AudioMixError.missingSource(source)
@@ -170,11 +171,21 @@ actor AudioTrackMixer: AudioTrackMixing {
             guard file.length > 0, file.processingFormat.sampleRate > 0 else {
                 throw AudioMixError.unreadableSource(source)
             }
+            let duration = Double(file.length) / file.processingFormat.sampleRate
+            rawFiles.append((capture, file, duration))
+        }
 
+        let maxTrackDuration = rawFiles.map(\.duration).max() ?? 0
+        // If one device reports 0-based timestamps while the other reports host uptime,
+        // the difference would span hours or days; clamp bogus cross-epoch offsets to 0.
+        let maxPlausibleOffset = max(60.0, maxTrackDuration + 60.0)
+        for item in rawFiles {
+            let rawOffset = max(0, (item.capture.firstSampleTime ?? earliestSampleTime) - earliestSampleTime)
+            let safeOffset = rawOffset <= maxPlausibleOffset ? rawOffset : 0
             result.append(SourceAudio(
-                capture: capture,
-                file: file,
-                offset: max(0, (capture.firstSampleTime ?? earliestSampleTime) - earliestSampleTime)
+                capture: item.capture,
+                file: item.file,
+                offset: safeOffset
             ))
         }
         return result
@@ -230,6 +241,11 @@ actor AudioTrackMixer: AudioTrackMixing {
                 format: outputFormat,
                 maximumFrameCount: maximumFrameCount
             )
+            defer {
+                players.forEach { $0.stop() }
+                engine.stop()
+                engine.disableManualRenderingMode()
+            }
             engine.prepare()
             try engine.start()
             players.forEach { $0.play() }
@@ -269,10 +285,8 @@ actor AudioTrackMixer: AudioTrackMixing {
                     throw AudioMixError.renderFailed
                 }
             }
-
-            players.forEach { $0.stop() }
-            engine.stop()
-            engine.disableManualRenderingMode()
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as AudioMixError {
             throw error
         } catch {

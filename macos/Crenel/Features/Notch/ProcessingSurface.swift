@@ -52,8 +52,8 @@ struct ProcessingSurface: View {
                 Text("The audio is already safe on this Mac")
             } buttons: {
                 if let onStop {
-                    HudButton("Stop", key: "esc", size: .small, action: onStop)
-                        .hudShortcut(.cancelAction)
+                    HudButton("Stop", key: "⌘.", size: .small, action: onStop)
+                        .hudShortcut(".")
                         .accessibilityLabel("Stop processing")
                 }
             }
@@ -121,8 +121,8 @@ struct PreparingSurface: View {
             HudBusy()
             Text("Starting the recording")
         } buttons: {
-            HudButton("Cancel", key: "esc", size: .small, action: onCancel)
-                .hudShortcut(.cancelAction)
+            HudButton("Cancel", key: "⌘.", size: .small, action: onCancel)
+                .hudShortcut(".")
         }
         .padding(.horizontal, Hud.Layout.rowPad)
         .frame(maxWidth: .infinity, alignment: .leading)

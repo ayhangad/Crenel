@@ -90,7 +90,7 @@ actor FileMeetingRepository: MeetingRepository {
             ?? fileManager.homeDirectoryForCurrentUser
                 .appending(path: "Library/Application Support", directoryHint: .isDirectory)
         layout = AppStorageLayout(
-            root: rootURL ?? defaultRoot.appending(path: "Crenel", directoryHint: .isDirectory)
+            root: rootURL ?? defaultRoot.appending(path: AppStorageLayout.defaultFolderName, directoryHint: .isDirectory)
         )
 
         let encoder = JSONEncoder()
@@ -172,8 +172,10 @@ actor FileMeetingRepository: MeetingRepository {
             )
             meeting.intervals = capture.session.intervals.isEmpty ? nil : capture.session.intervals
             let metadataURL = stagingDirectory.appending(path: "metadata.json")
-            try encoder.encode(meeting).write(to: metadataURL, options: .atomic)
+            try AppStorageLayout.writePrivateData(encoder.encode(meeting), to: metadataURL, fileManager: fileManager)
+            AppStorageLayout.protectPrivateDirectory(stagingDirectory, fileManager: fileManager)
             try fileManager.moveItem(at: stagingDirectory, to: finalDirectory)
+            AppStorageLayout.protectPrivateDirectory(finalDirectory, fileManager: fileManager)
             removeTemporaryCaptureDirectory(capture)
             return meeting
         } catch {
@@ -201,8 +203,23 @@ actor FileMeetingRepository: MeetingRepository {
             do {
                 let meeting = try readMetadata(in: directory)
                 meetings.append(meeting)
-            } catch {
+            } catch MeetingRepositoryError.unsupportedSchema {
+                // Newer schema written by another version: never quarantine valid future data.
+                continue
+            } catch let error as DecodingError {
+                AppLogger.persistenceFailed(operation: "load-meeting-corrupt", error: error)
                 moveToRecovery(directory, prefix: "Corrupt")
+            } catch MeetingRepositoryError.missingFinalAudio {
+                moveToRecovery(directory, prefix: "Corrupt")
+            } catch {
+                // Missing metadata.json in a meeting directory is structural corruption;
+                // transient I/O/permission errors should leave the meeting untouched.
+                let metadataPath = directory.appending(path: "metadata.json").path
+                if !fileManager.fileExists(atPath: metadataPath) {
+                    moveToRecovery(directory, prefix: "Corrupt")
+                } else {
+                    AppLogger.persistenceFailed(operation: "load-meeting-io", error: error)
+                }
             }
         }
 
@@ -227,13 +244,17 @@ actor FileMeetingRepository: MeetingRepository {
         updated.sourceMeeting = event
         let metadata = directory.appending(path: "metadata.json")
         let transcription = try loadTranscription(for: id)
-        try encoder.encode(updated).write(to: metadata, options: .atomic)
+        try AppStorageLayout.writePrivateData(encoder.encode(updated), to: metadata, fileManager: fileManager)
         if let transcription {
             do {
                 let markdown = MeetingMarkdownFormatter.markdown(meeting: updated, transcription: transcription)
-                try Data(markdown.utf8).write(to: directory.appending(path: "meeting.md"), options: .atomic)
+                try AppStorageLayout.writePrivateData(
+                    Data(markdown.utf8),
+                    to: directory.appending(path: "meeting.md"),
+                    fileManager: fileManager
+                )
             } catch {
-                try encoder.encode(previous).write(to: metadata, options: .atomic)
+                try? AppStorageLayout.writePrivateData(encoder.encode(previous), to: metadata, fileManager: fileManager)
                 throw error
             }
         }
@@ -322,10 +343,22 @@ actor FileMeetingRepository: MeetingRepository {
         }
         updated.processingStatus = .completed
         updated.summaryNeedsAttention = transcription.summaryFailure != nil || transcription.summary == nil
-        try encoder.encode(transcription).write(to: directory.appending(path: "transcript.json"), options: .atomic)
+        try AppStorageLayout.writePrivateData(
+            encoder.encode(transcription),
+            to: directory.appending(path: "transcript.json"),
+            fileManager: fileManager
+        )
         let markdown = MeetingMarkdownFormatter.markdown(meeting: updated, transcription: transcription)
-        try Data(markdown.utf8).write(to: directory.appending(path: "meeting.md"), options: .atomic)
-        try encoder.encode(updated).write(to: directory.appending(path: "metadata.json"), options: .atomic)
+        try AppStorageLayout.writePrivateData(
+            Data(markdown.utf8),
+            to: directory.appending(path: "meeting.md"),
+            fileManager: fileManager
+        )
+        try AppStorageLayout.writePrivateData(
+            encoder.encode(updated),
+            to: directory.appending(path: "metadata.json"),
+            fileManager: fileManager
+        )
         removeRawTrack(named: meeting.microphoneFileName, from: directory)
         removeRawTrack(named: meeting.systemAudioFileName, from: directory)
         return updated

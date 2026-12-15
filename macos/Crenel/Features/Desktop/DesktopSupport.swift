@@ -92,13 +92,14 @@ extension EnvironmentValues {
 /// Hands its content the current time, refreshed every half minute.
 struct DesktopClock<Content: View>: View {
     @Environment(\.desktopFixedNow) private var fixedNow
+    @Environment(\.hudVisibility) private var hudVisibility
     @ViewBuilder var content: (Date) -> Content
 
     var body: some View {
         if let fixedNow {
             content(fixedNow)
         } else {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            TimelineView(HudPausableSchedule(from: .now, by: 30, paused: hudVisibility?.isHidden == true)) { context in
                 content(context.date)
             }
         }
@@ -165,12 +166,7 @@ enum DesktopFormat {
     }
 
     static func format(_ date: Date, _ pattern: String, calendar: Calendar = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = AppLanguage.locale
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        HudFormat.cached(pattern, date: date, calendar: calendar)
     }
 
     /// Decimal hours of a date within its day (14.5 = 14:30).
@@ -500,6 +496,7 @@ struct DesktopSearchField: View {
     var prompt: LocalizedStringKey
     var width: CGFloat = 270
     var focus: FocusState<Bool>.Binding
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -527,7 +524,7 @@ struct DesktopSearchField: View {
                 .shadow(.inner(color: .black.opacity(0.3), radius: 0.5, x: 0, y: 1)))
         )
         .overlay(shape.strokeBorder(Color(white: 1, opacity: 0.05), lineWidth: 1))
-        .animation(Hud.Motion.hover, value: focus.wrappedValue)
+        .animation(reduceMotion ? nil : Hud.Motion.hover, value: focus.wrappedValue)
     }
 }
 

@@ -1,7 +1,6 @@
 #!/bin/zsh
 
 set -euo pipefail
-set -o pipefail
 
 readonly REPO_ROOT="${0:A:h:h}"
 readonly RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -73,7 +72,6 @@ fi
   print -r -- "non-zero sonuçla reddettiği CLI seviyesinde de doğrulanır."
   print -r -- "Beşli confirmed-ready → confirmed-ended session zinciri ve terminal regresyon"
   print -r -- "reddi de privacy-safe log parser/CLI üzerinden doğrulanır."
-  print -r -- "Google Meet native mesaj protokolünde origin, framing, sıra ve PCM boyutu da doğrulanır."
 } > "${RESULT_PATH}"
 
 print -r -- "${outcome}: ${RESULT_PATH}"

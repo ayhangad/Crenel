@@ -32,12 +32,16 @@ extension EnvironmentValues {
 /// does not decode every transcript again; a reprocessed meeting gets a fresh entry.
 actor RecordingPreviewCache {
     static let shared = RecordingPreviewCache()
+    private static let limit = 256
     private var entries: [String: RecordingPreview] = [:]
 
     func preview(for meeting: StoredMeeting, load: () async -> RecordingPreview?) async -> RecordingPreview? {
         let key = "\(meeting.id)|\(meeting.processingStatus.rawValue)|\(meeting.summaryNeedsAttention == true)"
         if let hit = entries[key] { return hit }
         guard let value = await load() else { return nil }
+        if entries.count >= Self.limit {
+            entries.removeAll(keepingCapacity: true)
+        }
         entries[key] = value
         return value
     }

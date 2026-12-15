@@ -97,10 +97,13 @@ void UpdateLevel(RecorderState *state, const AudioBufferList *inputData) noexcep
         sampleCount += count;
     }
 
-    if (sampleCount == 0) {
+    if (sampleCount == 0 || !std::isfinite(sum)) {
         return;
     }
     const auto rms = std::sqrt(sum / static_cast<double>(sampleCount));
+    if (!std::isfinite(rms)) {
+        return;
+    }
     const auto decibels = 20.0 * std::log10(std::max(rms, 0.00001));
     const auto normalizedLevel = std::min(std::max((decibels + 60.0) / 60.0, 0.0), 1.0);
     state->currentLevel.store(
@@ -168,17 +171,18 @@ OSStatus AudioInputCallback(
         // Stereo tap, interleaved or planar. Never mutate Core Audio's buffers,
         // allocate, or wait on the real-time thread. Keep the shared timeline.
         static UInt8 silence[65536] = {};
-        struct { UInt32 count; AudioBuffer buffers[2]; } list = {};
         if (bytes > sizeof(silence) || inputData->mNumberBuffers > 2) {
             state->hasWriteError.store(true, std::memory_order_relaxed);
-            return kAudio_ParamError;
+            return kAudioHardwareNoError;
         }
-        list.count = inputData->mNumberBuffers;
-        for (UInt32 i = 0; i < list.count; ++i) {
-            list.buffers[i] = AudioBuffer{inputData->mBuffers[i].mNumberChannels, bytes, silence};
+        alignas(AudioBufferList) UInt8 listStorage[sizeof(AudioBufferList) + sizeof(AudioBuffer)] = {};
+        auto *list = reinterpret_cast<AudioBufferList *>(listStorage);
+        list->mNumberBuffers = inputData->mNumberBuffers;
+        for (UInt32 i = 0; i < inputData->mNumberBuffers; ++i) {
+            list->mBuffers[i] = AudioBuffer{inputData->mBuffers[i].mNumberChannels, bytes, silence};
         }
         state->currentLevel.store(0, std::memory_order_relaxed);
-        status = ExtAudioFileWriteAsync(state->audioFile, frameCount, reinterpret_cast<AudioBufferList *>(&list));
+        status = ExtAudioFileWriteAsync(state->audioFile, frameCount, list);
     } else {
         UpdateLevel(state, inputData);
         status = ExtAudioFileWriteAsync(state->audioFile, frameCount, inputData);
@@ -186,10 +190,11 @@ OSStatus AudioInputCallback(
     if (status != kAudioHardwareNoError) {
         state->hasWriteError.store(true, std::memory_order_relaxed);
     }
-    return status;
+    return kAudioHardwareNoError;
 }
 
-void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
+OSStatus DestroyCaptureResources(RecorderState *state, bool removeOutput) {
+    OSStatus disposeStatus = kAudioHardwareNoError;
     if (state->isRunning && state->aggregateDeviceID != kAudioObjectUnknown) {
         AudioDeviceStop(state->aggregateDeviceID, state->ioProcID);
         state->isRunning = false;
@@ -199,7 +204,7 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
         state->ioProcID = nullptr;
     }
     if (state->audioFile != nullptr) {
-        ExtAudioFileDispose(state->audioFile);
+        disposeStatus = ExtAudioFileDispose(state->audioFile);
         state->audioFile = nullptr;
     }
     if (state->aggregateDeviceID != kAudioObjectUnknown) {
@@ -213,6 +218,7 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
     if (removeOutput && state->outputURL != nil) {
         [NSFileManager.defaultManager removeItemAtURL:state->outputURL error:nil];
     }
+    return disposeStatus;
 }
 
 } // namespace
@@ -301,6 +307,7 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
     _state->hasCapturedAudio.store(false, std::memory_order_relaxed);
     _state->capturedFrameCount.store(0, std::memory_order_relaxed);
     _state->hasWriteError.store(false, std::memory_order_relaxed);
+    _state->resumeAfter.store(0, std::memory_order_release);
 
     tapDescription.name = @"Crenel System Audio";
     [tapDescription setPrivate:YES];
@@ -359,8 +366,10 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
         return NO;
     }
 
+    // Always encode AAC at 48 kHz so high-sample-rate DACs (176.4/192/384 kHz)
+    // are cleanly resampled by ExtAudioFile instead of rejected by AAC-LC.
     AudioStreamBasicDescription fileFormat = {};
-    fileFormat.mSampleRate = _state->clientFormat.mSampleRate;
+    fileFormat.mSampleRate = 48000.0;
     fileFormat.mFormatID = kAudioFormatMPEG4AAC;
     fileFormat.mFramesPerPacket = 1024;
     fileFormat.mChannelsPerFrame = _state->clientFormat.mChannelsPerFrame;
@@ -426,7 +435,11 @@ void DestroyCaptureResources(RecorderState *state, bool removeOutput) {
         status = AudioDeviceStop(_state->aggregateDeviceID, _state->ioProcID);
         _state->isRunning = false;
     }
-    DestroyCaptureResources(_state, false);
+    const OSStatus disposeStatus = DestroyCaptureResources(_state, false);
+    if (status == kAudioHardwareNoError && disposeStatus != kAudioHardwareNoError) {
+        _state->hasWriteError.store(true, std::memory_order_relaxed);
+        status = disposeStatus;
+    }
     if (status != kAudioHardwareNoError) {
         if (error != nullptr) {
             *error = RecorderError(status, @"Couldn’t stop system audio recording.");

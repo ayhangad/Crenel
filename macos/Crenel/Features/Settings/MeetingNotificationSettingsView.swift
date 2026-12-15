@@ -6,7 +6,7 @@ struct MeetingNotificationSettingsView: View {
 
     var body: some View {
         SettingsGroup("Notifications") {
-            MeetingNotificationRow(status: service.status) {
+            MeetingNotificationRow(accessState: service.accessState, status: service.status) {
                 Task { await service.requestAccess() }
             }
         }
@@ -16,36 +16,36 @@ struct MeetingNotificationSettingsView: View {
 
 /// The notification row: the state as a lamp or a shape, and the one way to change it.
 struct MeetingNotificationRow: View {
-    /// The service's status sentence.
+    let accessState: MeetingNotificationService.AccessState
+    /// Fallback status text when `accessState` is `.checking` or `.unavailable`.
     let status: String
     let onAllow: () -> Void
 
-    private enum Access { case on, off, notAsked, unknown }
-
-    private var access: Access {
-        switch status {
-        case "Notifications on": .on
-        case "Notifications are off in System Settings": .off
-        case "Notification access needed": .notAsked
-        default: .unknown
-        }
+    init(
+        accessState: MeetingNotificationService.AccessState,
+        status: String = "",
+        onAllow: @escaping () -> Void
+    ) {
+        self.accessState = accessState
+        self.status = status
+        self.onAllow = onAllow
     }
 
     var body: some View {
         SettingsRow(glyph: .bell, title: "Meeting notifications",
-                    detail: access == .unknown ? Text(verbatim: status) : nil) {
-            switch access {
-            case .on:
+                    detail: (accessState == .checking || accessState == .unavailable) && !status.isEmpty ? Text(verbatim: status) : nil) {
+            switch accessState {
+            case .authorized:
                 HudStatusWord(.ok, "On")
                 openButton
-            case .off:
+            case .denied:
                 HudStatusWord(.off(), "Off")
                 openButton
-            case .notAsked:
+            case .notDetermined:
                 HudStatusWord(.dim, "Not asked")
                 HudButton("Allow", size: .small, action: onAllow)
                     .accessibilityLabel("Allow notifications")
-            case .unknown:
+            case .checking, .unavailable:
                 openButton
                 HudButton("Allow", size: .small, action: onAllow)
                     .accessibilityLabel("Allow notifications")

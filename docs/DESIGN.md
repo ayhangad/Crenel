@@ -79,12 +79,13 @@ görünür kalır (hayalet). Böylece boş bir gösterge bile şeklini korur.
 
    | Stil | Boyut ve ağırlık | Kullanım |
    | --- | --- | --- |
-   | hero | 17 / 600, −0.012em | odaktaki etkinlik, detay başlığı |
+   | hero | 18 / 600, −0.012em | odaktaki etkinlik, detay başlığı |
    | title | 15 / 600, −0.006em | kart ve sonuç başlığı |
    | body | 13 / 500 | satır başlığı |
-   | label | 12.5 / 500 | sekme, buton, grup başlığı |
-   | meta | 11.5 / 400, ink-3 | ikinci satır |
-   | micro | 10 / 500, ink-4 | ölçek etiketi, birim altı |
+   | label | 12.5 / 500 | sekme, buton |
+   | section | 12 / 500, ink-3 | bölüm / grup başlığı |
+   | meta | 12 / 400, ink-3 | ikinci satır |
+   | micro | 10.5 / 500, ink-4 | ölçek etiketi, birim altı |
    | unit | 11 / 500, ink-3 | segment sayının yanındaki birim ("min", "left", "%") |
    | read | 13 / 400, satır 1.6 | özet, transkript |
 
@@ -105,7 +106,7 @@ görünür kalır (hayalet). Böylece boş bir gösterge bile şeklini korur.
 | Şekil | Anlamı | Renk | Örnek |
 | --- | --- | --- | --- |
 | üçgen, içi oyulmuş `!` (`s-err`) | bozuldu, başarısız | kırmızı | transkripsiyon başarısız, ses akışı koptu, takvim yenilenemedi |
-| elmas, içi oyulmuş `!` (`s-warn`) | senden bir şey bekliyor | amber (gecikmişse kırmızı) | davet, not yok, Meet sekmesine tıkla, kurtarılan kayıtlar, mute okunamadı |
+| elmas, içi oyulmuş `!` (`s-warn`) | senden bir şey bekliyor | amber (gecikmişse kırmızı) | davet, not yok, kurtarılan kayıtlar, mute okunamadı |
 | sekizgen, içi oyulmuş çubuk (`s-off`) | sistem izni kapalı | amber; kayıt engelleniyorsa kırmızı | Access off, Denied, Input Monitoring kapalı |
 | koşan üç hücre (`.busy`) | çalışıyor | amber, ışık 1.05 sn'de bir tur | Processing satırları, transkript hazırlanıyor |
 | kum saati (`s-wait`) | sırada | ink-3 | transkripsiyon için bekliyor |
@@ -145,12 +146,14 @@ butonu yoktur.
   2. Sıra soldan sağa: danger · secondary · primary. Danger ile primary arasında her
      zaman bir secondary ya da boşluk bulunur.
   3. Vazgeçme butonu `esc`, birincil `↩` taşır. Başka kısayollar kendi tuşunu taşır
-     (`⌘J`, `⌘R`, `⌘Z`, `⇧⌘C`).
+     (`⌘J`, `⌘R`, `⌘Z`, `⇧⌘C`). Kaydı veya işlemeyi durduran butonlar (Starting the
+     recording › Cancel, İşleme › Stop) `esc` değil `⌘.` taşır. Açık notch'ta Esc önce
+     paneldeki `esc` butonuna gider; yoksa notch'u kapatır.
   4. Tek eylemli boş durumlarda düzeltme butonu cümlenin altında değil, satırın sağ
      ucunda ve dikey ortadadır.
   5. Notch'taki konsol (`.console`, 44 pt, yarıçap 13, beyaz %4.5 → %2.5): toplantı
      yaklaşınca kahramanın altında açılır. Solda lambalı durum ("Crenel will ask to record
-     when it starts", "Not being recorded", Meet köprüsü), sağda **Record ⌘R** (secondary)
+     when it starts", "Not being recorded"), sağda **Record ⌘R** (secondary)
      ve **Join ⌘J** (primary).
 
 ## Uygulama ikonu
@@ -401,7 +404,7 @@ satırın ya da göstergenin yerini alırlar. Başka yüzeylere yayılmaları ge
   - Altında canlı istasyonun ayrıntısı vardır: yükleme yüzdesi segmentle, belirsiz
     süreler tarayıcıyla gösterilir.
 - **İşleme.** Altta eylem satırı bulunur: solda "The audio is already safe on this Mac",
-  sağda Stop `esc`.
+  sağda Stop `⌘.`.
 - **Sonuç.** Üç okuma tek bir kuyuda durur (süre · konuşmacı · sana düşen). Eylem
   satırında solda "Kept in Recordings", sağda Done `esc` · **Open notes ↩** bulunur.
   Hatada: Recordings · **Try again ↩**.
@@ -534,6 +537,8 @@ detay sayfası (`#121211`, bir kat yukarıda, yarıçap 14).
 
 - Prototip: tarayıcıda açılır, sağdaki menüden her duruma gidilir. `[`/`]` ile adım
   atılır; Flows bir senaryoyu oynatır.
-- Swift render'ları: `touch /tmp/CrenelExportUIAudit` sonrası
-  `CrenelDesignGalleryTests` ve `DesktopWorkspaceTests` çalıştırılırsa `artifacts/ui-audit/`
-  altına yazılır.
+- Swift render'ları: `touch /tmp/CrenelExportUIAudit` sonrası galeri testleri
+  (`CrenelDesignGalleryTests`, `HudFoundationGalleryTests`, `NotchShellGalleryTests`,
+  `TodaySurfaceGalleryTests`, `RecordingsGalleryTests`, `TasksGalleryTests`,
+  `DesktopGalleryTests`, `SettingsGalleryTests`, `AgentWindowGalleryTests`) ve
+  `DesktopWorkspaceTests` çalıştırılırsa `artifacts/ui-audit/` altına yazılır.

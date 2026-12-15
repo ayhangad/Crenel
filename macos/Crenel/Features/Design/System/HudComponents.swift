@@ -371,12 +371,9 @@ struct HudDateTile: View {
     }
 
     private var word: String {
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        if case .day(.weekday) = content { formatter.dateFormat = "EEE" } else { formatter.dateFormat = "MMM" }
-        return formatter.string(from: date)
+        let format: String
+        if case .day(.weekday) = content { format = "EEE" } else { format = "MMM" }
+        return HudFormat.cached(format, date: date, calendar: calendar)
     }
 }
 
@@ -410,30 +407,48 @@ struct HudGlide: ViewModifier {
     @Binding var hovered: AnyHashable?
     let namespace: Namespace.ID
     var forced: AnyHashable?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var clearTask: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
             .background {
                 if (forced ?? hovered) == id {
-                    RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
-                        .fill(Hud.Ink.hover)
-                        .matchedGeometryEffect(id: "hud.glide", in: namespace)
+                    if reduceMotion {
+                        RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                            .fill(Hud.Ink.hover)
+                    } else {
+                        RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                            .fill(Hud.Ink.hover)
+                            .matchedGeometryEffect(id: "hud.glide", in: namespace)
+                    }
                 }
             }
             .contentShape(Rectangle())
             .onHover { inside in
+                clearTask?.cancel()
+                clearTask = nil
                 if inside {
-                    withAnimation(Hud.Motion.slab) { hovered = id }
+                    if reduceMotion {
+                        hovered = id
+                    } else {
+                        withAnimation(Hud.Motion.slab) { hovered = id }
+                    }
                 } else {
-                    // Leaving one row and entering the next arrive as two events in either
-                    // order. Clearing at once would drop the slab between them, so it fades
-                    // out and back in instead of sliding. Wait a beat: if another row took
-                    // over meanwhile, there is nothing to clear.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-                        guard hovered == id else { return }
-                        withAnimation(Hud.Motion.slab) { hovered = nil }
+                    clearTask = Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(60))
+                        guard !Task.isCancelled, hovered == id else { return }
+                        if reduceMotion {
+                            hovered = nil
+                        } else {
+                            withAnimation(Hud.Motion.slab) { hovered = nil }
+                        }
                     }
                 }
+            }
+            .onDisappear {
+                clearTask?.cancel()
+                clearTask = nil
             }
     }
 }
@@ -630,8 +645,11 @@ struct HudToggleStyle: ToggleStyle {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits([.isButton, .isToggle])
         .accessibilityValue(Text(configuration.isOn ? "On" : "Off"))
+        .accessibilityAction {
+            configuration.isOn.toggle()
+        }
     }
 }
 
@@ -639,6 +657,7 @@ struct HudToggleStyle: ToggleStyle {
 struct HudSwitch: View {
     let isOn: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -654,7 +673,7 @@ struct HudSwitch: View {
         }
         .frame(width: 32, height: 18)
         .opacity(isEnabled ? 1 : 0.4)
-        .animation(Hud.Motion.toggle, value: isOn)
+        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: isOn)
         .contentShape(Capsule())
     }
 }
@@ -880,6 +899,7 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
     let items: [(value: Value, title: String)]
     @Binding var selection: Value
     @ViewBuilder var leading: (Value) -> Leading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered: Value?
 
     init(items: [(value: Value, title: String)], selection: Binding<Value>, @ViewBuilder leading: @escaping (Value) -> Leading) {
@@ -912,7 +932,7 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(white: 1, opacity: 0.04)))
-        .animation(Hud.Motion.hover, value: selection)
+        .animation(reduceMotion ? nil : Hud.Motion.hover, value: selection)
     }
 }
 
@@ -974,6 +994,7 @@ struct HudAnnunciator<Value: Hashable>: View {
     let items: [Item]
     @Binding var selection: Value
     @State private var hovered: Value?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 14) {
@@ -999,8 +1020,8 @@ struct HudAnnunciator<Value: Hashable>: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .animation(Hud.Motion.toggle, value: selection)
-        .animation(Hud.Motion.toggle, value: hovered)
+        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: selection)
+        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: hovered)
     }
 }
 
@@ -1199,11 +1220,47 @@ struct HudEarsLayout: Layout {
 // MARK: - Formatting
 
 enum HudFormat {
-    static func clock(_ date: Date) -> String {
+    private static let formatterLock = NSLock()
+    nonisolated(unsafe) private static var formatters: [String: DateFormatter] = [:]
+
+    static func cached(_ format: String, date: Date, calendar: Calendar = .current) -> String {
+        let locale = AppLanguage.locale
+        let key = "\(format)|\(locale.identifier)|\(calendar.timeZone.identifier)|\(calendar.identifier)"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let existing = formatters[key] {
+            return existing.string(from: date)
+        }
         let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.dateFormat = "HH:mm"
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = format
+        if formatters.count >= 64 { formatters.removeAll(keepingCapacity: true) }
+        formatters[key] = formatter
         return formatter.string(from: date)
+    }
+
+    static func cachedTemplate(_ template: String, date: Date, calendar: Calendar = .current) -> String {
+        let locale = AppLanguage.locale
+        let key = "tpl|\(template)|\(locale.identifier)|\(calendar.timeZone.identifier)|\(calendar.identifier)"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let existing = formatters[key] {
+            return existing.string(from: date)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        if formatters.count >= 64 { formatters.removeAll(keepingCapacity: true) }
+        formatters[key] = formatter
+        return formatter.string(from: date)
+    }
+
+    static func clock(_ date: Date) -> String {
+        cached("HH:mm", date: date)
     }
 
     /// "Today", "Tomorrow", or a short weekday and day ("Tue 17").
@@ -1213,10 +1270,7 @@ enum HudFormat {
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) {
             return String(localized: "Tomorrow")
         }
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.dateFormat = "EEE d"
-        return formatter.string(from: date)
+        return cached("EEE d", date: date, calendar: calendar)
     }
 
     /// Time left as segment text: "2h 37m", "45m". The gap is `HudSegmentArt.thinSpace`.

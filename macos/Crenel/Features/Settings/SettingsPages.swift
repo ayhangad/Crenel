@@ -13,36 +13,53 @@ extension SettingsView {
             SettingsGroup("Startup") {
                 SettingsRow(glyph: .sun, title: "Open at login",
                             detail: Text("Crenel sits in the notch from the moment you log in")) {
-                    SettingsToggle("Open at login", isOn: $launchAtLogin)
+                    SettingsToggle("Open at login", isOn: generalBinding($launchAtLogin))
+                        .disabled(isLoadingGeneralSettings)
                 }
             }
 
             SettingsGroup("Storage") {
                 SettingsRow(glyph: .archive, title: "Keep meetings",
                             detail: Text("Older meetings are deleted with their audio")) {
-                    HudSelect(selection: $retentionDays, options: [
+                    if isSavingGeneralSettings { HudSpinner() }
+                    HudSelect(selection: retentionBinding, options: [
                         (nil as Int?, "Forever"), (7 as Int?, "7 days"), (30 as Int?, "30 days"), (90 as Int?, "90 days")
                     ])
+                    .disabled(isLoadingGeneralSettings)
                     .accessibilityLabel("Keep meetings")
                 }
+                SettingsMessage(message: generalMessage, failed: generalFailed)
             }
         }
+    }
 
-        HudActions {
-            if isSavingGeneralSettings {
-                HudSpinner()
-            } else if let generalMessage {
-                HudStatusWord(generalFailed ? .err : .ok, generalMessage)
+    /// A general control: stores the value, then saves the page immediately.
+    private func generalBinding<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: { binding.wrappedValue = $0; saveGeneralSettings() }
+        )
+    }
+
+    /// Keep meetings: a shorter period deletes meetings at once, so it asks first.
+    private var retentionBinding: Binding<Int?> {
+        Binding(
+            get: { retentionDays },
+            set: { newValue in
+                if let days = newValue, Self.retentionShortens(from: savedGeneral.meetingRetentionPolicy.days, to: days) {
+                    pendingRetentionDays = days
+                    showsRetentionConfirmation = true
+                } else {
+                    retentionDays = newValue
+                    saveGeneralSettings()
+                }
             }
-        } buttons: {
-            HudButton("Save", key: "⌘S", kind: .primary, action: saveGeneralSettings)
-                .keyboardShortcut("s", modifiers: .command)
-                .disabled(isLoadingGeneralSettings || isSavingGeneralSettings)
-                .accessibilityLabel("Save changes")
-        }
-        // The key ends on the card's control line.
-        .padding(.horizontal, Hud.Layout.edge)
-        .settingsStagger(2)
+        )
+    }
+
+    static func retentionShortens(from saved: Int?, to days: Int) -> Bool {
+        guard let saved else { return true }
+        return days < saved
     }
 
     // MARK: Calendar (`s-calendar-*`)
@@ -197,18 +214,11 @@ extension SettingsView {
                         .disabled(isLoadingMicrophones || isSavingMicrophone || availableMicrophones.isEmpty)
                         .accessibilityLabel("Recording mic")
                 }
-                SettingsRow(title: "Level", detail: levelDetail) {
-                    HudCapacityScale(level: liveMicLevel ?? micLevelTest.level, isOff: !canTestMicLevel)
-                        .frame(width: 232)
-                        .opacity(canTestMicLevel ? 1 : 0.5)
-                }
-                .accessibilityElement(children: .combine)
-                .disabled(!canTestMicLevel)
-                // Only while this page is on screen, and never when Crenel is already listening.
-                .onChange(of: micLevelTestKey, initial: true) { _, key in
-                    if let key { micLevelTest.start(deviceID: key.deviceID) } else { micLevelTest.stop() }
-                }
-                .onDisappear { micLevelTest.stop() }
+                SettingsMicLevelRow(
+                    availableMicrophones: availableMicrophones,
+                    selectedMicrophoneID: selectedMicrophoneID,
+                    isLoadingMicrophones: isLoadingMicrophones
+                )
                 SettingsMessage(message: microphoneSettingsMessage, failed: microphoneSettingsFailed)
             }
 
@@ -269,12 +279,15 @@ extension SettingsView {
                 }
                 SettingsRow(glyph: .screenshot, title: "Screenshots",
                             detail: Text("The camera in the notch while recording")) {
-                    if CGPreflightScreenCaptureAccess() {
+                    if screenRecordingGranted {
                         HudStatusWord(.ok, "Allowed")
                     } else {
                         HudStatusWord(.off(), "Asks on first use")
-                        HudButton("Allow", size: .small) { _ = CGRequestScreenCaptureAccess() }
-                            .accessibilityLabel("Allow Screen Recording")
+                        HudButton("Allow", size: .small) {
+                            _ = CGRequestScreenCaptureAccess()
+                            screenRecordingGranted = CGPreflightScreenCaptureAccess()
+                        }
+                        .accessibilityLabel("Allow Screen Recording")
                     }
                 }
             }
@@ -301,39 +314,6 @@ extension SettingsView {
             options.append((selectedMicrophoneID, "Selected mic not connected"))
         }
         return options
-    }
-
-    /// The level test needs mic access (it never asks) and a connected mic.
-    private var canTestMicLevel: Bool {
-        appState.audioCapturePermissions.microphone == .authorized
-            && (!availableMicrophones.isEmpty || isLoadingMicrophones)
-    }
-
-    /// The mic the level test listens to; nil when it should not run.
-    private var micLevelTestKey: MicLevelTestKey? {
-        guard canTestMicLevel, liveMicLevel == nil, !isLoadingMicrophones else { return nil }
-        return MicLevelTestKey(deviceID: selectedMicrophoneID)
-    }
-
-    private var levelDetail: Text {
-        if appState.audioCapturePermissions.microphone != .authorized {
-            return Text("Allow the microphone to test")
-        }
-        if !canTestMicLevel { return Text("No mic connected") }
-        if liveMicLevel != nil { return Text("Live") }
-        if micLevelTest.status == .unavailable { return Text("Can’t open this mic") }
-        return Text("Speak to test")
-    }
-
-    /// The mic level, only while Crenel is already listening (a recording or dictation).
-    private var liveMicLevel: Double? {
-        if appState.meetingFlow.isRecording {
-            return Double(appState.recordingCaptureStatus.microphone.level)
-        }
-        if case .listening(_, let level) = appState.dictationState {
-            return Double(level)
-        }
-        return nil
     }
 
     // MARK: Data (`s-data`, `s-data-busy`)
@@ -409,7 +389,7 @@ extension SettingsView {
         // Tile and key on the card's content edges.
         .padding(.horizontal, Hud.Layout.edge)
         .settingsStagger(2)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private var dataReadout: [SettingsReadoutWell.Value] {
@@ -511,6 +491,64 @@ extension SettingsView {
         case .elevenLabs: Text("Meeting transcripts with speaker names · billed to you")
         case .deepgram: Text("Nova-3 transcripts with speaker names · billed to you")
         case .onDevice: Text("Apple Speech · free, audio stays on this Mac")
+        }
+    }
+}
+
+/// Isolated mic-level meter row so high-frequency level updates only redraw this row,
+/// and closing the desktop window stops the test monitor immediately.
+private struct SettingsMicLevelRow: View {
+    @EnvironmentObject private var appState: AppState
+    let availableMicrophones: [MicrophoneDevice]
+    let selectedMicrophoneID: String?
+    let isLoadingMicrophones: Bool
+
+    @StateObject private var micLevelTest = MicrophoneLevelMonitor()
+
+    private var canTestMicLevel: Bool {
+        appState.audioCapturePermissions.microphone == .authorized
+            && (!availableMicrophones.isEmpty || isLoadingMicrophones)
+    }
+
+    private var liveMicLevel: Double? {
+        if appState.meetingFlow.isRecording {
+            return Double(appState.liveTelemetry.recordingCaptureStatus.microphone.level)
+        }
+        if case .listening = appState.dictationState {
+            return Double(appState.liveTelemetry.dictationLevel)
+        }
+        return nil
+    }
+
+    private var micLevelTestKey: MicLevelTestKey? {
+        guard canTestMicLevel, liveMicLevel == nil, !isLoadingMicrophones else { return nil }
+        return MicLevelTestKey(deviceID: selectedMicrophoneID)
+    }
+
+    private var levelDetail: Text {
+        if appState.audioCapturePermissions.microphone != .authorized {
+            return Text("Allow the microphone to test")
+        }
+        if !canTestMicLevel { return Text("No mic connected") }
+        if liveMicLevel != nil { return Text("Live") }
+        if micLevelTest.status == .unavailable { return Text("Can’t open this mic") }
+        return Text("Speak to test")
+    }
+
+    var body: some View {
+        SettingsRow(title: "Level", detail: levelDetail) {
+            HudCapacityScale(level: liveMicLevel ?? micLevelTest.level, isOff: !canTestMicLevel)
+                .frame(width: 232)
+                .opacity(canTestMicLevel ? 1 : 0.5)
+        }
+        .accessibilityElement(children: .combine)
+        .disabled(!canTestMicLevel)
+        .onChange(of: micLevelTestKey, initial: true) { _, key in
+            if let key { micLevelTest.start(deviceID: key.deviceID) } else { micLevelTest.stop() }
+        }
+        .onDisappear { micLevelTest.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: .desktopDidClose)) { _ in
+            micLevelTest.stop()
         }
     }
 }

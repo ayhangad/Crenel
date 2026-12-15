@@ -113,24 +113,25 @@ final class AudioCapturePermissionService {
     }
 }
 
-@MainActor
 private enum SystemAudioPermissionProbe {
     static func requestAccess() async -> Bool {
-        let outputURL = FileManager.default.temporaryDirectory
-            .appending(path: "Crenel-PermissionProbe-\(UUID().uuidString).m4a")
-        let recorder = CoreAudioTapRecorder()
-        defer {
-            recorder.cancel()
-            try? FileManager.default.removeItem(at: outputURL)
-        }
+        await Task.detached(priority: .userInitiated) {
+            let outputURL = FileManager.default.temporaryDirectory
+                .appending(path: "Crenel-PermissionProbe-\(UUID().uuidString).m4a")
+            let recorder = CoreAudioTapRecorder()
+            defer {
+                recorder.cancel()
+                try? FileManager.default.removeItem(at: outputURL)
+            }
 
-        do {
-            try recorder.prepare(outputURL: outputURL)
-            try recorder.start()
-            try await Task.sleep(for: .milliseconds(150))
-            return true
-        } catch {
-            return false
-        }
+            do {
+                try recorder.prepare(outputURL: outputURL)
+                try recorder.start()
+                try await Task.sleep(for: .milliseconds(150))
+                return true
+            } catch {
+                return false
+            }
+        }.value
     }
 }

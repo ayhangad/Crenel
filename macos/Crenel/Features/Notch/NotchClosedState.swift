@@ -374,11 +374,7 @@ enum NotchClosedText {
 
     /// "Wed" — the day word beside a start time on another day.
     static func dayWord(_ date: Date, calendar: Calendar = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.calendar = calendar
-        formatter.dateFormat = "EEE"
-        return formatter.string(from: date)
+        HudFormat.cached("EEE", date: date, calendar: calendar)
     }
 
     /// The ready strip's sentence: "Notes and 3 action items", "Notes and 1 action item",

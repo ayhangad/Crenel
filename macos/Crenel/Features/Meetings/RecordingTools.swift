@@ -197,7 +197,7 @@ private struct RecordingEditor: View {
                             }
                             event = item
                         } label: {
-                            Text(verbatim: "\(item.startDate.formatted(date: .omitted, time: .shortened))  \(item.title)")
+                            Text(verbatim: "\(item.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))  \(item.title)")
                         }
                     }
                 } label: {
@@ -209,7 +209,7 @@ private struct RecordingEditor: View {
                 }
             }
             if let event {
-                Text(verbatim: event.startDate.formatted(date: .abbreviated, time: .shortened)).hud(.meta)
+                Text(verbatim: event.startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.locale))).hud(.meta)
             }
             if !loading && (choices ?? []).isEmpty {
                 Text(choices == nil ? "Enable Calendar access in Settings to link an event." : "No events for this day.")
@@ -241,7 +241,7 @@ private struct RecordingEditor: View {
                             })) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: item.title).lineLimit(1)
-                                    Text(verbatim: item.startedAt.formatted(date: .abbreviated, time: .shortened)
+                                    Text(verbatim: item.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.locale))
                                          + " · " + TranscriptTextFormatter.timestamp(item.duration)).hud(.meta)
                                 }
                             }.toggleStyle(.checkbox)

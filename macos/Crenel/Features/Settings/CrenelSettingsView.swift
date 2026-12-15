@@ -168,11 +168,18 @@ struct DictationSettingsView: View {
     }
 
     private func addTerm() {
-        let term = newTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty, !model.preferences.dictationVocabulary.contains(term) else { return }
-        model.preferences.dictationVocabulary.append(String(term.prefix(60)))
+        let terms = newTerm
+            .split(separator: ",")
+            .map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60)) }
+            .filter { !$0.isEmpty }
+        guard !terms.isEmpty else { return }
+        var added = false
+        for term in terms where !model.preferences.dictationVocabulary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) {
+            model.preferences.dictationVocabulary.append(term)
+            added = true
+        }
         newTerm = ""
-        model.save(actions)
+        if added { model.save(actions) }
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<CrenelPreferences, Value>) -> Binding<Value> {
@@ -534,6 +541,7 @@ struct SettingsWordChips: View {
 private struct SettingsWordChip: View {
     let item: String
     let onRemove: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
     var body: some View {
@@ -552,7 +560,7 @@ private struct SettingsWordChip: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
         .accessibilityLabel("Remove \(item)")
     }
 }

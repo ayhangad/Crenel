@@ -358,10 +358,14 @@ final class RecordingCoordinator {
             create: true
         )
         let temporaryRoot = applicationSupport
-            .appending(path: "Crenel", directoryHint: .isDirectory)
+            .appending(path: AppStorageLayout.defaultFolderName, directoryHint: .isDirectory)
             .appending(path: "Temporary", directoryHint: .isDirectory)
         let directory = temporaryRoot.appending(path: sessionID.uuidString, directoryHint: .isDirectory)
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         return directory
     }
 

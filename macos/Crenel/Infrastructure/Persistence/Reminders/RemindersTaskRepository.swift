@@ -1,5 +1,19 @@
 import Foundation
 
+enum TaskSidecarError: LocalizedError, Equatable {
+    case unsupportedSchema(Int)
+    case corruptStore
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedSchema(let version):
+            "Unsupported task metadata version (\(version))."
+        case .corruptStore:
+            "Task metadata file couldn’t be read."
+        }
+    }
+}
+
 /// Local JSON next to the task store holding Crenel-only metadata for reminders.
 actor TaskSidecarFile {
     struct Document: Codable, Equatable {
@@ -33,24 +47,59 @@ actor TaskSidecarFile {
 
     func load() -> Document {
         if let cached { return cached }
-        let document: Document
-        if let data = try? Data(contentsOf: url),
-           let decoded = try? JSONDecoder().decode(Document.self, from: data) {
-            document = decoded
-        } else {
-            document = Document()
+        do {
+            return try loadStrict()
+        } catch {
+            AppLogger.persistenceFailed(operation: "load-task-sidecar", error: error)
+            return Document()
         }
-        cached = document
-        return document
+    }
+
+    private func loadStrict() throws -> Document {
+        if let cached { return cached }
+        guard fileManager.fileExists(atPath: url.path) else {
+            let empty = Document()
+            cached = empty
+            return empty
+        }
+        let data = try Data(contentsOf: url)
+        do {
+            let decoded = try JSONDecoder().decode(Document.self, from: data)
+            guard decoded.schemaVersion <= Document.currentSchemaVersion else {
+                throw TaskSidecarError.unsupportedSchema(decoded.schemaVersion)
+            }
+            cached = decoded
+            return decoded
+        } catch let error as TaskSidecarError {
+            throw error
+        } catch {
+            let backup = url.deletingLastPathComponent().appending(path: "reminders-sidecar.corrupt.json")
+            if !fileManager.fileExists(atPath: backup.path) {
+                try? AppStorageLayout.writePrivateData(data, to: backup, fileManager: fileManager)
+            }
+            throw TaskSidecarError.corruptStore
+        }
     }
 
     func update(_ change: (inout Document) -> Void) throws {
-        var document = load()
+        var document: Document
+        do {
+            document = try loadStrict()
+        } catch TaskSidecarError.corruptStore {
+            // The unreadable file was copied to reminders-sidecar.corrupt.json; start over
+            // instead of locking Reminders out on every launch.
+            document = Document()
+        }
         change(&document)
-        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let directory = url.deletingLastPathComponent()
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(document).write(to: url, options: .atomic)
+        try AppStorageLayout.writePrivateData(encoder.encode(document), to: url, fileManager: fileManager)
         cached = document
     }
 }
@@ -88,6 +137,19 @@ actor RemindersTaskRepository: TaskRepository {
     private var resetGeneration: UInt64 = 0
     private var migration: Task<Int, Error>?
     private var migrationSequence: UInt64 = 0
+    private var writeTail: Task<Void, Never>?
+
+    private func serialized<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        let previous = writeTail
+        let task = Task<T, Error> {
+            await previous?.value
+            return try await operation()
+        }
+        writeTail = Task<Void, Never> {
+            _ = await task.result
+        }
+        return try await task.value
+    }
 
     func reset() async throws {
         resetGeneration &+= 1
@@ -145,6 +207,12 @@ actor RemindersTaskRepository: TaskRepository {
     }
 
     func save(_ task: TaskItem) async throws {
+        try await serialized {
+            try await self.performSave(task)
+        }
+    }
+
+    private func performSave(_ task: TaskItem) async throws {
         let generation = resetGeneration
         let list = try await resolvedList()
         let knownIdentifier = task.reminderIdentifier ?? reminderIDsByTaskID[task.id]
@@ -173,6 +241,12 @@ actor RemindersTaskRepository: TaskRepository {
     }
 
     func delete(id: UUID) async throws {
+        try await serialized {
+            try await self.performDelete(id: id)
+        }
+    }
+
+    private func performDelete(id: UUID) async throws {
         let generation = resetGeneration
         if reminderIDsByTaskID[id] == nil {
             _ = try await loadAll()
@@ -206,11 +280,20 @@ actor RemindersTaskRepository: TaskRepository {
 
     private func importLocalTasks(from local: any TaskRepository, generation: UInt64) async throws -> Int {
         let document = await sidecar.load()
-        // An older completed migration recorded task identity in its entries.
-        let imported = document.migratedTaskIDs ?? (document.migratedLocalStore
-            ? Set(document.entries.values.map(\.taskID)) : [])
+        let localTasks = try await local.loadAll()
+        // Upgrading from a v1 sidecar (migratedLocalStore == true, migratedTaskIDs == nil):
+        // tasks already present in the local backup were migrated in v1; treating all of them
+        // as already migrated prevents resurrecting tasks the user deleted in Reminders.
+        let imported: Set<UUID>
+        if let recorded = document.migratedTaskIDs {
+            imported = recorded
+        } else if document.migratedLocalStore {
+            imported = Set(document.entries.values.map(\.taskID)).union(localTasks.map(\.id))
+        } else {
+            imported = []
+        }
         let cutoff = now().addingTimeInterval(-historyWindow)
-        let candidates = try await local.loadAll().filter { task in
+        let candidates = localTasks.filter { task in
             !imported.contains(task.id) && !task.isArchived && (!task.isCompleted || (task.completedAt ?? .distantPast) >= cutoff)
         }
         if !candidates.isEmpty {
@@ -221,21 +304,29 @@ actor RemindersTaskRepository: TaskRepository {
                 reminderIDsByTaskID[entry.taskID] = identifier
             }
         }
+        var migratedCount = 0
         for task in candidates {
             guard generation == resetGeneration else { throw CancellationError() }
             var copy = task
             copy.reminderIdentifier = nil
             try await save(copy)
+            migratedCount += 1
+            // Checkpoint each migrated ID immediately so a partial failure won't re-overwrite it.
+            try await sidecar.update {
+                var migrated = $0.migratedTaskIDs ?? imported
+                migrated.insert(task.id)
+                $0.migratedTaskIDs = migrated
+            }
         }
         guard generation == resetGeneration else { throw CancellationError() }
-        if !candidates.isEmpty || document.migratedTaskIDs == nil {
+        if document.migratedTaskIDs == nil {
             try await sidecar.update {
                 var migrated = $0.migratedTaskIDs ?? imported
                 migrated.formUnion(candidates.map(\.id))
                 $0.migratedTaskIDs = migrated
             }
         }
-        return candidates.count
+        return migratedCount
     }
 
     private func resolvedList() async throws -> String {

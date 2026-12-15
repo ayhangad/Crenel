@@ -3,9 +3,21 @@ import Foundation
 protocol AppSettingsRepository: Sendable {
     func load() async throws -> AppPreferences
     func save(_ preferences: AppPreferences) async throws
+    @discardableResult
+    func update(_ transform: @Sendable (inout AppPreferences) throws -> Void) async throws -> AppPreferences
     func reset() async
     /// Sets unreadable settings aside under a recovery key so the defaults can be used again.
     func discardUnreadableSettings() async
+}
+
+extension AppSettingsRepository {
+    @discardableResult
+    func update(_ transform: @Sendable (inout AppPreferences) throws -> Void) async throws -> AppPreferences {
+        var preferences = try await load()
+        try transform(&preferences)
+        try await save(preferences)
+        return preferences
+    }
 }
 
 enum AppSettingsRepositoryError: LocalizedError, Equatable {
@@ -89,6 +101,14 @@ actor UserDefaultsAppSettingsRepository: AppSettingsRepository {
             _ = try readDocument(existing)
         }
         try write(preferences)
+    }
+
+    @discardableResult
+    func update(_ transform: @Sendable (inout AppPreferences) throws -> Void) throws -> AppPreferences {
+        var preferences = try load()
+        try transform(&preferences)
+        try write(preferences)
+        return preferences
     }
 
     private func write(_ preferences: AppPreferences) throws {

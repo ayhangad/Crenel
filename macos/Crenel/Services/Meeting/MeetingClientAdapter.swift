@@ -118,19 +118,22 @@ struct SystemAccessibilityTreeReader: AccessibilityTreeReading {
         }
 
         let application = AXUIElementCreateApplication(pid_t(processID))
+        AXUIElementSetMessagingTimeout(application, 0.25)
         let roots = elements(for: application, attribute: kAXWindowsAttribute as String)
         guard !roots.isEmpty else {
             throw AccessibilityTreeReaderError.treeUnavailable
         }
 
+        let deadline = CFAbsoluteTimeGetCurrent() + 1.0
         var result: [AccessibilityElementSnapshot] = []
         var stack = roots.reversed().map { ($0, 0) }
-        var visited: Set<CFHashCode> = []
+        var visited: Set<AXElementKey> = []
 
         while let (element, depth) = stack.popLast(),
-              result.count < maximumNodeCount {
-            let identity = CFHash(element)
-            guard visited.insert(identity).inserted else { continue }
+              result.count < maximumNodeCount,
+              CFAbsoluteTimeGetCurrent() < deadline {
+            guard visited.insert(AXElementKey(element)).inserted else { continue }
+            AXUIElementSetMessagingTimeout(element, 0.25)
 
             result.append(snapshot(for: element))
             guard depth < maximumDepth else { continue }
@@ -143,6 +146,22 @@ struct SystemAccessibilityTreeReader: AccessibilityTreeReading {
         }
 
         return result
+    }
+
+    private struct AXElementKey: Hashable {
+        let element: AXUIElement
+
+        init(_ element: AXUIElement) {
+            self.element = element
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(CFHash(element))
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            CFEqual(lhs.element, rhs.element)
+        }
     }
 
     private func snapshot(for element: AXUIElement) -> AccessibilityElementSnapshot {

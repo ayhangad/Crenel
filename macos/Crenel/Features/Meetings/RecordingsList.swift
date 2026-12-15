@@ -140,6 +140,14 @@ struct RecentMeetingsList: View, Equatable {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default) { onOpen(meeting) }
+        .accessibilityActions {
+            Button("Open meeting") { onOpen(meeting) }
+            if meeting.processingStatus == .failed {
+                Button("Retry processing") { onRetry(meeting) }
+            }
+            Button("Delete meeting") { onDelete(meeting) }
+        }
         .accessibilityLabel(
             [meeting.title, RecordingsFormat.date(meeting.startedAt, now: now), HudFormat.clock(meeting.startedAt),
              attention.word, detail?(meeting), RecordingsFormat.length(meeting.duration)]
@@ -168,10 +176,6 @@ struct RecordingsMonth: Identifiable, Equatable {
     let meetings: [StoredMeeting]
 
     static func groups(_ meetings: [StoredMeeting], now: Date, calendar: Calendar = .current) -> [RecordingsMonth] {
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
         var result: [RecordingsMonth] = []
         for meeting in meetings.sorted(by: { $0.startedAt > $1.startedAt }) {
             let parts = calendar.dateComponents([.year, .month], from: meeting.startedAt)
@@ -179,10 +183,8 @@ struct RecordingsMonth: Identifiable, Equatable {
             if let last = result.last, last.id == id {
                 result[result.count - 1] = RecordingsMonth(id: id, title: last.title, meetings: last.meetings + [meeting])
             } else {
-                formatter.setLocalizedDateFormatFromTemplate(
-                    calendar.isDate(meeting.startedAt, equalTo: now, toGranularity: .year) ? "MMMM" : "MMMM yyyy"
-                )
-                result.append(RecordingsMonth(id: id, title: formatter.string(from: meeting.startedAt), meetings: [meeting]))
+                let template = calendar.isDate(meeting.startedAt, equalTo: now, toGranularity: .year) ? "MMMM" : "MMMM yyyy"
+                result.append(RecordingsMonth(id: id, title: HudFormat.cachedTemplate(template, date: meeting.startedAt, calendar: calendar), meetings: [meeting]))
             }
         }
         return result
@@ -256,12 +258,7 @@ enum RecordingsFormat {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return String(localized: "Yesterday")
         }
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = "EEE d"
-        return formatter.string(from: date)
+        return HudFormat.cached("EEE d", date: date, calendar: calendar)
     }
 
     /// Width of the date column of a row.
@@ -272,12 +269,8 @@ enum RecordingsFormat {
     /// The day a recording was made, as its row prints it: "25 Jul", and with the year
     /// when it is not this one ("25 Jul 25").
     static func date(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yy"
-        return formatter.string(from: date)
+        let pattern = calendar.isDate(date, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yy"
+        return HudFormat.cached(pattern, date: date, calendar: calendar)
     }
 
     /// How long a recording is, in words a glance can read: "1h 02m", "41m", "<1m".

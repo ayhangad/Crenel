@@ -27,16 +27,26 @@ struct ScreenCaptureKitScreenshotter: ScreenshotCapturing {
         // The open notch would otherwise sit on top of every screenshot.
         let crenel = content.applications.filter { $0.processID == ownProcess }
         var images: [CGImage] = []
+        var lastError: Error?
         for display in content.displays {
             let filter = SCContentFilter(display: display, excludingApplications: crenel, exceptingWindows: [])
             let configuration = SCStreamConfiguration()
             let scale = CGFloat(filter.pointPixelScale)
-            configuration.width = Int(filter.contentRect.width * scale)
-            configuration.height = Int(filter.contentRect.height * scale)
+            let width = Int(filter.contentRect.width * scale)
+            let height = Int(filter.contentRect.height * scale)
+            guard width > 0, height > 0 else { continue }
+            configuration.width = width
+            configuration.height = height
             configuration.showsCursor = false
-            images.append(try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
+            do {
+                images.append(try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration))
+            } catch {
+                lastError = error
+            }
         }
-        guard !images.isEmpty else { throw ScreenshotCaptureError.noDisplays }
+        if images.isEmpty {
+            throw lastError ?? ScreenshotCaptureError.noDisplays
+        }
         return images
     }
 }

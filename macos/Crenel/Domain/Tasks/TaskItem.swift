@@ -172,13 +172,37 @@ struct TaskItem: Identifiable, Codable, Equatable, Sendable {
             dueDate: dueDate,
             dueHasTime: dueHasTime,
             priority: priority,
-            sourceMeetingID: sourceMeetingID
+            assignee: assignee,
+            sourceMeetingID: sourceMeetingID,
+            sourceActionID: sourceActionID,
+            sourceTime: sourceTime,
+            sourceSpeakerID: sourceSpeakerID
         )
         history.setStatus(.completed, at: date)
 
         var next = self
         next.setStatus(.open, at: date)
-        let anchor = dueDate ?? calendar.startOfDay(for: date)
+        var anchor = dueDate ?? calendar.startOfDay(for: date)
+        // Fast-forward deeply overdue simple daily/weekly tasks so we never hit a small iteration cap.
+        let step = max(1, recurrence.interval)
+        let overdueDays = calendar.dateComponents([.day], from: anchor, to: date).day ?? 0
+        if overdueDays > 30 {
+            switch recurrence.frequency {
+            case .daily:
+                let jumps = (overdueDays / step) * step
+                if let jumped = calendar.date(byAdding: .day, value: jumps, to: anchor) {
+                    anchor = jumped
+                }
+            case .weekly:
+                let strideDays = step * 7
+                let jumps = (overdueDays / strideDays) * step
+                if jumps > 0, let jumped = calendar.date(byAdding: .weekOfYear, value: jumps, to: anchor) {
+                    anchor = jumped
+                }
+            case .monthly, .yearly:
+                break
+            }
+        }
         var nextDue = recurrence.nextOccurrence(after: anchor, calendar: calendar)
         // An overdue recurring task jumps to its first occurrence after the completion:
         // after today for day-based tasks, after the completion moment for timed ones.
@@ -231,7 +255,7 @@ struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         completedAt = status == .completed ? (legacyCompletedAt ?? createdAt) : nil
         archivedAt = try container.decodeIfPresent(Date.self, forKey: .archivedAt)
         dueDate = try container.decodeIfPresent(Date.self, forKey: .dueDate)
-        dueHasTime = try container.decodeIfPresent(Bool.self, forKey: .dueHasTime) ?? false
+        dueHasTime = dueDate == nil ? false : (try container.decodeIfPresent(Bool.self, forKey: .dueHasTime) ?? false)
         recurrence = try container.decodeIfPresent(TaskRecurrence.self, forKey: .recurrence)
         priority = try container.decodeIfPresent(TaskPriority.self, forKey: .priority) ?? .none
         sortOrder = try container.decodeIfPresent(Double.self, forKey: .sortOrder)

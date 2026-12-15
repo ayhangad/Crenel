@@ -148,6 +148,9 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
             }
         } catch let error as RecordingCaptureError {
             throw error
+        } catch let error as NSError where error.domain == NSOSStatusErrorDomain
+            && error.code == 1_718_449_215 { // kAudioFormatUnsupportedDataFormatError ('fmt?')
+            throw RecordingCaptureError.sourceFailed(.systemAudio, "System audio output format isn’t supported.")
         } catch {
             throw RecordingCaptureError.systemAudioPermissionDenied
         }
@@ -259,6 +262,8 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
         // still closes its file; the mixer validates it before replacing anything.
         try? recorder.stop()
         self.recorder = nil
+        // A write error is reported while recording, but the segment is kept: one dropped
+        // buffer must not throw away the whole call. The mixer validates the file before use.
         guard recorder.capturedFrameCount > 0 else {
             try? FileManager.default.removeItem(at: activeURL)
             return

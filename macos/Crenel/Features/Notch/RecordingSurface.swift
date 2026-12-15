@@ -46,7 +46,9 @@ struct RecordingSurface: View {
     var onDelete: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hudVisibility) private var hudVisibility
     @State private var appeared = false
+    @State private var showsScreenshotSaved = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -95,10 +97,9 @@ struct RecordingSurface: View {
                     }
                     .accessibilityElement(children: .combine)
                 } else if screenshotCount > 0 {
-                    savedClock { showsSaved in
                     HStack(spacing: 12) {
-                        HudIcon(.screenshot).foregroundStyle(showsSaved ? Hud.Ink.ok : Hud.Ink.ink3)
-                        if showsSaved {
+                        HudIcon(.screenshot).foregroundStyle(showsScreenshotSaved ? Hud.Ink.ok : Hud.Ink.ink3)
+                        if showsScreenshotSaved {
                             Text("Screenshot saved").hudTrimmed(.meta, Hud.Ink.ok)
                         }
                         Text(screenshotCount == 1 ? "1 screenshot, linked in the transcript" : "\(screenshotCount) screenshots, linked in the transcript")
@@ -106,7 +107,6 @@ struct RecordingSurface: View {
                         Spacer(minLength: 0)
                     }
                     .accessibilityElement(children: .combine)
-                    }
                 }
                 ForEach(warnings) { warning in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -127,6 +127,21 @@ struct RecordingSurface: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear { appeared = true }
+        .task(id: screenshotSavedAt) {
+            guard let screenshotSavedAt else {
+                showsScreenshotSaved = false
+                return
+            }
+            let remaining = 2.0 - Date().timeIntervalSince(screenshotSavedAt)
+            guard remaining > 0 else {
+                showsScreenshotSaved = false
+                return
+            }
+            showsScreenshotSaved = true
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled else { return }
+            showsScreenshotSaved = false
+        }
     }
 
     // MARK: Header
@@ -161,14 +176,12 @@ struct RecordingSurface: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .hudBleed(Hud.Ink.live)
 
-            savedClock { showsSaved in
-                HudKnob(.screenshot, tint: showsSaved ? Hud.Ink.ok : Hud.Ink.ink2, small: true,
-                        help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
-                    .scaleEffect(showsSaved && !reduceMotion ? 1.08 : 1)
-                    .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsSaved)
-                    .accessibilityLabel("Take screenshot")
-            }
-            .disabled(isPaused)
+            HudKnob(.screenshot, tint: showsScreenshotSaved ? Hud.Ink.ok : Hud.Ink.ink2, small: true,
+                    help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
+                .scaleEffect(showsScreenshotSaved && !reduceMotion ? 1.08 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsScreenshotSaved)
+                .accessibilityLabel("Take screenshot")
+                .disabled(isPaused)
             if let microphone {
                 microphoneKnob(microphone).disabled(isPaused)
             }
@@ -183,26 +196,13 @@ struct RecordingSurface: View {
         }
     }
 
-    /// Whether a screenshot saved in the last two seconds, re-checked twice a second.
-    @ViewBuilder
-    private func savedClock<Content: View>(@ViewBuilder _ content: @escaping (Bool) -> Content) -> some View {
-        if let screenshotSavedAt {
-            TimelineView(.periodic(from: screenshotSavedAt, by: 0.5)) { context in
-                let age = max(context.date, Date()).timeIntervalSince(screenshotSavedAt)
-                content(age < 2)
-            }
-        } else {
-            content(false)
-        }
-    }
-
-    /// The elapsed time, ticking once a second unless the clock is fixed.
+    /// The elapsed time, ticking once a second unless the clock is fixed or tab is hidden.
     @ViewBuilder
     private func clock<Content: View>(@ViewBuilder _ content: @escaping (TimeInterval) -> Content) -> some View {
         if let now {
             VStack(alignment: .leading, spacing: Hud.Layout.block) { content(max(0, now.timeIntervalSince(startedAt))) }
         } else {
-            TimelineView(.periodic(from: startedAt, by: 1)) { context in
+            TimelineView(HudPausableSchedule(from: startedAt, by: 1, paused: hudVisibility?.isHidden == true)) { context in
                 VStack(alignment: .leading, spacing: Hud.Layout.block) { content(max(0, context.date.timeIntervalSince(startedAt))) }
             }
         }

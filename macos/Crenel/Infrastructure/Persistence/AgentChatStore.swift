@@ -38,10 +38,28 @@ actor AgentChatStore {
 
     func save(_ chat: AgentChat) async throws {
         let folder = await folder(for: chat.meetingID)
-        // Only into a meeting that still exists.
-        guard fileManager.fileExists(atPath: folder.deletingLastPathComponent().path) else { return }
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try encoder.encode(chat).write(to: folder.appending(path: "\(chat.id.uuidString).json"), options: .atomic)
+        let meetingFolder = folder.deletingLastPathComponent()
+        // Only into a meeting that still exists; never recreate a deleted meeting folder.
+        guard fileManager.fileExists(atPath: meetingFolder.path) else { return }
+        if !fileManager.fileExists(atPath: folder.path) {
+            do {
+                try fileManager.createDirectory(
+                    at: folder,
+                    withIntermediateDirectories: false,
+                    attributes: [.posixPermissions: 0o700]
+                )
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                // Meeting directory was deleted concurrently.
+                return
+            } catch let error as CocoaError where error.code == .fileWriteFileExists {
+                // Another save created `chats/` concurrently.
+            }
+        }
+        try AppStorageLayout.writePrivateData(
+            encoder.encode(chat),
+            to: folder.appending(path: "\(chat.id.uuidString).json"),
+            fileManager: fileManager
+        )
     }
 
     func delete(_ chat: AgentChat) async throws {

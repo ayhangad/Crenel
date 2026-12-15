@@ -41,8 +41,7 @@ struct SettingsView: View {
     var crenelSettings = CrenelSettingsActions()
 
     @StateObject var crenel = CrenelSettingsModel()
-    /// Recording › Level: the selected mic, live while that page is on screen.
-    @StateObject var micLevelTest = MicrophoneLevelMonitor()
+    @State var screenRecordingGranted = CGPreflightScreenCaptureAccess()
 
     @State var category = SettingsCategory.general
     @State var query = ""
@@ -64,6 +63,8 @@ struct SettingsView: View {
 
     @State var isDeletingAllData = false
     @State var showsDeleteAllDataConfirmation = false
+    @State var pendingRetentionDays: Int?
+    @State var showsRetentionConfirmation = false
     @State var dataMessage: String?
     @State var dataFailed = false
     @State var dataFolder: SettingsDataFolder?
@@ -199,6 +200,7 @@ struct SettingsView: View {
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         .onAppear {
+            screenRecordingGranted = CGPreflightScreenCaptureAccess()
             onRefreshPermissions()
             Task {
                 async let general = onLoadGeneralSettings()
@@ -210,6 +212,9 @@ struct SettingsView: View {
                 await crenel.load(crenelSettings)
                 await loadDataFolder()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            screenRecordingGranted = CGPreflightScreenCaptureAccess()
         }
         .onChange(of: appState.availableMicrophones) { _, devices in
             availableMicrophones = devices
@@ -224,6 +229,15 @@ struct SettingsView: View {
             Button("Delete permanently", role: .destructive) { deleteAllData() }
         } message: {
             Text("Meetings, audio, transcripts, tasks on this Mac, settings, and the ElevenLabs, Deepgram, OpenAI and Anthropic keys in Keychain will be permanently deleted. Tasks in Apple Reminders stay. This can’t be undone.")
+        }
+        .alert("Delete older meetings?", isPresented: $showsRetentionConfirmation, presenting: pendingRetentionDays) { days in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete older meetings", role: .destructive) {
+                retentionDays = days
+                saveGeneralSettings()
+            }
+        } message: { days in
+            Text("Meetings older than \(days) days are deleted now, together with their audio and transcripts. This can’t be undone.")
         }
     }
 
@@ -298,12 +312,18 @@ struct SettingsView: View {
 
     // MARK: Search
 
+    private struct SearchMatch: Identifiable, Hashable {
+        let category: SettingsCategory
+        let title: String
+        var id: String { "\(category.rawValue)|\(title)" }
+    }
+
     /// Rows whose title matches, across every section; choosing one opens its page.
     private var searchResults: some View {
         let matches = SettingsCategory.allCases.flatMap { item in
             item.searchTitles
                 .filter { $0.localizedCaseInsensitiveContains(trimmedQuery) }
-                .map { (category: item, title: $0) }
+                .map { SearchMatch(category: item, title: $0) }
         }
         return Group {
             if matches.isEmpty {
@@ -320,7 +340,7 @@ struct SettingsView: View {
                 SettingsCard {
                     VStack(alignment: .leading, spacing: 0) {
                         HudGroupHeader(title: "Results", count: matches.count, rows: .icon)
-                        ForEach(matches, id: \.title) { match in
+                        ForEach(matches) { match in
                             Button {
                                 category = match.category
                                 query = ""
@@ -338,7 +358,7 @@ struct SettingsView: View {
                                 }
                                 .hudRow(.icon)
                                 .contentShape(Rectangle())
-                                .hudGlide(AnyHashable(match.title), hovered: $hoveredResult, in: resultSpace)
+                                .hudGlide(AnyHashable(match.id), hovered: $hoveredResult, in: resultSpace)
                             }
                             .buttonStyle(.plain)
                         }
@@ -602,12 +622,13 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
         case .dictation: ["Dictation", "Input Monitoring", "Shortcut", "Mode", "Double-tap for hands-free",
                           "Language", "Speech model", "Words to know"]
         case .tasks: ["Keep tasks in", "Reminders"]
-        case .ai: ["Who writes", "Clean up dictation", "Voice commands on selected text", "Anthropic",
-                   "Transcript", "Notes", "OpenAI", "ElevenLabs", "Deepgram", "Transcript language"]
+        case .ai: ["General AI", "Provider", "Model", "Clean up dictation", "Voice commands on selected text",
+                   "Anthropic", "OpenAI", "Voice", "ElevenLabs", "Deepgram", "Transcript language"]
         case .calendar: ["Show meetings in the notch", "Heads-up", "Connection", "Accounts",
                          "Meeting notifications", "Calendars"]
         case .recording: ["Microphone", "Level", "Microphone permission", "System audio", "Mute tracking",
-                          "Report a problem", "Automatic mute", "Mute in Crenel", "Delete audio after transcript"]
+                          "Report a problem", "Automatic mute", "Mute in Crenel", "Delete audio after transcript",
+                          "Screenshots"]
         case .data: ["Data folder", "Setup", "Report a problem", "Delete all data", "Version"]
         }
     }

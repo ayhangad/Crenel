@@ -23,7 +23,8 @@ struct MeetingRetentionCleanupService: Sendable {
 
     func cleanup(
         policy: MeetingRetentionPolicy,
-        now: Date = .now
+        now: Date = .now,
+        excluding protectedIDs: Set<UUID> = []
     ) async throws -> MeetingRetentionCleanupReport {
         guard let cutoffDate = policy.cutoffDate(relativeTo: now) else {
             return .disabled
@@ -31,7 +32,7 @@ struct MeetingRetentionCleanupService: Sendable {
 
         let meetings = try await repository.loadAll()
         let expiredMeetings = meetings
-            .filter { $0.endedAt <= cutoffDate }
+            .filter { $0.endedAt <= cutoffDate && !protectedIDs.contains($0.id) }
             .sorted { $0.endedAt < $1.endedAt }
         var deletedMeetingIDs: [UUID] = []
         var failedMeetingIDs: [UUID] = []

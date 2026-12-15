@@ -104,15 +104,18 @@ meeting, tasks, dictation history and settings.
 
 ## Private by design
 
-- **On your Mac.** Recordings, transcripts, notes and tasks are stored locally. Dictation
-  runs on Apple's on-device speech model and never saves audio.
+- **On your Mac.** Recordings, transcripts, notes, meeting screenshots, Agent chats and tasks
+  are stored locally. Dictation runs on Apple's on-device speech model and never saves audio.
 - **A local tool.** Crenel can follow a detected call's mute button when its controls are
   accessible. Detection can lag or be unavailable. For private conversations, turn off the
   microphone in Crenel too. What you record, and who you tell, is up to you.
-- **Your keys, your choice.** Apple Speech
-  transcribes combined meeting audio locally. Selecting ElevenLabs or Deepgram sends that provider the audio. Apple’s model
-  processes transcript text locally. Selecting OpenAI sends text to OpenAI. Selecting Anthropic
-  or Claude Code sends it to Anthropic. Claude Code uses your existing sign-in for notes and tasks.
+- **Your keys, your choice.** Apple Speech transcribes combined meeting audio locally by
+  default. Selecting ElevenLabs or Deepgram sends that provider the audio. Apple's on-device
+  model processes transcript text locally by default. Selecting an OpenAI or Anthropic API key
+  sends transcript text (and dictation text if enabled for dictation clean-up) to that
+  provider. Selecting Claude Code or Codex uses your existing local sign-in for meeting
+  summaries and the Agent chat window (including meeting screenshots you share in Agent chat);
+  Claude Code and Codex are not used for dictation clean-up.
 - **No account, no analytics.** There is nothing to sign up for and no tracking SDK.
 - **Open source.** Every line is in this repository, under the MIT license.
 
@@ -133,13 +136,17 @@ Crenel updates itself. Updates wait until you're not on a call.
 | Input Monitoring | Listen for the fn key | No dictation shortcut |
 | Accessibility | Type at your cursor, read the call's mute state | Dictation goes to the clipboard |
 | Audio capture | Record the call's sound | Only your mic is recorded |
+| Screen Recording | Capture meeting screenshots during a call | No meeting screenshots |
+| Notifications | Remind you before meetings start | No macOS reminder banners |
 
 ## Build from source
 
-You need macOS 26, a current Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need macOS 26, a current Xcode with the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`), and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 brew install xcodegen
+cp macos/Config/Signing.local.xcconfig.example macos/Config/Signing.local.xcconfig
+# Set DEVELOPMENT_TEAM in macos/Config/Signing.local.xcconfig (or use CODE_SIGNING_ALLOWED=NO for unsigned tests)
 cd macos
 xcodegen generate
 open Crenel.xcodeproj

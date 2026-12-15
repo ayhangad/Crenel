@@ -42,7 +42,7 @@ actor FileProcessingJobRepository: ProcessingJobRepository {
             ?? fileManager.homeDirectoryForCurrentUser
                 .appending(path: "Library/Application Support", directoryHint: .isDirectory)
         layout = AppStorageLayout(
-            root: rootURL ?? defaultRoot.appending(path: "Crenel", directoryHint: .isDirectory)
+            root: rootURL ?? defaultRoot.appending(path: AppStorageLayout.defaultFolderName, directoryHint: .isDirectory)
         )
 
         let encoder = JSONEncoder()
@@ -88,7 +88,7 @@ actor FileProcessingJobRepository: ProcessingJobRepository {
         try prepare()
         try validate(jobs)
         let data = try encoder.encode(StoreDocument(jobs: jobs))
-        try data.write(to: storeURL, options: .atomic)
+        try AppStorageLayout.writePrivateData(data, to: storeURL, fileManager: fileManager)
     }
 
     private func validate(_ jobs: [ProcessingJob]) throws {

@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import Foundation
 
+@MainActor
 final class GlobalHotKeyMonitor {
     private static let signature: OSType = 0x4D4E_4D47 // MNMG
     private static let identifier: UInt32 = 1
@@ -21,12 +22,29 @@ final class GlobalHotKeyMonitor {
         let userData = Unmanaged.passUnretained(self).toOpaque()
         let handlerStatus = InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, userData in
-                guard let userData else { return OSStatus(eventNotHandledErr) }
-                Unmanaged<GlobalHotKeyMonitor>
+            { _, event, userData in
+                guard let userData, let event else { return OSStatus(eventNotHandledErr) }
+                var pressedID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &pressedID
+                )
+                guard status == noErr,
+                      pressedID.signature == GlobalHotKeyMonitor.signature,
+                      pressedID.id == GlobalHotKeyMonitor.identifier else {
+                    return OSStatus(eventNotHandledErr)
+                }
+                let monitor = Unmanaged<GlobalHotKeyMonitor>
                     .fromOpaque(userData)
                     .takeUnretainedValue()
-                    .invoke()
+                MainActor.assumeIsolated {
+                    monitor.invoke()
+                }
                 return noErr
             },
             1,
@@ -39,7 +57,7 @@ final class GlobalHotKeyMonitor {
             return false
         }
 
-        var hotKeyID = EventHotKeyID(
+        let hotKeyID = EventHotKeyID(
             signature: Self.signature,
             id: Self.identifier
         )
@@ -71,11 +89,15 @@ final class GlobalHotKeyMonitor {
     }
 
     private func invoke() {
-        guard let action else { return }
-        Task { @MainActor in action() }
+        action?()
     }
 
     deinit {
-        stop()
+        if let hotKeyRef {
+            UnregisterEventHotKey(hotKeyRef)
+        }
+        if let eventHandlerRef {
+            RemoveEventHandler(eventHandlerRef)
+        }
     }
 }

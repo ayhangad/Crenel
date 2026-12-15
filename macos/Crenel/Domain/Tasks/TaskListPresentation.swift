@@ -161,7 +161,7 @@ enum TaskDueFormatter {
             formatter.timeZone = calendar.timeZone
             formatter.locale = AppLanguage.locale
             let sameYear = calendar.component(.year, from: due) == calendar.component(.year, from: now)
-            if (2...6).contains(dayOffset) {
+            if (2...7).contains(dayOffset) {
                 formatter.dateFormat = "EEE d MMM"
             } else {
                 formatter.dateFormat = sameYear ? "d MMM" : "d MMM yyyy"

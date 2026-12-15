@@ -100,6 +100,8 @@ struct TaskInputParser: Sendable {
             }
             let range = suggestion.range
             if range.lowerBound >= text.startIndex, range.upperBound <= text.endIndex,
+               range.lowerBound.samePosition(in: text.unicodeScalars) != nil,
+               range.upperBound.samePosition(in: text.unicodeScalars) != nil,
                text[range] == suggestion.matchedText {
                 removals.append(range)
             }
@@ -252,7 +254,7 @@ private enum Tokenizer {
     }
 
     static func normalize(_ text: Substring) -> (String, Bool) {
-        let lower = text.lowercased(with: turkish)
+        let lower = String(text).precomposedStringWithCanonicalMapping.lowercased(with: turkish)
         var scalars = String.UnicodeScalarView()
         var apostrophe = false
         for scalar in lower.unicodeScalars {
@@ -265,7 +267,7 @@ private enum Tokenizer {
             case "ü", "û": scalars.append("u")
             case "â", "ä": scalars.append("a")
             case "'", "’", "‘", "`", "´", "ʼ": apostrophe = true
-            case "\u{0307}": continue
+            case "\u{0307}", "\u{0308}", "\u{0327}", "\u{0306}": continue
             default: scalars.append(scalar)
             }
         }
@@ -773,7 +775,11 @@ private struct Engine {
                     if (1...11).contains(hour) { hour += 12 }
                 case .night:
                     if (5...11).contains(hour) { hour += 12 }
-                    if hour == 12 { return HourMinute(hour: 23, minute: 59) }
+                    if hour == 12 {
+                        return time.minute > 0
+                            ? HourMinute(hour: 0, minute: time.minute)
+                            : HourMinute(hour: 23, minute: 59)
+                    }
                 }
             } else if !time.isZeroPadded, (1...7).contains(hour) {
                 hour += 12

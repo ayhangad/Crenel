@@ -12,6 +12,7 @@ final class TaskCoordinator {
     private var reminderChangeTask: Task<Void, Never>?
     private var dayChangeTask: Task<Void, Never>?
     private var reloadTask: Task<Void, Never>?
+    private var mutationTail: Task<Void, Never>?
 
     init(
         appState: AppState,
@@ -39,6 +40,15 @@ final class TaskCoordinator {
     func start(preferReminders: Bool) {
         observeExternalChanges()
         Task { await activate(preferReminders: preferReminders) }
+    }
+
+    func stop() {
+        reminderChangeTask?.cancel()
+        reminderChangeTask = nil
+        dayChangeTask?.cancel()
+        dayChangeTask = nil
+        reloadTask?.cancel()
+        reloadTask = nil
     }
 
     func activate(preferReminders: Bool) async {
@@ -136,8 +146,18 @@ final class TaskCoordinator {
         let date = now()
         if status == .completed,
            let (history, next) = task.completingRecurrence(at: date, calendar: calendar) {
-            persist(history, operation: "complete-recurring-task")
-            persist(next, operation: "advance-recurring-task")
+            appState.upsertTask(history)
+            appState.upsertTask(next)
+            enqueueMutation { [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.repository.save(next)
+                    try await self.repository.save(history)
+                } catch {
+                    AppLogger.persistenceFailed(operation: "complete-recurring-task", error: error)
+                    await self.reload()
+                }
+            }
             return
         }
         // States are explicit: changing one task never silently changes another.
@@ -188,12 +208,14 @@ final class TaskCoordinator {
     }
 
     func delete(_ task: TaskItem) {
-        Task {
+        appState.removeTask(id: task.id)
+        enqueueMutation { [weak self] in
+            guard let self else { return }
             do {
-                try await repository.delete(id: task.id)
-                appState.removeTask(id: task.id)
+                try await self.repository.delete(id: task.id)
             } catch {
                 AppLogger.persistenceFailed(operation: "delete-task", error: error)
+                await self.reload()
             }
         }
     }
@@ -201,28 +223,45 @@ final class TaskCoordinator {
     func clearHistory() {
         let history = appState.taskPresentation(now: now(), calendar: calendar).history.flatMap(\.tasks)
         guard !history.isEmpty else { return }
-        Task {
+        for task in history {
+            appState.removeTask(id: task.id)
+        }
+        enqueueMutation { [weak self] in
+            guard let self else { return }
+            var hadFailure = false
             for task in history {
                 do {
-                    try await repository.delete(id: task.id)
-                    appState.removeTask(id: task.id)
+                    try await self.repository.delete(id: task.id)
                 } catch {
+                    hadFailure = true
                     AppLogger.persistenceFailed(operation: "delete-task-history", error: error)
                 }
+            }
+            if hadFailure {
+                await self.reload()
             }
         }
     }
 
     private func persist(_ task: TaskItem, operation: String) {
-        // Optimistic: the list updates immediately, persistence follows.
+        // Optimistic: the list updates immediately, persistence follows in FIFO order.
         appState.upsertTask(task)
-        Task {
+        enqueueMutation { [weak self] in
+            guard let self else { return }
             do {
-                try await repository.save(task)
+                try await self.repository.save(task)
             } catch {
                 AppLogger.persistenceFailed(operation: operation, error: error)
-                await reload()
+                await self.reload()
             }
+        }
+    }
+
+    private func enqueueMutation(_ work: @escaping @MainActor () async -> Void) {
+        let previous = mutationTail
+        mutationTail = Task {
+            await previous?.value
+            await work()
         }
     }
 }

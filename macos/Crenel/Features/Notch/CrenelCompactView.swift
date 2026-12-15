@@ -18,7 +18,7 @@ struct CrenelCompactView: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: tickInterval)) { context in
             let state = appState.closedNotchState(
                 now: context.date,
                 dismissedStartingMeetingID: memory.dismissedStartingMeetingID
@@ -44,6 +44,24 @@ struct CrenelCompactView: View {
                 removal: .opacity.animation(.easeOut(duration: 0.06))
             ))
         }
+    }
+
+    /// Adaptive tick cadence: 1 s during active recording/prompts/countdowns, 15 s for
+    /// calendar/focus minute counters, 60 s when completely idle so the Mac sleeps cleanly.
+    private var tickInterval: TimeInterval {
+        if appState.meetingFlow.isRecording || appState.meetingLifecyclePrompt != nil {
+            return 1
+        }
+        if appState.recordingScreenshotSavedAt != nil {
+            return 1
+        }
+        if appState.dictationState != .idle {
+            return 1
+        }
+        if !appState.upcomingMeetings.isEmpty || appState.focusedTask != nil {
+            return 15
+        }
+        return 60
     }
 
     /// The strip's own choices live here; everything else is the app's.

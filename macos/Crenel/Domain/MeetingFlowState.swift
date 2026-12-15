@@ -117,6 +117,10 @@ struct MeetingFlowMachine {
     private(set) var state: MeetingFlowState
     private var retryState: MeetingFlowState?
 
+    var retryPhase: MeetingFlowState.Phase? {
+        retryState?.phase
+    }
+
     init(initialState: MeetingFlowState = .idle) {
         self.state = initialState
     }
@@ -148,9 +152,12 @@ struct MeetingFlowMachine {
             state = .completed(meetingID: sessionID)
 
         case (.idle, .processingStarted),
+             (.upcomingMeeting, .processingStarted),
              (.completed, .processingStarted),
-             (.cancelled, .processingStarted):
+             (.cancelled, .processingStarted),
+             (.failed, .processingStarted):
             state = .uploading(progress: 0)
+            retryState = nil
 
         case (.finalizingAudio, .audioFinalized):
             state = .uploading(progress: 0)

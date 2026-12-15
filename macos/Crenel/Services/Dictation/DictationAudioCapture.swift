@@ -12,6 +12,7 @@ final class DictationPCMQueue: AsyncSequence, @unchecked Sendable {
     private let maximumSeconds: Double
     private var queuedSeconds = 0.0
     private var overrun = false
+    private var terminalError: Error?
 
     init(maximumSeconds: Double = 10) {
         self.maximumSeconds = maximumSeconds
@@ -41,6 +42,13 @@ final class DictationPCMQueue: AsyncSequence, @unchecked Sendable {
 
     func finish() { continuation.finish() }
 
+    func fail(_ error: Error) {
+        lock.withLock {
+            if terminalError == nil { terminalError = error }
+            continuation.finish()
+        }
+    }
+
     struct AsyncIterator: AsyncIteratorProtocol {
         fileprivate var iterator: AsyncStream<Element>.Iterator
         fileprivate let queue: DictationPCMQueue
@@ -59,6 +67,7 @@ final class DictationPCMQueue: AsyncSequence, @unchecked Sendable {
     private func consumed(_ buffer: Element?) throws {
         try lock.withLock {
             if overrun { throw DictationFailure.audioOverrun }
+            if let terminalError { throw terminalError }
             if let buffer {
                 queuedSeconds = Swift.max(0, queuedSeconds - Double(buffer.frameLength) / buffer.format.sampleRate)
             }
@@ -86,6 +95,7 @@ protocol DictationAudioCapturing: AnyObject {
 final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable {
     private let lock = NSLock()
     private var engine: AVAudioEngine?
+    private var configurationObserver: NSObjectProtocol?
     private var bufferQueue: DictationPCMQueue?
     private var levelContinuation: AsyncStream<Float>.Continuation?
     private var lastLevelHostTime: UInt64 = 0
@@ -110,7 +120,7 @@ final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable 
            let audioUnit = inputNode.audioUnit {
             var device = audioDeviceID
             // Only affects this engine's private AUHAL instance; the default device is untouched.
-            AudioUnitSetProperty(
+            let status = AudioUnitSetProperty(
                 audioUnit,
                 kAudioOutputUnitProperty_CurrentDevice,
                 kAudioUnitScope_Global,
@@ -118,6 +128,12 @@ final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable 
                 &device,
                 UInt32(MemoryLayout<AudioDeviceID>.size)
             )
+            if status != noErr {
+                AppLogger.audioCaptureFailed(
+                    source: "dictation-device-bind",
+                    error: NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+                )
+            }
         }
 
         let format = inputNode.outputFormat(forBus: 0)
@@ -132,15 +148,24 @@ final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable 
         )
 
         if !deliversBuffers { buffers.finish() }
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            self?.handleConfigurationChange()
+        }
         lock.withLock {
             self.engine = engine
+            self.configurationObserver = observer
             self.bufferQueue = deliversBuffers ? buffers : nil
             self.levelContinuation = levelContinuation
             self.lastLevelHostTime = 0
         }
 
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, time in
-            self?.handle(buffer: buffer, hostTime: time.hostTime)
+            let hostTime = time.isHostTimeValid && time.hostTime > 0 ? time.hostTime : mach_absolute_time()
+            self?.handle(buffer: buffer, hostTime: hostTime)
         }
 
         do {
@@ -155,12 +180,16 @@ final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable 
     }
 
     func stop() {
-        let (engine, buffers, levels) = lock.withLock {
-            let snapshot = (self.engine, self.bufferQueue, self.levelContinuation)
+        let (engine, observer, buffers, levels) = lock.withLock {
+            let snapshot = (self.engine, self.configurationObserver, self.bufferQueue, self.levelContinuation)
             self.engine = nil
+            self.configurationObserver = nil
             self.bufferQueue = nil
             self.levelContinuation = nil
             return snapshot
+        }
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
         }
         if let engine {
             engine.inputNode.removeTap(onBus: 0)
@@ -168,6 +197,13 @@ final class DictationAudioCapture: DictationAudioCapturing, @unchecked Sendable 
         }
         buffers?.finish()
         levels?.finish()
+    }
+
+    private func handleConfigurationChange() {
+        // Audio route changed (e.g., Bluetooth HFP switch): end cleanly instead of hanging silent.
+        let buffers = lock.withLock { self.bufferQueue }
+        buffers?.fail(DictationFailure.microphoneUnavailable)
+        stop()
     }
 
     private func handle(buffer: AVAudioPCMBuffer, hostTime: UInt64) {

@@ -45,7 +45,7 @@ final class FnKeySystemActionGuard {
         }
     }
 
-    private func release() {
+    func release() {
         guard let original = store.savedOriginal else { return }
         // Only undo our own change; if the user picked something else meanwhile, keep it.
         if store.systemValue() == Self.doNothing {
@@ -94,10 +94,11 @@ final class SystemFnUsageSettingStore: FnUsageSettingStore {
         }
         // Earlier builds saved "absent" when the user had never picked a value. Remove the
         // key, let HIToolbox work out macOS's default for this Mac, and apply that live.
-        // The first update clears HIToolbox's in-process cache so the default is re-read.
-        toolbox.update(toolbox.get())
         toolbox.clearStoredValue()
-        toolbox.update(toolbox.get())
+        let restored = toolbox.get()
+        if restored != Int32(FnKeySystemActionGuard.doNothing) {
+            toolbox.update(restored)
+        }
     }
 
     var savedOriginal: Int?? {

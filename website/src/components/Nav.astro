@@ -17,6 +17,14 @@ const at = (hash: string) => (home ? hash : `/${hash}`);
       <a class="hide-mid" href={at('#features')}>Features</a>
       <a class="hide-mid" href={at('#privacy')}>Privacy</a>
       <a class="hide-mid" href="/releases">Releases</a>
+      <details class="nav-menu" id="nav-menu">
+        <summary class="key glass sm">Menu</summary>
+        <div class="nav-popover">
+          <a href={at('#features')}>Features</a>
+          <a href={at('#privacy')}>Privacy</a>
+          <a href="/releases">Releases</a>
+        </div>
+      </details>
     </nav>
     <div class="right">
       <a class="key glass sm hide-sm" href={REPO} aria-label="Crenel on GitHub"><GitHubLogo size={16} />GitHub</a>
@@ -30,4 +38,20 @@ const at = (hash: string) => (home ? hash : `/${hash}`);
   const onScroll = () => nav?.classList.toggle('scrolled', window.scrollY > 8);
   onScroll();
   addEventListener('scroll', onScroll, { passive: true });
+
+  const menu = document.getElementById('nav-menu') as HTMLDetailsElement | null;
+  if (menu) {
+    menu.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => { menu.open = false; });
+    });
+    document.addEventListener('click', (event) => {
+      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus();
+      }
+    });
+  }
 </script>

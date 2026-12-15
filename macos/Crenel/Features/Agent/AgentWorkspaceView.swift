@@ -3,8 +3,15 @@ import SwiftUI
 
 // MARK: - Window
 
+@MainActor
+@Observable
+final class AgentWindowVisibility {
+    var isVisible = false
+}
+
 final class AgentWindowController: NSWindowController, NSWindowDelegate {
     let model: AgentWorkspaceModel
+    private let visibility = AgentWindowVisibility()
     static let minimumSize = NSSize(width: 1_000, height: 600)
 
     init(model: AgentWorkspaceModel, appState: AppState) {
@@ -23,7 +30,8 @@ final class AgentWindowController: NSWindowController, NSWindowDelegate {
         window.isRestorable = false
         window.appearance = NSAppearance(named: .darkAqua)
         window.setFrameAutosaveName("CrenelAgentWindow")
-        let hosting = NSHostingView(rootView: AgentWorkspaceView(model: model).environmentObject(appState))
+        let root = AgentWindowHost(visibility: visibility, model: model).environmentObject(appState)
+        let hosting = NSHostingView(rootView: root)
         hosting.sizingOptions = []
         window.contentView = hosting
         if !window.setFrameUsingName("CrenelAgentWindow") {
@@ -36,11 +44,27 @@ final class AgentWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { nil }
 
     func present() {
+        visibility.isVisible = true
         window?.presentAsRegularAppWindow()
     }
 
     func windowWillClose(_ notification: Notification) {
+        visibility.isVisible = false
         NSApp.returnToAccessoryIfNoWindows(closing: window)
+    }
+}
+
+/// Unmounts the workspace while the window is closed so background AppState updates never redraw it.
+private struct AgentWindowHost: View {
+    let visibility: AgentWindowVisibility
+    let model: AgentWorkspaceModel
+
+    var body: some View {
+        if visibility.isVisible {
+            AgentWorkspaceView(model: model)
+        } else {
+            Color.clear.background(Hud.Layer.window)
+        }
     }
 }
 
@@ -59,6 +83,7 @@ extension NSApplication {
 struct AgentWorkspaceView: View {
     @ObservedObject var model: AgentWorkspaceModel
     @EnvironmentObject private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var meetings: [StoredMeeting] {
         appState.storedMeetings.filter { $0.processingStatus == .completed }
@@ -80,7 +105,7 @@ struct AgentWorkspaceView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: model.preview)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.preview)
         .background(Hud.Layer.window)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -195,6 +220,7 @@ private struct AgentMeetingRow: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             if isSelected {
                 ForEach(model.chats(of: meeting.id).reversed()) { chat in
@@ -217,6 +243,7 @@ private struct AgentChatRow: View {
     @ObservedObject var model: AgentWorkspaceModel
     let chat: AgentChat
     @State private var hovering = false
+    @State private var pendingDelete = false
 
     private var isSelected: Bool { model.selectedChatID == chat.id }
 
@@ -245,10 +272,17 @@ private struct AgentChatRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .contextMenu {
             Button("Open in Terminal") { model.openInTerminal(chat) }
             Divider()
-            Button("Delete chat", role: .destructive) { model.delete(chat) }
+            Button("Delete chat", role: .destructive) { pendingDelete = true }
+        }
+        .alert("Delete chat?", isPresented: $pendingDelete) {
+            Button("Delete", role: .destructive) { model.delete(chat) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("“\(chat.title)” will be deleted permanently.")
         }
     }
 }
@@ -258,7 +292,9 @@ private struct AgentChatRow: View {
 private struct AgentMeetingPane: View {
     @ObservedObject var model: AgentWorkspaceModel
     let meeting: StoredMeeting
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var folder: URL?
+    @State private var chatPendingDeletion: AgentChat?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -283,8 +319,18 @@ private struct AgentMeetingPane: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: model.showsTranscript)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.showsTranscript)
         .task(id: meeting.id) { folder = await model.folder(of: meeting.id) }
+        .alert(
+            "Delete chat?",
+            isPresented: Binding(get: { chatPendingDeletion != nil }, set: { if !$0 { chatPendingDeletion = nil } }),
+            presenting: chatPendingDeletion
+        ) { chat in
+            Button("Delete", role: .destructive) { model.delete(chat) }
+            Button("Cancel", role: .cancel) {}
+        } message: { chat in
+            Text("“\(chat.title)” will be deleted permanently.")
+        }
     }
 
     /// One line: the chat's name (its menu), the meeting it's about, the transcript switch.
@@ -296,7 +342,7 @@ private struct AgentMeetingPane: View {
                     Button("Open in Terminal") { model.openInTerminal(chat) }
                     Button("Show meeting folder") { model.revealFolder(meeting.id) }
                     Divider()
-                    Button("Delete chat", role: .destructive) { model.delete(chat) }
+                    Button("Delete chat", role: .destructive) { chatPendingDeletion = chat }
                 } label: {
                     HStack(spacing: 6) {
                         Text(verbatim: chat.title).hud(.label, Hud.Ink.ink1).lineLimit(1)
@@ -331,6 +377,7 @@ private struct AgentConversation: View {
     let chat: AgentChat
     let meeting: StoredMeeting
     let folder: URL?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isRunning: Bool { model.running.contains(chat.id) }
 
@@ -360,7 +407,11 @@ private struct AgentConversation: View {
                 .scrollIndicators(.automatic)
                 .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
                 .onChange(of: chat.messages.count) { _, _ in
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    if reduceMotion {
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                    }
                 }
                 .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
             }
@@ -377,18 +428,21 @@ private struct AgentComposer: View {
     let meeting: StoredMeeting
     let folder: URL?
     @FocusState private var focused: Bool
+    @State private var localDraft = ""
     @State private var showsScreenshots = false
     @State private var showsModels = false
 
     private var isRunning: Bool { model.running.contains(chat.id) }
     private var attachments: [String] { model.draftAttachments[chat.id] ?? [] }
 
-    private var draft: Binding<String> {
-        Binding(get: { model.drafts[chat.id] ?? "" }, set: { model.drafts[chat.id] = $0 })
+    private var canSend: Bool {
+        !isRunning && (!localDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
-    private var canSend: Bool {
-        !isRunning && (!(model.drafts[chat.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+    private func sendCurrent() {
+        model.drafts[chat.id] = localDraft
+        localDraft = ""
+        model.send(in: chat.id)
     }
 
     var body: some View {
@@ -406,15 +460,27 @@ private struct AgentComposer: View {
                         .padding(.top, 2)
                     }
                 }
-                TextField("", text: draft, prompt: Text(isRunning ? "Working…" : "Ask about this meeting").foregroundStyle(Hud.Ink.ink3),
+                TextField("", text: $localDraft, prompt: Text(isRunning ? "Working…" : "Ask about this meeting").foregroundStyle(Hud.Ink.ink3),
                           axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(Hud.font(13.5, .regular))
                     .foregroundStyle(Hud.Ink.ink1)
                     .lineLimit(1...8)
                     .focused($focused)
-                    .onSubmit { model.send(in: chat.id) }
+                    .onSubmit(sendCurrent)
                     .accessibilityLabel("Message")
+                    .onAppear { localDraft = model.drafts[chat.id] ?? "" }
+                    // Typing stays local for speed; the draft goes back to the model whenever
+                    // the composer leaves (chat or meeting switch, window closed).
+                    .onDisappear { model.drafts[chat.id] = localDraft }
+                    .onChange(of: chat.id) { previousID, nextID in
+                        model.drafts[previousID] = localDraft
+                        localDraft = model.drafts[nextID] ?? ""
+                    }
+                    .onChange(of: model.drafts[chat.id]) { _, external in
+                        let value = external ?? ""
+                        if value != localDraft { localDraft = value }
+                    }
 
                 HStack(spacing: 6) {
                     Button { showsScreenshots.toggle() } label: {
@@ -457,7 +523,7 @@ private struct AgentComposer: View {
                     if isRunning {
                         sendButton(glyph: .stop, help: "Stop", enabled: true) { model.stop(chat.id) }
                     } else {
-                        sendButton(glyph: .arrowRight, help: "Send (↩)", enabled: canSend) { model.send(in: chat.id) }
+                        sendButton(glyph: .arrowRight, help: "Send (↩)", enabled: canSend, action: sendCurrent)
                     }
                 }
             }
@@ -599,7 +665,7 @@ private struct AgentModelRow: View {
                 }
                 Spacer(minLength: 8)
                 if isSelected {
-                    Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hud.Ink.ink1)
+                    HudIcon(.check, size: 11).foregroundStyle(Hud.Ink.ink1)
                 }
             }
             .padding(.horizontal, 10)
@@ -609,6 +675,7 @@ private struct AgentModelRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -702,6 +769,11 @@ private struct AgentMessageView: View {
                         if !mentioned.isEmpty, let folder {
                             thumbnails(mentioned, folder: folder, size: CGSize(width: 200, height: 125))
                         }
+                        if !isLive, !message.text.isEmpty {
+                            HStack(spacing: 6) {
+                                AgentCopyChip(text: message.text, label: "Copy reply")
+                            }
+                        }
                     }
                 }
                 .padding(.top, 3)
@@ -747,7 +819,7 @@ private struct AgentMessageView: View {
 
     /// Screenshots the answer names without showing them as images.
     private var mentionedScreenshots: [String] {
-        let shown = Set(AgentMarkdownBlock.parse(message.text).compactMap { block -> String? in
+        let shown = Set(AgentMarkdownBlock.cachedParse(message.text).compactMap { block -> String? in
             if case .image(_, let path) = block { return URL(fileURLWithPath: path).lastPathComponent }
             return nil
         })
@@ -782,15 +854,16 @@ struct AgentPressStyle: ButtonStyle {
 
 private struct AgentPressBody: View {
     let configuration: ButtonStyle.Configuration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     var body: some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.98 : (hovering ? 1.02 : 1))
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.98 : (hovering ? 1.02 : 1)))
             .shadow(color: .black.opacity(hovering ? 0.45 : 0), radius: 10, y: 4)
             .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.14), value: hovering)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

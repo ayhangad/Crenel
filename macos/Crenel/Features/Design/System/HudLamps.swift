@@ -51,6 +51,34 @@ extension EnvironmentValues {
 
 /// A keyboard shortcut that is off while its view is kept alive but hidden
 /// (`hudVisibility`), so a hidden tab's ⌘R does not fire from another tab.
+/// A periodic `TimelineView` schedule that stops ticking while `paused`. Pausing through the
+/// schedule keeps the view's identity, so a hidden tab keeps its `@State` (typed text, edits);
+/// swapping the `TimelineView` for a plain view would rebuild the subtree.
+struct HudPausableSchedule: TimelineSchedule {
+    var start: Date
+    var interval: TimeInterval
+    var paused: Bool
+
+    init(from start: Date, by interval: TimeInterval, paused: Bool) {
+        self.start = start
+        self.interval = max(interval, 0.01)
+        self.paused = paused
+    }
+
+    /// Ticks on whole minutes, like `.everyMinute`.
+    static func everyMinute(paused: Bool) -> HudPausableSchedule {
+        HudPausableSchedule(from: Date(timeIntervalSinceReferenceDate: 0), by: 60, paused: paused)
+    }
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
+        if paused { return AnySequence([startDate]) }
+        let elapsed = max(0, startDate.timeIntervalSince(start))
+        let first = start.addingTimeInterval((elapsed / interval).rounded(.down) * interval)
+        let step = interval
+        return AnySequence(sequence(first: first) { $0.addingTimeInterval(step) })
+    }
+}
+
 private struct HudShortcutModifier: ViewModifier {
     let shortcut: KeyboardShortcut
     @Environment(\.hudVisibility) private var visibility
@@ -372,9 +400,10 @@ struct HudStatusShape: View {
 struct HudBusy: View {
     var tint: Color = Hud.Ink.signal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hudVisibility) private var hudVisibility
 
     var body: some View {
-        if reduceMotion {
+        if reduceMotion || hudVisibility?.isHidden == true {
             cells(lit: 1)
         } else {
             TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: Hud.Motion.busyPeriod / 3)) { timeline in

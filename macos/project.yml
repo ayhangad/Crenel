@@ -56,6 +56,11 @@ targets:
         NSRemindersUsageDescription: Crenel keeps your tasks in Apple Reminders so they sync across your devices.
         NSRemindersFullAccessUsageDescription: Crenel keeps your tasks in Apple Reminders so they sync across your devices.
         NSSpeechRecognitionUsageDescription: Crenel transcribes your dictation on this Mac.
+        ATSApplicationFontsPath: "."
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleURLSchemes:
+              - crenel
         SUFeedURL: https://ayhangad.github.io/Crenel/appcast.xml
         SUPublicEDKey: D+TpR15F20jV5kLgiS2GKnKEItB6icPnz7WbIm8Nu9M=
         SUEnableAutomaticChecks: true

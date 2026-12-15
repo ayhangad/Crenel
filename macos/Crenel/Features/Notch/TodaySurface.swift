@@ -69,6 +69,7 @@ struct TodayCalendarFixes {
 /// The console under the hero opens only when the call is near or on.
 struct TodaySurface: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hudVisibility) private var hudVisibility
     let events: [Meeting]
     let emptyMessage: String
     let canRequestCalendarAccess: Bool
@@ -118,7 +119,7 @@ struct TodaySurface: View {
             if let now {
                 content(now: now)
             } else {
-                TimelineView(.periodic(from: .now, by: 15)) { context in
+                TimelineView(HudPausableSchedule(from: .now, by: 15, paused: hudVisibility?.isHidden == true)) { context in
                     content(now: context.date)
                 }
             }
@@ -340,11 +341,8 @@ struct TodayRulerScale {
 enum TodayText {
     /// "Wed" within the week, "12 Nov" further out.
     static func dayWord(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = AppLanguage.locale
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
-        formatter.dateFormat = days < 7 ? "EEE" : "d MMM"
-        return formatter.string(from: date)
+        return HudFormat.cached(days < 7 ? "EEE" : "d MMM", date: date, calendar: calendar)
     }
 
     /// "Wed 10:00", or "Wed" for an all-day event.
@@ -424,6 +422,13 @@ private struct EventActions: ViewModifier {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(AgendaRowText.accessibilityLabel(for: event))
+            .accessibilityActions {
+                if let join {
+                    Button("Join meeting", action: join)
+                }
+                Button("Open in Calendar") { actions.openInCalendar(event) }
+                Button("Record now", action: onStartRecording)
+            }
     }
 }
 

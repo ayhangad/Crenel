@@ -14,9 +14,12 @@ Adı, sur dişleri arasındaki çentikten (*crenel*) gelir. Dört şeyi tek yüz
 - **Görevler:** Tek satır yazıp Enter’a basın. “yarın 15te”, “next Monday”, “her pazartesi”,
   “acil” gibi ifadeler yazarken öneri olarak çıkar, Tab ile eklenir. Görevler Apple
   Hatırlatıcılar’daki “Crenel” listesinde saklanır ve iPhone/Watch’ta da görünür.
-- **Toplantı kaydı:** Desteklenen istemcide (Zoom, Google Meet/Chrome) yalnız toplantı sesi
-  ve yalnız toplantı mikrofonu açıkken kullanıcının sesi kaydedilir; konuşmacı ayrımlı
-  transkript ve özet üretilir. Kayıtlar yerelde kalır.
+- **Toplantı kaydı:** Zoom için sürece özel ses, Meet ve diğer görüşmeler için Mac'in
+  sistem sesi + mikrofon kaydedilir. Duraklatma/devam, ekran görüntüsü, kesinti geçmişi,
+  yeniden adlandırma/birleştirme desteklenir. Transkripsiyon (varsayılan cihazda Apple
+  Speech; isteğe bağlı ElevenLabs veya Deepgram) ile özet ve Agent sohbet penceresi
+  (varsayılan Apple Foundation Models; isteğe bağlı OpenAI, Anthropic, Claude Code veya
+  Codex) üretilir. Kayıtlar yerelde kalır.
 
 Güncel kapsam ve ilerleme [`PRODUCT_PLAN.md`](../PRODUCT_PLAN.md) içindeki
 “2026-11-16 — Crenel” bölümündedir.
@@ -53,6 +56,8 @@ satır doğrudan Sistem Ayarları’ndaki ilgili bölmeyi açar.
 | Girdi İzleme | Dikte kısayolunu (Fn) dinlemek | Kısayol çalışmaz |
 | Erişilebilirlik | Metni imlece yazmak, toplantı mute durumunu okumak | Dikte metni panoya kopyalanır |
 | Ses yakalama | Toplantının sistem sesini kaydetmek | Toplantı sesi kaydedilmez |
+| Ekran Kaydı | Kayıt sırasında ekran görüntüsü almak | Ekran görüntüsü alınmaz |
+| Bildirimler | Yaklaşan toplantı bildirimlerini göstermek | macOS bildirimleri gelmez |
 
 ## Belgeler
 
@@ -90,8 +95,9 @@ open Crenel.xcodeproj
 İmza takımı depoda tutulmaz: `macos/Config/Signing.local.xcconfig.example` dosyasını
 `macos/Config/Signing.local.xcconfig` olarak kopyalayıp kendi takım kimliğinizi yazın (ayrıntı:
 [CONTRIBUTING.md](../CONTRIBUTING.md)). Debug uygulaması bu takımın Apple Development
-sertifikasıyla kararlı biçimde imzalanır. Hardened Runtime açıktır ve mikrofon kaydı için yalnızca gerekli
-`com.apple.security.device.audio-input` entitlement'ı kullanılır.
+sertifikasıyla kararlı biçimde imzalanır. Hardened Runtime açıktır; `macos/Crenel/Crenel.entitlements`
+içinde yalnızca gerekli iki entitlement tanımlıdır: `com.apple.security.device.audio-input`
+(mikrofon) ve `com.apple.security.personal-information.calendars` (Takvim/Hatırlatıcılar).
 
 Notch paneli fiziksel notch bulunan ekranı otomatik algılar. Menü çubuğundan açma ve
 toplantı hatırlatmaları imlecin bulunduğu ekranda gösterilir; notch olmayan ekranda aynı
@@ -120,10 +126,6 @@ sayımda görünür. Reddedilen ve iptal edilen etkinlikler gizlenir.
 İzlenecek takvimleri Ayarlar’da seçip kaydedebilirsiniz. Bildirim iznini ayrıca açınca
 seçtiğiniz süre ve bir dakika önce macOS bildirimi gelir; bildirimin katıl/ertele
 aksiyonları vardır. Uygulama yaklaşan etkinlikleri yenilemek için çalışıyor olmalıdır.
-
-Doğrudan Google hesabı bağlantısı da uygulanmıştır. Bu seçenek yalnız yayıncının
-Google OAuth Desktop client kimliği build’e tanımlandığında görünür. Son kullanıcıdan
-Google geliştirici projesi oluşturması istenmez; yayıncı kurulumu [rehberdedir](../macos/QA/HYBRID_SETUP.md).
 
 ## Doğrulama
 
@@ -177,10 +179,11 @@ arşivlenmiş görevler tek belgede bulunduğu için durum geçişi tek atomik y
 manuel sıralama yerine kararlı oluşturulma sırası kullanılır.
 
 Hassas olmayan uygulama tercihleri sürümlü bir belge olarak UserDefaults'ta tutulur.
-ElevenLabs ve OpenAI anahtarları tercih modelinin parçası değildir; ayrı Keychain
-service’lerinde saklanır. Google OAuth tokenları da ayrı bir Keychain öğesindedir. Eski provider-scoped `elevenLabs` hesabı ilk
+ElevenLabs, Deepgram, OpenAI ve Anthropic API anahtarları tercih modelinin parçası değildir;
+ayrı Keychain service'lerinde saklanır. Eski provider-scoped `elevenLabs` hesabı ilk
 erişimde save-first olarak tek `elevenlabs-api-key` hesabına kayıpsız migrate edilir.
-Keychain öğesi `ThisDeviceOnly` erişilebilirlik
+Claude Code ve Codex sağlayıcıları API anahtarı saklamadan bu Mac'teki mevcut CLI oturumunu
+kullanır. Keychain öğesi `ThisDeviceOnly` erişilebilirlik
 sınıfını kullanır ve Mac kilitliyken okunamaz. Anahtar değeri hata metinlerine eklenmez.
 Ham `localizedDescription`, uzak servis response metni,
 toplantı başlığı ve transkript tanılama kayıtlarına gönderilmez; loglar yalnızca sabit
@@ -193,23 +196,21 @@ dolan toplantı klasörünü tüm bağlı dosyalarıyla siler. Tek bir kaydın s
 süresi dolmuş kayıtların temizlenmesini engellemez. Saklama süresi Ayarlar'dan 7/30/90 gün
 veya süresiz olarak seçilebilir.
 
-## Transkripsiyon ve işleme kuyruğu
+## Transkripsiyon, özet ve işleme kuyruğu
 
-Crenel toplantılar için canlı transkript üretmez (dikte ise canlı ve cihaz üzerindedir). Kayıt durdurulduktan ve birleşik M4A güvenle
-saklandıktan sonra arka plan kuyruğu sesi ElevenLabs bulutundaki `scribe_v2` modeline
-gönderir. Kayıt sırasında ağ gerekmez; upload/transkripsiyon hatasında ses korunur ve
-toplantı tekrar işlenebilir.
+Crenel toplantılar için canlı transkript üretmez (dikte ise canlı ve cihaz üzerindedir).
+Kayıt durdurulduktan ve birleşik M4A güvenle saklandıktan sonra arka plan kuyruğu sesi
+seçili transkripsiyon sağlayıcısına iletir:
 
-Dar transkripsiyon hizmeti sözleşmesi; normalize transcript sonucu, format/boyut
-doğrulaması, upload progress callback'i, güvenli hata normalizasyonu ve geçici hatalar için
-sınırlı retry politikası sunar. Bu protokol provider seçimi için değil test doubles içindir.
-Production servisi,
-[ElevenLabs Speech to Text](https://elevenlabs.io/docs/api-reference/speech-to-text/convert)
-üzerinde `scribe_v2`, speaker diarization ve word timestamp kullanır. Dil Ayarlar'dan
-otomatik algılama, Türkçe veya İngilizce seçilebilir. API anahtarı ses yüklemeyen resmi
-`/v1/single-use-token/realtime_scribe` isteğiyle doğrulandıktan sonra yalnızca Keychain'e
-yazılır. OpenAI, Ayarlar → Toplantı Notları bölümünden ayrı bağlanır; doğrulama küçük
-bir ücretli metin isteği gönderir. ChatGPT aboneliği API bakiyesi yerine geçmez.
+- **Apple Speech (varsayılan):** Cihaz üzerinde yerel `SpeechAnalyzer` ile transkripsiyon;
+  ses Mac'ten çıkmaz.
+- **ElevenLabs:** `scribe_v2`, konuşmacı ayrımı ve kelime zaman damgaları. API anahtarı ses
+  yüklemeyen `/v1/single-use-token/realtime_scribe` isteğiyle doğrulanır.
+- **Deepgram:** `nova-3` ve konuşmacı ayrımı; ayrı Keychain anahtarıyla doğrulanır.
+
+Kayıt sırasında ağ gerekmez; upload/transkripsiyon hatasında ses korunur ve toplantı tekrar
+işlenebilir. Duraklatma iki ses kanalını birlikte sessize alır; kesinti ve duraklatma
+aralıkları zaman çizelgesine (`Timeline`) kaydedilir.
 
 Finalize edilen toplantılar `ProcessingQueue/queue.json` dosyasına atomik olarak eklenir.
 Her toplantının idempotency anahtarı yeniden denemelerde korunur; aynı kayıt paralel iki
@@ -218,32 +219,43 @@ bozuk kuyruk silinmeden Recovery alanına taşınır ve başarısız iş notch l
 denenebilir. Arka plan worker'ı işi claim eder, aynı idempotency anahtarıyla sınırlı retry
 uygular ve başarılı normalize sonucu toplantı klasöründeki sürümlü `transcript.json`
 dosyasına atomik yazar. Sonuç güvenle yazıldıktan sonra ayrı mikrofon/sistem ham parçaları
-silinir; dinleme ve export için birleşik M4A korunur. Multipart upload gövdesi istek sonunda
-silinir, force-quit artıkları sonraki uygulama açılışında temizlenir.
+silinir; dinleme ve dışa aktarım için birleşik M4A korunur (Ayarlar › Recording › "Delete
+audio after transcript" açıksa birleşik ses de transkriptten sonra silinir). Multipart upload
+gövdesi istek sonunda silinir, force-quit artıkları sonraki uygulama açılışında temizlenir.
 
-Transkript önce diske yazılır, ardından OpenAI Responses API (`gpt-5-mini`) çağrılır.
-Uzun transkriptin bütün parçaları işlenir ve bölüm özetleri birleştirilir. Görevlerin kaynak
-segmenti ve konuşmacı kimliği yerelde doğrulanır; belirsiz sorumlu/tarih boş bırakılır.
-OpenAI anahtarı yoksa veya özet isteği başarısızsa transkript ve ses korunur; geçmişte
-“Özet bekliyor” görünür. Detaydaki özet düğmesi mevcut transkripti kullanır ve sesi
-ElevenLabs’e yeniden göndermez. Yenileme başarısızsa önceki özet de korunur.
-`store:false` kullanılır; bu, sağlayıcının tüm veri saklama politikalarını geçersiz kılmaz.
+Transkript önce diske yazılır, ardından seçili özet sağlayıcısı çağrılır:
 
-## Toplantı sonucu
+- **Apple Foundation Models (varsayılan):** Cihaz üzerinde yerel özet.
+- **OpenAI API / Anthropic API:** Keychain'deki anahtarla bulut özeti (OpenAI'da `store:false`
+  kullanılır). Aynı anahtarlar isteğe bağlı olarak dikte temizliğinde de kullanılabilir.
+- **Claude Code / Codex:** Bu Mac'teki mevcut CLI oturumuyla, araç/hook/kullanıcı ayarları
+  kapalı yalıtılmış modda yalnızca toplantı özeti ve Agent sohbet penceresi için çalışır
+  (dikte temizliğinde kullanılmaz).
 
-Notch içindeki bir geçmiş toplantıya tıklamak panel içinde genişleyen detay görünümünü açar.
-Birleşik M4A aynı pencerede oynatılabilir; konuşmacı ayrımlı transcript segmentleri `LazyVStack` ile
-gösterilir ve timestamp düğmesi oynatıcıyı ilgili noktaya taşır. Transkript düz metin
-olarak panoya kopyalanabilir, ses Finder'da gösterilebilir, başarısız işlem yeniden
-denenebilir ve toplantı güçlü onay sonrasında bağlı dosyalarıyla silinebilir. Aynı ekranda
-kısa özet, kararlar ve aksiyon maddeleri gösterilir. Tam sonuç `meeting.md` olarak toplantı
-klasöründe saklanır; Markdown panoya kopyalanabilir veya kullanıcının seçtiği konuma
-`.md` dosyası olarak kaydedilebilir.
+Uzun transkriptin bütün parçaları işlenir ve bölüm özetleri birleştirilir. Aksiyon maddeleri
+yalnızca kaydı yapan kullanıcıya yöneltilenlerle sınırlandırılır ve yerel doğrulamadan geçer.
+Özet sağlayıcısı kullanılamazsa veya istek başarısızsa transkript ve ses korunur; yeniden
+deneme mevcut transkripti kullanır ve sesi yeniden yüklemez.
+
+## Toplantı sonucu ve Agent penceresi
+
+Notch içindeki bir geçmiş toplantıya tıklamak panel içinde genişleyen detay görünümünü açar
+(veya masaüstü penceresinde gösterir). Birleşik M4A oynatılabilir; konuşmacı ayrımlı
+transcript segmentleri `LazyVStack` ile gösterilir ve zaman damgası oynatıcıyı ilgili noktaya
+taşır. Kayıt sırasında alınan ekran görüntüleri `screenshots/` altında saklanır ve
+transkriptte ilgili anın altında görünür.
+
+Toplantı klasöründeki `meeting.md` kopyalanabilir veya Markdown, PDF ya da düz metin olarak
+dışa aktarılabilir. **Edit recording** ile başlık düzenlenebilir, sonradan takvim etkinliği
+bağlanabilir veya birden fazla kayıt orijinalleri korunarak zaman sırasıyla birleştirilebilir.
+**Agent** penceresi seçili toplantının transkripti ve paylaşılan ekran görüntüleri üzerinde
+Claude Code veya Codex ile salt-okunur sohbet (`chats/<id>.json`) açar. Ayarlar › Recording ›
+**Report a problem** toplantı içeriği ve ham günlük içermeyen tanılama özetini önizleyip
+kullanıcı onayıyla paylaşmaya olanak tanır.
 
 Konuşmacılar detay ekranından adlandırılabilir. Adlar transkripte, Markdown’a ve bağlı
-görevlere yansır. Aksiyonlar sorumlu, tarih ve kaynaktaki ses zamanıyla gösterilir;
-“Görevlere ekle” aynı aksiyonu ikinci kez oluşturmaz. AI çıktısı kullanıcı tarafından
-kontrol edilmelidir; kaynak bağlantısı doğrulama için sunulur.
+görevlere yansır. “Görevlere ekle” aynı aksiyonu ikinci kez oluşturmaz. AI çıktısı kullanıcı
+tarafından kontrol edilmelidir; kaynak bağlantısı doğrulama için sunulur.
 
 ## Lisans
 

@@ -130,8 +130,8 @@ struct TaskEditCard: View {
                     .help("Open the meeting this task came from")
                 }
             } buttons: {
-                HudButton("Done", key: "↩", kind: .primary, size: .small, action: close)
-                    .hudShortcut(.defaultAction)
+                HudButton("Done", key: "⌘↩", kind: .primary, size: .small, action: close)
+                    .hudShortcut(.return, modifiers: .command)
             }
         }
         .padding(Hud.Layout.rowPad)

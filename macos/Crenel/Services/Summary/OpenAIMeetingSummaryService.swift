@@ -85,7 +85,10 @@ struct OpenAIMeetingSummaryService: MeetingSummaryGenerating {
             )
             summary.overview = merged.overview
             summary.decisions = merged.decisions
-            summary.suggestedTitle = merged.title
+            let trimmedTitle = merged.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedTitle.isEmpty {
+                summary.suggestedTitle = String(trimmedTitle.prefix(160))
+            }
             var seen = Set<UUID>()
             summary.actionItems = summaries.flatMap(\.actionItems).filter { seen.insert($0.id).inserted }
         }

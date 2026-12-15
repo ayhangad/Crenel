@@ -88,7 +88,7 @@ final class DesktopWindowController: NSWindowController, NSWindowDelegate {
         window.isRestorable = false
         window.appearance = NSAppearance(named: .darkAqua)
         let hostingView = NSHostingView(rootView:
-            DesktopWorkspaceView(delegate: delegate, navigation: navigation)
+            DesktopWindowHost(delegate: delegate, navigation: navigation)
                 .environment(\.crenelActions, delegate.crenelActions)
                 .environmentObject(delegate.appState))
         hostingView.sizingOptions = []
@@ -112,6 +112,22 @@ final class DesktopWindowController: NSWindowController, NSWindowDelegate {
         navigation.isVisible = false
         NotificationCenter.default.post(name: .desktopDidClose, object: nil)
         NSApp.returnToAccessoryIfNoWindows(closing: window)
+    }
+}
+
+/// Mounts `DesktopWorkspaceView` only while the desktop window is open so hidden windows
+/// don't keep clocks, audio monitors, or `AppState` observers alive.
+private struct DesktopWindowHost: View {
+    let delegate: AppDelegate
+    @ObservedObject var navigation: DesktopNavigation
+
+    var body: some View {
+        if navigation.isVisible {
+            DesktopWorkspaceView(delegate: delegate, navigation: navigation)
+        } else {
+            Color(Hud.Layer.window)
+                .ignoresSafeArea()
+        }
     }
 }
 
@@ -208,12 +224,21 @@ final class DesktopMeetingIndex: ObservableObject {
         let pending = meetings.filter { $0.processingStatus == .completed && entries[$0.id]?.key != Self.key($0) }
         guard !pending.isEmpty else { return }
         task = Task { [weak self] in
+            var batch: [UUID: Entry] = [:]
+            batch.reserveCapacity(min(pending.count, 8))
             for meeting in pending {
                 guard !Task.isCancelled else { return }
                 let entry = await Self.entry(for: meeting, load: load)
                 guard !Task.isCancelled else { return }
-                self?.entries[meeting.id] = entry
+                batch[meeting.id] = entry
+                if batch.count >= 8 {
+                    let flush = batch
+                    batch.removeAll(keepingCapacity: true)
+                    self?.entries.merge(flush) { _, new in new }
+                }
             }
+            guard !Task.isCancelled, !batch.isEmpty else { return }
+            self?.entries.merge(batch) { _, new in new }
         }
     }
 

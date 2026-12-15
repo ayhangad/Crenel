@@ -106,3 +106,28 @@ struct AnthropicProvider: LanguageModelProvider {
         }
     }
 }
+
+struct AnthropicAPIKeyValidator: Sendable {
+    static let modelsEndpoint = URL(string: "https://api.anthropic.com/v1/models?limit=1")!
+    private let http: any AgentHTTPClient
+
+    init(http: any AgentHTTPClient = URLSessionAgentHTTPClient()) {
+        self.http = http
+    }
+
+    func validate(_ apiKey: String) async throws {
+        var request = URLRequest(url: Self.modelsEndpoint, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(AnthropicProvider.apiVersion, forHTTPHeaderField: "anthropic-version")
+        let (data, response): (Data, HTTPURLResponse)
+        do {
+            (data, response) = try await http.data(for: request)
+        } catch {
+            throw AgentHTTPErrorMapper.transportError(error, provider: .anthropic)
+        }
+        guard (200...299).contains(response.statusCode) else {
+            throw AgentHTTPErrorMapper.error(status: response.statusCode, data: data, provider: .anthropic)
+        }
+    }
+}

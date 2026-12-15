@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+cd "${0:A:h:h}"
+
 readonly OPT_IN_SENTINEL="/tmp/Crenel.run-audio-integration-tests"
 
 cleanup() {

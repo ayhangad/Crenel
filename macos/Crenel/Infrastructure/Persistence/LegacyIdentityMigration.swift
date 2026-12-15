@@ -41,11 +41,19 @@ struct LegacyIdentityMigration {
     /// Runs at most once per user account; each step is best effort and never overwrites
     /// data that already exists under the new identity.
     static func runIfNeeded() {
+        #if DEBUG
+        return
+        #else
         let environment = ProcessInfo.processInfo.environment
         guard environment["XCTestConfigurationFilePath"] == nil,
               NSClassFromString("XCTestCase") == nil,
               let migration = live() else { return }
         migration.run()
+        #endif
+    }
+
+    static func markCompleted(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: Self.completedKey)
     }
 
     func run() {

@@ -20,6 +20,15 @@ struct MeetingNotificationPlan: Equatable {
 
 @MainActor
 final class MeetingNotificationService: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    enum AccessState: Equatable, Sendable {
+        case checking
+        case authorized
+        case denied
+        case notDetermined
+        case unavailable
+    }
+
+    @Published private(set) var accessState: AccessState = .checking
     @Published private(set) var status = "Checking notification access"
     private let center = UNUserNotificationCenter.current()
     private var meetings: [Meeting] = []
@@ -40,16 +49,28 @@ final class MeetingNotificationService: NSObject, ObservableObject, UNUserNotifi
     func refreshStatus() async {
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
-        case .authorized, .provisional: status = "Notifications on"
-        case .denied: status = "Notifications are off in System Settings"
-        case .notDetermined: status = "Notification access needed"
-        default: status = "Notifications unavailable"
+        case .authorized, .provisional:
+            accessState = .authorized
+            status = "Notifications on"
+        case .denied:
+            accessState = .denied
+            status = "Notifications are off in System Settings"
+        case .notDetermined:
+            accessState = .notDetermined
+            status = "Notification access needed"
+        default:
+            accessState = .unavailable
+            status = "Notifications unavailable"
         }
     }
 
     func requestAccess() async {
         do { _ = try await center.requestAuthorization(options: [.alert, .sound]) }
-        catch { status = "Couldn’t get notification access"; return }
+        catch {
+            accessState = .unavailable
+            status = "Couldn’t get notification access"
+            return
+        }
         await refreshStatus()
         update(meetings: meetings, leadTime: leadTime, enabled: enabled)
     }

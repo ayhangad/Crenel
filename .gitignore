@@ -18,3 +18,4 @@ build/
 
 # Local signing team (see macos/Config/Signing.xcconfig)
 macos/Config/Signing.local.xcconfig
+__pycache__/

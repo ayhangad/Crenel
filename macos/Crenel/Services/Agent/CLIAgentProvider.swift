@@ -64,10 +64,18 @@ enum CodexSafety {
         "multi_agent", "goals"
     ]
 
+    /// Non-read external/automation features disabled during read-only Agent chat turns.
+    static let chatDisabledFeatures = [
+        "apps", "plugins", "hooks", "image_generation", "browser_use", "browser_use_external",
+        "in_app_browser", "computer_use", "skill_search", "tool_suggest", "sleep_tool",
+        "memories", "multi_agent", "goals"
+    ]
+
     /// These must read `false` in Codex's own feature list before any text is sent.
     static let requiredOff = ["code_mode_host", "shell_tool"]
 
     static var disableArguments: [String] { disabledFeatures.flatMap { ["--disable", $0] } }
+    static var chatDisableArguments: [String] { chatDisabledFeatures.flatMap { ["--disable", $0] } }
     static let versionArguments = ["--version"]
     static var featureListArguments: [String] { ["features", "list"] + disableArguments }
 
@@ -208,11 +216,45 @@ enum CLIToolLocator {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return nil }
-        let deadline = Date().addingTimeInterval(4)
-        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        if process.isRunning { process.terminate(); return nil }
-        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let lock = NSLock()
+        var buffer = Data()
+        let maxBytes = 64 * 1024
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            lock.lock()
+            if buffer.count < maxBytes {
+                buffer.append(chunk.prefix(maxBytes - buffer.count))
+            }
+            lock.unlock()
+        }
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        do { try process.run() } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            return nil
+        }
+        if exited.wait(timeout: .now() + 4) == .timedOut {
+            if process.isRunning {
+                process.terminate()
+                if exited.wait(timeout: .now() + 1) == .timedOut, process.isRunning {
+                    kill(process.processIdentifier, SIGKILL)
+                }
+            }
+            output.fileHandleForReading.readabilityHandler = nil
+            try? output.fileHandleForReading.close()
+            return nil
+        }
+        output.fileHandleForReading.readabilityHandler = nil
+        let remaining = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+        try? output.fileHandleForReading.close()
+        lock.lock()
+        if buffer.count < maxBytes {
+            buffer.append(remaining.prefix(maxBytes - buffer.count))
+        }
+        let data = buffer
+        lock.unlock()
+        let text = String(decoding: data, as: UTF8.self)
         return text.split(separator: "\n").reversed()
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .first { $0.hasPrefix("/") }
@@ -247,6 +289,9 @@ protocol CLIProcessRunning: Sendable {
 }
 
 struct FoundationCLIProcessRunner: CLIProcessRunning {
+    private static let maxOutputBytes = 16 * 1024 * 1024
+    private static let maxErrorBytes = 1 * 1024 * 1024
+
     func run(
         executable: URL,
         arguments: [String],
@@ -264,43 +309,85 @@ struct FoundationCLIProcessRunner: CLIProcessRunning {
         process.standardOutput = output
         process.standardError = error
 
-        let collected = Collected()
-        output.fileHandleForReading.readabilityHandler = { collected.appendOut($0.availableData) }
-        error.fileHandleForReading.readabilityHandler = { collected.appendErr($0.availableData) }
+        let ioQueue = DispatchQueue(label: "gad.Crenel.cli.io", qos: .utility)
+        let collected = Collected(maxOutBytes: Self.maxOutputBytes, maxErrBytes: Self.maxErrorBytes)
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            ioQueue.async { collected.appendOut(chunk) }
+        }
+        error.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            ioQueue.async { collected.appendErr(chunk) }
+        }
+
+        let terminateWithEscalation: @Sendable () -> Void = {
+            guard process.isRunning else { return }
+            let pid = process.processIdentifier
+            process.terminate()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
+                if process.isRunning, pid > 0 {
+                    kill(pid, SIGKILL)
+                }
+            }
+        }
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CLIProcessResult, Error>) in
                 let once = Once()
+                let timeoutWorkItem = DispatchWorkItem {
+                    guard process.isRunning else { return }
+                    collected.timedOut = true
+                    terminateWithEscalation()
+                    DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) {
+                        once.run { continuation.resume(throwing: AgentError.timeout) }
+                    }
+                }
                 process.terminationHandler = { finished in
+                    timeoutWorkItem.cancel()
                     output.fileHandleForReading.readabilityHandler = nil
                     error.fileHandleForReading.readabilityHandler = nil
-                    collected.appendOut(output.fileHandleForReading.readDataToEndOfFile())
-                    collected.appendErr(error.fileHandleForReading.readDataToEndOfFile())
-                    once.run {
-                        if collected.timedOut { continuation.resume(throwing: AgentError.timeout); return }
-                        continuation.resume(returning: CLIProcessResult(
-                            exitCode: finished.terminationStatus,
-                            standardOutput: collected.out,
-                            standardError: collected.err
-                        ))
+                    ioQueue.async {
+                        let tailOut = (try? output.fileHandleForReading.readToEnd()) ?? Data()
+                        let tailErr = (try? error.fileHandleForReading.readToEnd()) ?? Data()
+                        try? output.fileHandleForReading.close()
+                        try? error.fileHandleForReading.close()
+                        collected.appendOut(tailOut)
+                        collected.appendErr(tailErr)
+                        once.run {
+                            if collected.timedOut { continuation.resume(throwing: AgentError.timeout); return }
+                            continuation.resume(returning: CLIProcessResult(
+                                exitCode: finished.terminationStatus,
+                                standardOutput: collected.out,
+                                standardError: collected.err
+                            ))
+                        }
                     }
                 }
                 do {
                     try process.run()
-                } catch {
-                    once.run { continuation.resume(throwing: error) }
+                } catch let launchError {
+                    timeoutWorkItem.cancel()
+                    output.fileHandleForReading.readabilityHandler = nil
+                    error.fileHandleForReading.readabilityHandler = nil
+                    try? input.fileHandleForWriting.close()
+                    try? output.fileHandleForReading.close()
+                    try? error.fileHandleForReading.close()
+                    once.run { continuation.resume(throwing: launchError) }
                     return
                 }
-                input.fileHandleForWriting.write(Data(standardInput.utf8))
-                try? input.fileHandleForWriting.close()
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                    guard process.isRunning else { return }
-                    collected.timedOut = true
-                    process.terminate()
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: timeoutWorkItem)
+                let inputBytes = Data(standardInput.utf8)
+                DispatchQueue.global(qos: .utility).async {
+                    defer { try? input.fileHandleForWriting.close() }
+                    if !inputBytes.isEmpty {
+                        try? input.fileHandleForWriting.write(contentsOf: inputBytes)
+                    }
                 }
             }
         } onCancel: {
-            if process.isRunning { process.terminate() }
+            terminateWithEscalation()
         }
     }
 
@@ -316,14 +403,34 @@ struct FoundationCLIProcessRunner: CLIProcessRunning {
 
     private final class Collected: @unchecked Sendable {
         private let lock = NSLock()
+        private let maxOutBytes: Int
+        private let maxErrBytes: Int
         private var outData = Data(), errData = Data()
         private var _timedOut = false
+        init(maxOutBytes: Int, maxErrBytes: Int) {
+            self.maxOutBytes = maxOutBytes
+            self.maxErrBytes = maxErrBytes
+        }
         var timedOut: Bool {
             get { lock.lock(); defer { lock.unlock() }; return _timedOut }
             set { lock.lock(); _timedOut = newValue; lock.unlock() }
         }
-        func appendOut(_ data: Data) { lock.lock(); outData.append(data); lock.unlock() }
-        func appendErr(_ data: Data) { lock.lock(); errData.append(data); lock.unlock() }
+        func appendOut(_ data: Data) {
+            guard !data.isEmpty else { return }
+            lock.lock()
+            if outData.count < maxOutBytes {
+                outData.append(data.prefix(maxOutBytes - outData.count))
+            }
+            lock.unlock()
+        }
+        func appendErr(_ data: Data) {
+            guard !data.isEmpty else { return }
+            lock.lock()
+            if errData.count < maxErrBytes {
+                errData.append(data.prefix(maxErrBytes - errData.count))
+            }
+            lock.unlock()
+        }
         var out: String { lock.lock(); defer { lock.unlock() }; return String(decoding: outData, as: UTF8.self) }
         var err: String { lock.lock(); defer { lock.unlock() }; return String(decoding: errData, as: UTF8.self) }
     }
