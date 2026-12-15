@@ -273,6 +273,7 @@ aşağıdaki “Mikrofon gizlilik sözleşmesi”ndeki varsayılan kapalı kural
   kök neden log ile doğrulanacak.
 - [x] Recording ayarı her açılışta "Needs checking / Call audio off": sistem sesi
   doğrulaması yalnız bellekteydi; artık kalıcı, kayıt tap'i reddedilince siliniyor. — ✅ 2026-11-24
+- [x] 1.8.1 yayını: denetim düzeltmeleri ve gerileme onarımları. — ✅ 2026-12-15 (`release-availability-test.py 1.8.1` geçti; `crenel.ayhan.fyi` 1.8.1 gösteriyor)
 - [x] 1.8 yayını: kayıt güvenilirliği, duraklatma, kesinti geçmişi, düzenleme/birleştirme ve sorun raporu. — ✅ 2026-12-12 (`release-availability-test.py 1.8` geçti; `crenel.ayhan.fyi` 1.8 gösteriyor)
 - [x] 1.7 yayını: yeni Agent penceresi, ekran görüntüleri, ikonlar. — ✅ 2026-11-30 (`release-availability-test.py 1.7` geçti)
 - [x] 1.6 yayını: Agent penceresi ve model seçimi. — ✅ 2026-11-30 (`release-availability-test.py 1.6` geçti; site 1.6 gösteriyor)
@@ -418,7 +419,7 @@ Doğrulanmış Meet mikrofonu kayıt kapsamından ayrı izlenir, manuel kapatma 
   UI/UX, notch motoru ve erişilebilirlik/kontrast düzeltmeleri. — ✅ 2026-12-15
   (`HudFoundationGalleryTests`, `DesktopWorkspaceTests`, `SettingsGalleryTests`, `NotchHoverControllerTests`, `NotchShellGalleryTests`, `TasksGalleryTests` dahil 749 test, 0 hata)
 - [x] Web sitesi güvenlik/erişilebilirlik/SEO/gizlilik metni, yayın betikleri, CI/CD ve dokümantasyon güncellemeleri. — ✅ 2026-12-15
-  (`website` `npm run build` + 12/12 Playwright testi; `release-candidate-tests.zsh`, `privacy-canary-audit-tests.sh`, `session-acceptance-audit-tests.sh` ve `py_compile` geçti; `.github/workflows/ci.yml` eklendi)
+  (`website` `npm run build` + 12/12 Playwright testi; `release-candidate-tests.zsh`, `privacy-canary-audit-tests.sh`, `session-acceptance-audit-tests.sh` ve `py_compile` geçti. GitHub Actions CI kullanıcı kararıyla kaldırıldı; testler yerelde çalışır.)
 - [x] Denetim gerilemelerini düzelt (kullanıcı kararları 2026-12-15): yazma hatasında sistem
   sesi silinmez; Esc notch'u kapatır, kayıt iptali/durdurma Esc'ten ayrılır (`⌘.`); daha kısa
   saklama süresi silmeden önce onay ister; HTTP toplam süre sınırı kalkar; Görevler yazısı ve
