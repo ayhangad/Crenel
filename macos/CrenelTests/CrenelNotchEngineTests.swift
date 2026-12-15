@@ -92,4 +92,20 @@ final class CrenelNotchEngineTests: XCTestCase {
         let upcoming = NotchAgendaStatus(item: meeting, phase: .upcoming(startsIn: 900))
         XCTAssertEqual(upcoming.ringProgress(now: start), 0.75, accuracy: 0.001)
     }
+
+    /// Closing the notch must really give key focus away, not just post the notification
+    /// (`resignKey()`), and the panel stays on screen.
+    func testReleasingKeyFocusLeavesPanelVisibleAndNotKey() throws {
+        let panel = CrenelNotchPanel()
+        panel.setFrame(CGRect(x: 0, y: 0, width: 200, height: 100), display: false)
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        defer { panel.orderOut(nil) }
+        try XCTSkipUnless(panel.isKeyWindow, "The test host could not make the panel key.")
+
+        CrenelNotchController.releaseKeyFocus(of: panel)
+
+        XCTAssertFalse(panel.isKeyWindow)
+        XCTAssertTrue(panel.isVisible)
+    }
 }

@@ -399,6 +399,14 @@ Doğrulanmış Meet mikrofonu kayıt kapsamından ayrı izlenir, manuel kapatma 
 - [x] 1.8 yayını. — ✅ 2026-12-12 (kullanıcı onayladı; `release-availability-test.py 1.8` geçti; `crenel.ayhan.fyi` ve `/releases` 1.8 gösteriyor)
 - [ ] Cihaz kabulü: gerçek kayıtta duraklatma/devam, Meet mute uyarısı, sorun raporu paylaşma ve iki kaydı birleştirme. Kullanıcı doğrulayacak.
 
+### Notch klavye odağı (2026-12-15)
+
+- [x] Notch kapanınca klavye odağını gerçekten bırakmak (`resignKey()` yerine pencereyi
+  sıradan çıkarıp geri getirmek). Ön plandaki uygulamada imleç titremesinin olası nedeni. — ✅ 2026-12-15
+  (`CrenelNotchEngineTests.testReleasingKeyFocusLeavesPanelVisibleAndNotKey`, 734 macOS testi, 6 atlandı, 0 hata)
+- [ ] Cihaz kabulü: notch görev alanına yazıp kapattıktan sonra Dia/Paseo'da imleç titremiyor,
+  yazı tıklamadan ön plandaki uygulamaya gidiyor. Kullanıcı doğrulayacak.
+
 ### Backlog (ileride değerlendirilecek — öncelik performans ve kararlılık)
 
 Kullanıcı kararı (2026-12-12): mevcut özelliklerin kararlılığı ve performansı önceliklidir; aşağıdaki fikirler sonraki sürümler için bekletilir.

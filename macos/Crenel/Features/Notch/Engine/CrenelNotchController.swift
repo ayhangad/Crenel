@@ -234,10 +234,22 @@ final class CrenelNotchController: ObservableObject {
         }
     }
 
+    /// Gives keyboard focus back to whatever had it before the task field. `resignKey()`
+    /// only posts the notification; the window server keeps the panel key, and the app in
+    /// front and the panel then both set the cursor. Ordering the panel out is what really
+    /// moves key focus; it comes straight back in the same pass (no animation, no redraw
+    /// in between), so nothing is seen.
     private func resignInput() {
         guard let panel, panel.isKeyWindow else { return }
         panel.makeFirstResponder(nil)
-        panel.resignKey()
+        Self.releaseKeyFocus(of: panel)
+    }
+
+    static func releaseKeyFocus(of panel: NSWindow) {
+        guard panel.isKeyWindow else { return }
+        let wasVisible = panel.isVisible
+        panel.orderOut(nil)
+        if wasVisible { panel.orderFrontRegardless() }
     }
 
     // MARK: Window
