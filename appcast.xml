@@ -3,34 +3,22 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.8</title>
-            <pubDate>Sat, 12 Dec 2026 15:17:06 +0300</pubDate>
-            <sparkle:version>198</sparkle:version>
-            <sparkle:shortVersionString>1.8</sparkle:shortVersionString>
+            <title>1.8.1</title>
+            <pubDate>Tue, 15 Dec 2026 18:48:51 +0300</pubDate>
+            <sparkle:version>201</sparkle:version>
+            <sparkle:shortVersionString>1.8.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.8
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.8.1
 
-- **Reliable Meet and freeform recording.** Temporary audio dropouts, unscheduled calls or
-  missed browser controls no longer stop a recording on their own — Crenel asks before ending,
-  reconnects up to twice after Bluetooth or output changes, and keeps recording when your display
-  dims.
-- **Faster, safer Join.** Joining a meeting opens the link immediately without waiting on audio
-  or Accessibility scans, and malformed calendar dates can no longer crash the app.
-- **Pause and resume.** Pause silences both your mic and system audio while keeping the clock,
-  timeline and your mic choice intact. Resume picks up in the same recording; screenshots stay off
-  while paused.
-- **Live stream health and mic privacy alerts.** Crenel checks that both audio inputs are actually
-  delivering frames, warns if Meet's mute controls can't be read, and never re-opens a mic you
-  turned off in Crenel.
-- **Timeline, rename, calendar link and combine.** Open any recording's **Timeline** to jump to
-  pauses or detected interruptions. **Edit recording** lets you rename it, link a past calendar
-  event (without editing Calendar), or combine recordings in chronological order into a new copy
-  while keeping the originals untouched.
-- **Report a problem.** Preview, copy or share an anonymous diagnostics summary from Settings ›
-  Recording or Settings › Data — version, macOS, chip, permissions and up to 12 recent event
-  codes, with no meeting content, device names or raw logs.
+- Esc closes the open notch. Cancel and Stop on a recording moved to ⌘. so Esc can't end one by accident.
+- Settings save as you change them. Shortening "Keep meetings" asks before deleting anything.
+- Copy buttons on Agent replies and code blocks. Unsent Agent messages stay when you close the window.
+- Screenshot button on the desktop recording card, and recording controls in the menu bar.
+- Paste after dictation works on AZERTY and Dvorak layouts. Password manager items on the clipboard are left alone.
+- An interrupted recording can be recovered even when only one of its audio tracks survived.
+- Less CPU while the notch is closed, higher contrast in the dark theme, and Reduce Motion respected everywhere.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.8/Crenel-1.8.dmg" length="10391765" type="application/octet-stream" sparkle:edSignature="mdLz9GafU9T41G26TyOW1c84YE/xQ/7hjj54kVIgxSxCCOO6htuKQX4jaQ3mfIhlgY/7fNWK2jKKc3DPVrnqAA=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.8.1/Crenel-1.8.1.dmg" length="10628822" type="application/octet-stream" sparkle:edSignature="U5cJkZhnN5f/vUr/w4d5Vf47sA1o07rGnBJOMN9nPbOaUrHylc8yF1DN0TzfU1xGUXQU2JPjk2kOh2FKtmvEDQ=="/>
         </item>
     </channel>
 </rss>
