@@ -33,7 +33,12 @@ test("Download buttons fetch the newest DMG directly, GitHub stays a separate li
   for (let index = 0; index < count; index += 1) {
     await expect(downloads.nth(index)).toHaveAttribute("href", "https://github.com/ayhangad/Crenel/releases/latest/download/Crenel.dmg");
   }
-  await expect(page.locator('a[href="https://github.com/ayhangad/Crenel"]').first()).toBeVisible();
+  const github = page.locator(".cta-row").getByRole("link", { name: "GitHub" });
+  await expect(github).toBeVisible();
+  await expect(github).toHaveAttribute("href", "https://github.com/ayhangad/Crenel");
+  await expect(github).toHaveAttribute("target", "_blank");
+  await expect(github).toHaveAttribute("rel", /noopener/);
+  await expect(github.locator("svg")).toHaveCount(1);
 });
 
 test("Meet recording disclosures cover the system mix and manual mute", async ({ page }) => {

@@ -6,6 +6,7 @@ import Icon from '../components/Icon.astro';
 import Lamp from '../components/Lamp.astro';
 import CrenelLight from '../components/CrenelLight.astro';
 import LightGuides from '../components/LightGuides.astro';
+import PrivacyIcon from '../components/PrivacyIcon.astro';
 import AppleLogo from '../components/AppleLogo.astro';
 import { LATEST_DMG, REPO, REQUIREMENTS, X_HANDLE, X_URL } from '../lib/site';
 import { getReleases } from '../lib/releases';
@@ -52,7 +53,7 @@ const faqs = [
         <p class="lede">See your day, record meetings, dictate text, and track tasks. All from your notch, with on-device AI.</p>
         <div class="cta-row">
           <a class="key light" href={LATEST_DMG}><AppleLogo size={20} />Download for Mac</a>
-          <a class="key dark" href={REPO}><GitHubLogo size={19} />GitHub<Icon id="i-link" size={13} /></a>
+          <a class="key dark" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={19} />GitHub</a>
         </div>
         <p class="meta">Free and open source · macOS 26+</p>
       </div>
@@ -114,15 +115,24 @@ const faqs = [
       <div>
         <span class="tag"><Lamp on="g" />Privacy</span>
         <h2 class="h2">On your Mac<br />by default.</h2>
-        <a class="source" href={REPO}><GitHubLogo size={17} />Read the source<Icon id="i-link" size={13} /></a>
+        <a class="source" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={17} />Read the source<Icon id="i-link" size={13} /></a>
       </div>
       <div class="privacy-list">
-        <h3>Local storage</h3>
-        <p>Recordings, notes and transcripts live on your Mac. Apple’s models handle transcription and summaries by default. There’s no Crenel account, analytics or tracking.</p>
-        <h3>Recording controls</h3>
-        <p>Meet recordings can include sounds from other apps. Mute detection can lag, so turn off your mic in Crenel too. Crenel never joins as a bot or tells other participants you’re recording.</p>
-        <h3>Optional providers</h3>
-        <p>You can choose Deepgram or ElevenLabs for audio and OpenAI or Anthropic for text. Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI. External agent access via MCP is off by default.</p>
+        <div class="privacy-item">
+          <PrivacyIcon kind="storage" />
+          <h3>Local storage</h3>
+          <p>Recordings, notes and transcripts live on your Mac. Apple’s models handle transcription and summaries by default. There’s no Crenel account, analytics or tracking.</p>
+        </div>
+        <div class="privacy-item">
+          <PrivacyIcon kind="recording" />
+          <h3>Recording controls</h3>
+          <p>Meet recordings can include sounds from other apps. Mute detection can lag, so turn off your mic in Crenel too. Crenel never joins as a bot or tells other participants you’re recording.</p>
+        </div>
+        <div class="privacy-item">
+          <PrivacyIcon kind="providers" />
+          <h3>Optional providers</h3>
+          <p>You can choose Deepgram or ElevenLabs for audio and OpenAI or Anthropic for text. Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI. External agent access via MCP is off by default.</p>
+        </div>
       </div>
     </section>
 
@@ -136,7 +146,7 @@ const faqs = [
         {faqs.map(f => (
           <details>
             <summary>{f.q}<Icon id="i-plus" size={14} /></summary>
-            <p>{f.a}</p>
+            <div class="faq-answer"><p>{f.a}</p></div>
           </details>
         ))}
       </div>

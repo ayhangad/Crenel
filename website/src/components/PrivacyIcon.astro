@@ -1,0 +1,75 @@
+---
+interface Props { kind: 'storage' | 'recording' | 'providers' }
+const { kind } = Astro.props;
+const accent = { storage: '#14f0d4', recording: '#ff625c', providers: '#ffb45c' }[kind];
+const id = (name: string) => `privacy-${kind}-${name}`;
+const paint = (name: string) => `url(#${id(name)})`;
+---
+<svg width="80" height="80" viewBox="0 0 80 80" aria-hidden="true" fill="none" color={accent}>
+  <defs>
+    <linearGradient id={id('rim')} x2=".3" y2="1">
+      <stop stop-color="#e6e9ec" />
+      <stop offset=".32" stop-color="#737982" />
+      <stop offset=".7" stop-color="#30333a" />
+      <stop offset="1" stop-color="#5a5e64" />
+    </linearGradient>
+    <linearGradient id={id('metal')} x2=".28" y2="1">
+      <stop stop-color="#555b61" />
+      <stop offset=".55" stop-color="#2c3035" />
+      <stop offset="1" stop-color="#16181b" />
+    </linearGradient>
+    <radialGradient id={id('glow')}>
+      <stop stop-color="currentColor" stop-opacity=".65" />
+      <stop offset="1" stop-color="currentColor" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  {kind === 'storage' && (
+    <>
+      <rect x="5" y="42" width="70" height="24" rx="8" fill="#141619" stroke={paint('rim')} />
+      <path d="M6 45 15 19Q16 15 22 15H58Q64 15 65 19L74 45Q77 52 68 52H12Q3 52 6 45Z"
+        fill={paint('metal')} stroke={paint('rim')} stroke-width="1.5" />
+      <path d="M10 48H70M19 18H61" stroke="#fff" stroke-opacity=".12" />
+      <path d="M33 27h5v4h-5zm10 0h5v4h-5zm-13 4h5v4h-5zm16 0h5v4h-5zm-11 2h5v4h-5zm6 0h5v4h-5z" fill="#afb6be" />
+      <g stroke-linecap="round">
+        {Array.from({ length: 8 }, (_, i) => <path d={`M${14 + i * 3} 57v4`} stroke="#020304" stroke-width="1.7" />)}
+        <ellipse cx="59" cy="59" rx="20" ry="10" fill={paint('glow')} />
+        <path d="M52 59h14" stroke="currentColor" stroke-width="3" />
+        <path d="M52 58.5h14" stroke="#dafffa" />
+      </g>
+    </>
+  )}
+  {kind === 'recording' && (
+    <>
+      <circle cx="40" cy="40" r="32" fill={paint('metal')} stroke={paint('rim')} stroke-width="1.5" />
+      <circle cx="40" cy="40" r="28" fill="#101114" stroke="#070809" />
+      {Array.from({ length: 40 }, (_, i) => (
+        <path transform={`rotate(${i * 9} 40 40)`} d={i % 5 ? 'M40 13v2.5' : 'M40 13v5'}
+          stroke={i < 12 || i > 28 ? 'currentColor' : '#81858d'} stroke-width="1.3" />
+      ))}
+      <circle cx="40" cy="40" r="27" fill={paint('glow')} />
+      <circle cx="40" cy="40" r="19" stroke={paint('rim')} fill="#1e1215" />
+      <circle cx="40" cy="40" r="15.5" fill="#c72a30" stroke="#ffaea6" />
+      <circle cx="40" cy="37" r="16" fill={paint('glow')} />
+      <path d="M28 34a13.5 13.5 0 0 1 24 0" stroke="#ffb7ad" stroke-linecap="round" />
+    </>
+  )}
+  {kind === 'providers' && (
+    <>
+      <path id={id('circuit')} d="M16 40H60M22 40C41 40 32 16 48 16H60M22 40C41 40 32 64 48 64H60" />
+      <use href={`#${id('circuit')}`} stroke={paint('metal')} stroke-width="6" />
+      <use href={`#${id('circuit')}`} stroke="currentColor" stroke-width="1.5" />
+      {[16, 40, 64].map(y => (
+        <g transform={`translate(60 ${y})`}>
+          <circle r="10" fill={paint('metal')} stroke={paint('rim')} />
+          <circle r="6.5" fill="#131210" stroke="#080909" />
+          <circle r="9" fill={paint('glow')} />
+          <circle r="3.5" fill="currentColor" stroke="#ffe5ae" />
+        </g>
+      ))}
+      <circle cx="17" cy="40" r="13" fill={paint('metal')} stroke={paint('rim')} stroke-width="1.5" />
+      <circle cx="17" cy="40" r="9" fill="#181510" />
+      <circle cx="17" cy="40" r="12" fill={paint('glow')} />
+      <path d="M12.5 40h9M17 35.5v9" stroke="#ffe1a3" stroke-width="2.5" stroke-linecap="round" />
+    </>
+  )}
+</svg>

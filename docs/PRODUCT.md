@@ -168,9 +168,11 @@ Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurul
 
 Ana sayfadaki çentik ilk kez göründüğünde açılır. Altı turkuaz lamba Crenel simgesini oluşturur, kısa karşılamadan sonra Today paneli görünür. Çentiğe tıklamak animasyonu atlar. “Hareketi Azalt” açıksa doğrudan Today gösterilir.
 
-Sayfanın altındaki indirme bölümünde aynı altı lamba çerçevesiz olarak birleşir. Bölüm ekrana geldiğinde animasyon bir kez oynar. Simgeye tıklayınca tekrarlanır. Başlığın yanlarından ve masaüstü görünüm düğmelerinden ışık çizgileri geçer. “Hareketi Azalt” açıkken simge ve çizgiler sabit kalır.
+Sayfanın altındaki indirme bölümünde aynı altı lamba ilk kareden itibaren şeffaf zeminde birleşir. Bölüm ekrana geldiğinde animasyon bir kez oynar. Simgeye tıklayınca tekrarlanır. Başlığın yanlarından ve masaüstü görünüm düğmelerinden ışık çizgileri geçer. “Hareketi Azalt” açıkken simge ve çizgiler sabit kalır.
 
 Ana sayfada [Drive v2 prototipinden](design/crenel-next.html) alınan örnek verilerle çentiğin açık, şerit ve kapalı halleri denenebilir. Açık panelde Today, Meetings ve Tasks arasında geçiş yapılır. Kayıt ve dikte önizlemeleri mikrofonu açmaz ve izin istemez. Masaüstü penceresinin açık ve koyu görünümleri ayrı ayrı incelenebilir. İndirme düğmesi GitHub’daki son DMG dosyasına gider.
+
+Gizlilik bölümünde yerel depolamayı ışıklı disk, kayıt kontrollerini kırmızı düğme, isteğe bağlı sağlayıcıları bağlantı noktaları simgeler. Sık sorulan sorular yumuşak geçişle açılıp kapanır. “Hareketi Azalt” açıkken yanıtlar anında gösterilir ve gizlenir. GitHub depo bağlantıları yeni sekmede açılır.
 
 ## Crenel Pocket
 

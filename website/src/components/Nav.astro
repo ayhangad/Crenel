@@ -16,7 +16,7 @@ const at = (hash: string) => (home ? hash : `/${hash}`);
       <a href={at('#faq')}>FAQ</a>
     </nav>
     <div class="right">
-      <a class="github" href={REPO} aria-label="Crenel on GitHub"><GitHubLogo size={19} /></a>
+      <a class="github" href={REPO} target="_blank" rel="noopener" aria-label="Crenel on GitHub"><GitHubLogo size={19} /></a>
       <a class="key dark sm" href={LATEST_DMG}><AppleLogo size={15} />Download</a>
       <details id="nav-menu">
         <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6"><path d="M2 7h16M2 13h16"/></svg></summary>
@@ -25,7 +25,7 @@ const at = (hash: string) => (home ? hash : `/${hash}`);
           <a href={at('#privacy')}>Privacy</a>
           <a href="/releases">Releases</a>
           <a href={at('#faq')}>FAQ</a>
-          <a href={REPO}>GitHub</a>
+          <a href={REPO} target="_blank" rel="noopener">GitHub</a>
         </nav>
       </details>
     </div>

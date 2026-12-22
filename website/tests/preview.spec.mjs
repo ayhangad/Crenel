@@ -77,3 +77,34 @@ test("standalone logo lights up, replays on click and respects reduced motion", 
   await expect.poll(lit).toBe(true);
   await expect(page.locator("#crenel-light a")).toBeVisible();
 });
+
+test("FAQ smoothly expands and collapses, with instant keyboard toggles under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#faq");
+  const item = page.locator("#faq details").first();
+  const [opening, closing] = await item.evaluate(async details => {
+    const height = () => details.getBoundingClientRect().height;
+    const toggle = async () => {
+      const samples = [height()];
+      details.querySelector("summary").click();
+      const start = performance.now();
+      do {
+        await new Promise(requestAnimationFrame);
+        samples.push(height());
+      } while (performance.now() - start < 420);
+      return samples;
+    };
+    return [await toggle(), await toggle()];
+  });
+  const closed = opening[0], open = opening.at(-1);
+  expect(closing.at(-1)).toBe(closed);
+  for (const samples of [opening, closing]) {
+    expect(samples.some(h => h > closed && h < open)).toBe(true);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await item.locator("summary").press("Enter");
+  await expect(item.locator("p")).toBeVisible();
+  expect(await item.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await item.locator("summary").press("Space");
+  await expect(item.locator("p")).toBeHidden();
+});

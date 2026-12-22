@@ -75,7 +75,7 @@ function drawPaths(ctx: CanvasRenderingContext2D, p: number) {
 }
 
 function lightRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return;
   const program = gl.createProgram();
   if (!program) return;

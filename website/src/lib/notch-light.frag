@@ -36,5 +36,7 @@ void main(){
   float f=falloff*(edge*(.064+seam*(.18+silk*.32)+.13*silk)+bright*(.36+seam*.8)+g*max(0.,-q.y*.016+.18));
   float hollow=smoothstep(34.,80.,length(q*vec2(.86,1.25)));
   f=f*(.065+.83*hollow)+.025*exp(-dot(q,q)*.00038);
-  gl_FragColor=vec4(ink*f+vec3(.35)*f*f,1.);
+  // Premultiplied light keeps unlit pixels transparent during the section fade.
+  vec3 rgb=clamp(ink*f+vec3(.35)*f*f,0.,1.);
+  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }
