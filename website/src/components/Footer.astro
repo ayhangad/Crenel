@@ -1,4 +1,5 @@
 ---
+import { appIcon } from '../lib/brandAssets';
 import XLogo from './XLogo.astro';
 import { LATEST_DMG, REPO, X_HANDLE, X_URL } from '../lib/site';
 const year = new Date().getFullYear();
@@ -7,7 +8,7 @@ const year = new Date().getFullYear();
   <div class="wrap">
     <div class="top">
       <div>
-        <a class="brand" href="/"><img src="/media/app-icon.png" alt="" width="30" height="30" />Crenel</a>
+        <a class="brand" href="/"><img src={appIcon} alt="" width="30" height="30" />Crenel</a>
         <p class="about">A free, open-source assistant for your Mac.</p>
       </div>
       <nav aria-label="Footer">

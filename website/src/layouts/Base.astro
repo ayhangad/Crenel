@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { favicon, touchIcon, socialImage } from '../lib/brandAssets';
 import Sprite from '../components/Sprite.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
@@ -13,7 +14,7 @@ const {
 // Pages are built as files (releases.html); the public URL has no extension.
 const path = Astro.url.pathname.replace(/index\.html$/, '').replace(/\.html$/, '');
 const canonical = !noindex && Astro.site ? new URL(path, Astro.site).href : undefined;
-const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
+const og = Astro.site ? new URL(socialImage, Astro.site).href : socialImage;
 ---
 <!doctype html>
 <html lang="en">
@@ -25,8 +26,8 @@ const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex" />}
     {canonical && <link rel="canonical" href={canonical} />}
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href={favicon} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={touchIcon} />
     <meta name="theme-color" content="#090a0b" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Crenel" />
