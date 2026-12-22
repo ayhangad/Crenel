@@ -3,29 +3,20 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.9</title>
-            <pubDate>Tue, 22 Dec 2026 16:39:49 +0300</pubDate>
-            <sparkle:version>203</sparkle:version>
-            <sparkle:shortVersionString>1.9</sparkle:shortVersionString>
+            <title>1.9.1</title>
+            <pubDate>Tue, 22 Dec 2026 17:32:57 +0300</pubDate>
+            <sparkle:version>208</sparkle:version>
+            <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.9
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.9.1
 
-- New design for the notch and the desktop window, with the same motion everywhere.
-- Everything you open from the notch stays in the notch: editing a task, renaming a speaker, screenshots, delete questions.
-- The closed notch shows the time left until your next meeting, in quiet grey.
-- Live transcript while you record, written on your Mac. It is a draft; the full transcript still comes after the recording. You can turn it off in Settings › Recording.
-- Whisper as a second on-device transcription option. It is an optional 1.6 GB download and needs no key.
-- On-device transcripts can tell the voices on a call apart, with an optional 33 MB model.
-- Language and speech models are never downloaded on their own. Settings › AI shows what can run on your Mac, and you choose what to download.
-- Recording starts as soon as the microphone is allowed. System audio joins when you allow it.
-- Switch microphones during a recording.
-- Ask a question across all your meetings, with links to the moments the answer comes from.
-- Notes folder: keep a Markdown copy of every note in a folder you choose, such as an Obsidian vault.
-- Agent access: let Claude Code and other agents on your Mac read your meetings. Off by default.
-- Permissions are asked for when they are needed. Setup is now in the notch.
-- Restoring a completed task from the archive keeps it completed.
+- The notch shows your events on other days again, under Upcoming.
+- Meeting notes in the notch show decisions again, and who a task is for, its date and the moment it was said.
+- Upcoming on the desktop Today page is always open. It no longer starts folded under "Later".
+- All-day events on other days show which day they are on.
+- Includes everything in 1.9: the new notch and desktop design, live transcript while you record, and optional on-device transcription.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.9/Crenel-1.9.dmg" length="13082837" type="application/octet-stream" sparkle:edSignature="oLySqPqxMOYPlO1YUCIf9Kr18XVbmVJ3C4S4Oz+z4olLgHQCk4dbiOvb0LEvu+hkXWII/b2LbH5nvd89pZR+DQ=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.9.1/Crenel-1.9.1.dmg" length="13088982" type="application/octet-stream" sparkle:edSignature="IwqA9HkNdPo1nQkoeQUwiUR3A5QdCZEOsGSUvZ29K0EUp7niOuTsjSSR0pJ4z0IelV6NCBtl0tXbwRZDgUkXAw=="/>
         </item>
     </channel>
 </rss>
