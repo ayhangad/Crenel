@@ -46,7 +46,7 @@ Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan
 
 Reddedilmiş izinde notch nedenini yazar ve Sistem Ayarları'nın ilgili sayfasını açar. İzin açılınca bekleyen iş kendiliğinden sürer. Bütün izinlerin durumu Settings → General sayfasındadır.
 
-Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, tekrar ve öncelik sayfanın üzerinde seçilir. Durum halkası, satırın altında dört durumu açar. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
+Notch'taki toplantı notunda özet, kararlar ve görevler görünür. Görev satırında kişi, tarih ve sesin o anını çalan düğme bulunur. Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, tekrar ve öncelik sayfanın üzerinde seçilir. Durum halkası, satırın altında dört durumu açar. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
 
 ### Masaüstü penceresi
 

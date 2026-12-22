@@ -110,6 +110,29 @@ final class NextDesignGalleryTests: XCTestCase {
         try render(tasks, "tasks")
     }
 
+    /// Decisions and who/when/where of a task show in the notch, not only on the desktop.
+    func testNotchNoteShowsDecisionsAndTaskSources() throws {
+        func height(_ summary: MeetingSummary) -> CGFloat {
+            let view = MeetingBrief(summary: summary, linkedTasks: [], onPlay: { _ in }, onAdd: { _ in }).frame(width: 456)
+            return NSHostingView(rootView: view).fittingSize.height
+        }
+        let plain = MeetingSummary(overview: "Short.", decisions: [], actionItems: [])
+        let decided = MeetingSummary(overview: "Short.", decisions: ["Turkish first.", "Keep the first group small."], actionItems: [])
+        XCTAssertGreaterThan(height(decided), height(plain) + 40)
+
+        let bare = MeetingSummary(overview: "Short.", decisions: [], actionItems: [ActionItem(title: "Send the draft")])
+        var item = ActionItem(title: "Send the draft", assignee: "Ece", dueDate: Self.now)
+        item.sourceTime = 312
+        let full = MeetingSummary(overview: "Short.", decisions: decided.decisions, actionItems: [item, ActionItem(title: "Book the room")])
+        XCTAssertGreaterThan(height(MeetingSummary(overview: "Short.", decisions: [], actionItems: [item])), height(bare) + 5)
+
+        let host = NSHostingView(rootView: MeetingBrief(summary: full, linkedTasks: [], onPlay: { _ in }, onAdd: { _ in })
+            .frame(width: 456).padding(20).background(Color.black).environment(\.hudRelief, true).environmentObject(state()))
+        host.appearance = NSAppearance(named: .darkAqua)
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        try snapshot(host, "note-brief")
+    }
+
     func testPages() throws {
         for (name, route) in [("event", NotchRoute.event(events[0])), ("search", .search), ("archive", .archive)] {
             let state = state()

@@ -368,13 +368,15 @@ struct MeetingBriefState: Equatable {
     var tool: MeetingBriefTool?
 }
 
-/// A meeting in the notch: what it came to and what is left to do. Decisions, speakers and
-/// audio have their own pages.
+/// A meeting in the notch: what it came to, what was decided and what is left to do.
+/// Speakers and audio have their own pages.
 struct MeetingBrief: View {
     let summary: MeetingSummary
     let linkedTasks: [TaskItem]
     var importedIDs: Set<UUID> = []
     var isRewriting = false
+    /// Plays the moment an item comes from; nil without audio.
+    var onPlay: ((TimeInterval) -> Void)?
     let onAdd: (ActionItem) async -> Void
     @State private var adding = Set<UUID>()
 
@@ -389,6 +391,19 @@ struct MeetingBrief: View {
                 .hud(.read, overview.isEmpty ? Hud.Ink.ink3 : Hud.Ink.ink1)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if !summary.decisions.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Decisions").hud(.label, Hud.Ink.ink1).accessibilityAddTraits(.isHeader)
+                    ForEach(Array(summary.decisions.enumerated()), id: \.offset) { _, decision in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(verbatim: "•").foregroundStyle(Hud.Ink.ink3).accessibilityHidden(true)
+                            Text(verbatim: decision).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .hud(.read)
+                    }
+                }
+                .padding(.top, 22)
+            }
             if !summary.actionItems.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Tasks").hud(.label, Hud.Ink.ink1).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
@@ -406,7 +421,11 @@ struct MeetingBrief: View {
             TaskRowView(task: task, now: Date(), compact: true, showSource: false)
         } else {
             HStack(spacing: 10) {
-                Text(verbatim: item.title).hud(.body).lineLimit(2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: item.title).hud(.body).lineLimit(2)
+                    source(item)
+                }
+                .padding(.vertical, 8)
                 Spacer(minLength: 0)
                 if importedIDs.contains(item.id) {
                     NotchWord(.good, String(localized: "In Tasks"))
@@ -419,6 +438,29 @@ struct MeetingBrief: View {
                 }
             }
             .frame(minHeight: 43)
+        }
+    }
+
+    /// Who, by when, and the moment it was said. Nothing when the meeting named none.
+    @ViewBuilder private func source(_ item: ActionItem) -> some View {
+        let known = item.dueDate != nil || item.assignee?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        let time = onPlay == nil ? nil : item.sourceTime
+        if known || time != nil {
+            HStack(spacing: 8) {
+                if let time, let onPlay {
+                    Button { onPlay(time) } label: {
+                        HStack(spacing: 4) {
+                            HudIcon(.play, size: 12)
+                            Text(verbatim: TranscriptTextFormatter.timestamp(time)).monospacedDigit()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("Play from here")
+                    .accessibilityLabel("Play from \(TranscriptTextFormatter.timestamp(time))")
+                }
+                if known { Text(verbatim: MeetingForYouSection.meta(item)).lineLimit(1) }
+            }
+            .hud(.meta)
         }
     }
 }
@@ -726,7 +768,7 @@ struct MeetingDetailView: View {
     private func notes(_ stored: StoredTranscription) -> some View {
         if let summary = stored.summary, stored.summaryFailure == nil {
             MeetingBrief(summary: summary, linkedTasks: linkedTasks, importedIDs: importedActionIDs,
-                         isRewriting: isProcessing, onAdd: addToTasks)
+                         isRewriting: isProcessing, onPlay: hasAudio ? { play($0) } : nil, onAdd: addToTasks)
                 .padding(.horizontal, Hud.Layout.rowPad).padding(.top, 14)
         } else {
             VStack(alignment: .leading, spacing: 0) {
