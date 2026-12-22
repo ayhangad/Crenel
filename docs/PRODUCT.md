@@ -50,7 +50,7 @@ Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya 
 
 ### Masaüstü penceresi
 
-Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
+Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Today sonraki günlerin etkinliklerini Upcoming altında hep açık gösterir. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
 
 Meetings sayfasındaki “Ask your meetings” alanı bütün toplantılara soru sorar. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
 

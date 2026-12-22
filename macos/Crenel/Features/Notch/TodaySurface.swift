@@ -260,10 +260,7 @@ struct DriveAgenda: View {
             }
             if !rest.isEmpty { group("Later today", rest) }
             // Today is what the notch is for; other days are on the desktop.
-            if !compact, !agenda.later.isEmpty {
-                DisclosureGroup("Later · \(agenda.later.count)") { group("Upcoming", agenda.later) }
-                    .hud(.label, Hud.Ink.ink2)
-            }
+            if !compact, !agenda.later.isEmpty { group("Upcoming", agenda.later) }
         }
         .popover(item: $detail) { event in
             VStack(alignment: .leading, spacing: 16) {
@@ -370,7 +367,7 @@ struct DriveAgenda: View {
             ForEach(events) { event in
                 Button { show(event) } label: {
                     HStack(spacing: 12) {
-                        Text(event.isAllDay ? "All day" : Calendar.current.isDate(event.startDate, inSameDayAs: now) ? DesktopFormat.clock(event.startDate) : TodayText.dayAndTime(event, now: now))
+                        Text(verbatim: TodayText.rowTime(event, now: now))
                             .monospacedDigit().frame(width: Calendar.current.isDate(event.startDate, inSameDayAs: now) ? 46 : 93, alignment: .leading)
                         let hex = event.calendarColorHex?.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
                         Capsule().fill(Color(hud: UInt32(hex ?? "", radix: 16) ?? 0x86AAFF)).frame(width: 3, height: 17)
@@ -473,6 +470,15 @@ enum TodayText {
     static func dayAndTime(_ event: Meeting, now: Date) -> String {
         let day = dayWord(event.startDate, now: now)
         return event.isAllDay ? day : "\(day) \(HudFormat.clock(event.startDate))"
+    }
+
+    /// The time column of a row: "14:30" today, "Thu 18:30" on another day. An all-day
+    /// event says "All day" once it has begun and its day before that.
+    static func rowTime(_ event: Meeting, now: Date) -> String {
+        if Calendar.current.isDate(event.startDate, inSameDayAs: now) || (event.isAllDay && event.startDate <= now) {
+            return event.isAllDay ? String(localized: "All day") : DesktopFormat.clock(event.startDate)
+        }
+        return dayAndTime(event, now: now)
     }
 
     /// "in 3 h 48", "in 2 h".

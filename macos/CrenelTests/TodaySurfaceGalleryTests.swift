@@ -75,6 +75,17 @@ final class TodaySurfaceGalleryTests: XCTestCase {
         XCTAssertEqual(TodayText.minutes(0), 1)
     }
 
+    func testAnAllDayRowOnAnotherDayNamesTheDay() {
+        let friday = Self.event("Birthday", day: 3, 0, 23.9, kind: .event, allDay: true)
+        XCTAssertEqual(TodayText.rowTime(friday, now: Self.now), TodayText.dayWord(friday.startDate, now: Self.now))
+        let today = Self.event("Birthday", 0, 23.9, kind: .event, allDay: true)
+        XCTAssertEqual(TodayText.rowTime(today, now: Self.now), "All day")
+        let begun = Self.event("Offsite", day: -1, 0, 60, kind: .event, allDay: true)
+        XCTAssertEqual(TodayText.rowTime(begun, now: Self.now), "All day")
+        let sync = Self.event("Weekly sync", day: 1, 10, 10.5)
+        XCTAssertEqual(TodayText.rowTime(sync, now: Self.now), TodayText.dayAndTime(sync, now: Self.now))
+    }
+
     func testRecordingWarningsCarryTheirShape() {
         var gate = MeetingMicrophoneGate(recordingStartedAt: Self.now)
         gate.systemWasInterrupted(at: Self.now)
