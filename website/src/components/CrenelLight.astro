@@ -1,0 +1,84 @@
+---
+import Mark from './Mark.astro';
+
+interface Props { standalone?: boolean }
+const { standalone = false } = Astro.props;
+---
+<div class:list={['crenel-light', { standalone }]}>
+  <canvas class="light" width="992" height="344" aria-hidden="true"></canvas>
+  <canvas class="emblem" width="992" height="344" aria-hidden="true"></canvas>
+  {standalone && (
+    <>
+      <Mark size={84} />
+      <button type="button" aria-label="Replay Crenel animation" hidden></button>
+    </>
+  )}
+</div>
+
+<style>
+  .crenel-light { position: relative; isolation: isolate; }
+  canvas { display: block; width: 100%; height: auto; }
+  .light { position: absolute; top: -1.16%; mix-blend-mode: screen; }
+  .standalone {
+    width: min(790px, 115vw);
+    left: 50%;
+    translate: -50%;
+    mix-blend-mode: screen;
+    background: radial-gradient(ellipse 36% 50%, #14f0d411, transparent);
+  }
+  .standalone .light { top: 0; }
+  .standalone :global(.mark), button {
+    position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+    width: 16%; filter: drop-shadow(0 0 16px #14f0d453);
+  }
+  .standalone[data-lit] :global(.mark) { display: none; }
+  button { height: 36%; border-radius: 20%; }
+  .standalone .emblem { transition: filter .26s var(--ease); }
+  .standalone:has(button:is(:hover,:focus-visible)) .emblem { filter: brightness(1.22); }
+</style>
+
+<script>
+  import { createLight, lightDuration } from '../lib/crenelLight';
+
+  const logo = document.querySelector<HTMLElement>('.crenel-light.standalone');
+  if (logo && 'IntersectionObserver' in window) {
+    const replay = logo.querySelector('button')!;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let paint: ReturnType<typeof createLight>;
+    let frame = 0;
+    let visible = false;
+
+    const play = () => {
+      cancelAnimationFrame(frame);
+      if (!visible) return;
+      paint ??= createLight(logo, reduced.matches);
+      const render = paint;
+      if (!render) return;
+      replay.hidden = reduced.matches;
+      logo.dataset.lit = '';
+      if (reduced.matches) return render(1);
+
+      const start = performance.now();
+      const tick = (now: number) => {
+        const progress = (now - start) / lightDuration;
+        render(progress);
+        if (progress < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    };
+
+    // Replay on a fresh visit to the section, never on small scroll adjustments.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) {
+        visible = false;
+        cancelAnimationFrame(frame);
+      } else if (!visible && entry.intersectionRatio >= .35) {
+        visible = true;
+        play();
+      }
+    }, { threshold: [0, .35] });
+    observer.observe(logo);
+    replay.addEventListener('click', play);
+    reduced.addEventListener('change', play);
+  }
+</script>

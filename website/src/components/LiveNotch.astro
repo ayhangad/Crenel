@@ -1,194 +1,176 @@
 ---
-// The page's own notch, hanging from the top of the fixed navigation bar. It plays the app's
-// closed states in turn (a meeting countdown, dictation, notes ready) and opens into the
-// Today panel on hover.
+import AppleLogo from './AppleLogo.astro';
 import Icon from './Icon.astro';
 import Lamp from './Lamp.astro';
+import NotchIntro from './NotchIntro.astro';
 import Seg from './Seg.astro';
+
+const panels = [
+  { id: 'today', label: 'Today', height: 566, alt: 'Today panel with a countdown to Design review, a calendar invitation and the afternoon agenda' },
+  { id: 'meetings', label: 'Meetings', height: 333, alt: 'Meetings panel with recent recordings and search' },
+  { id: 'tasks', label: 'Tasks', height: 413, alt: 'Tasks panel with upcoming reminders' },
+  { id: 'record', label: 'Recording', height: 348, alt: 'Recording panel with audio levels and a live transcript' },
+];
+const sizes = [
+  ['open', 'Open', 'Switch between Today, Meetings and Tasks in the panel.'],
+  ['strip', 'Strip', 'A single line shows your words as you dictate.'],
+  ['compact', 'Closed', 'Your next meeting and the time until it starts.'],
+];
 ---
-<div class="notch-stage">
-  <div class="notch" id="notch" data-size="compact" data-state="meeting">
-    <span class="shoulder l" aria-hidden="true"></span><span class="shoulder r" aria-hidden="true"></span>
-    <div class="body">
-      <button
-        type="button"
-        class="notch-trigger"
-        id="notch-trigger"
-        data-state="meeting"
-        aria-expanded="false"
-        aria-controls="notch-today"
-        aria-label="Notch preview, meeting countdown"
-        aria-describedby="notch-help"
-      >
-        <!-- Meeting countdown (compact). -->
-        <span class="layer on" data-layer="meeting">
-          <span class="ears">
-            <span class="ear l"><Icon id="i-video" size={14} /><span class="clip">Design review</span></span>
-            <span aria-hidden="true"></span>
-            <span class="ear r"><span class="seg-live" data-min><Seg text="12" h={13} cells={2} /></span><span class="unit">min</span></span>
-          </span>
-        </span>
-
-        <!-- Dictation (strip). -->
-        <span class="layer" data-layer="dictation">
-          <span class="ears">
-            <span class="ear l"><Lamp on="r" dot /><span>Listening</span></span>
-            <span aria-hidden="true"></span>
-            <span class="ear r"><span class="vu" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="seg-live" data-secs><Seg text="0:00" h={13} /></span></span>
-          </span>
-          <span class="strip"><span class="words" data-words></span></span>
-        </span>
-
-        <!-- Notes ready (strip). -->
-        <span class="layer" data-layer="ready">
-          <span class="ears">
-            <span class="ear l"><Icon id="i-tape" size={14} /><span>Design review</span></span>
-            <span aria-hidden="true"></span>
-            <span class="ear r"><Lamp on="g" /><span>Ready</span></span>
-          </span>
-          <span class="strip">
-            <Lamp on="g" />
-            <span class="words">Notes and 3 action items</span>
-            <span class="key light">Open<span class="kbd">↩</span></span>
-          </span>
-        </span>
-      </button>
-
-      <!-- Open: the Today panel (sibling region, not nested inside the button). -->
-      <div class="layer" data-layer="open" id="notch-today" role="region" aria-label="Today panel preview" aria-hidden="true">
-        <div class="panel">
-          <img
-            src="/media/panel-today.webp"
-            alt="Crenel open Today panel showing the next meeting countdown, Record and Join controls, day timeline, and agenda"
-            width="560"
-            height="516"
-            loading="lazy"
-            decoding="async"
-          />
+<div class="demo">
+  <div class="bezel">
+    <div class="screen">
+      <div class="menubar" aria-hidden="true">
+        <AppleLogo size={17} /><b>Crenel</b><span>File</span><span>View</span><span>Help</span>
+        <div class="status">
+          <svg width="17" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 5q8-7 16 0M4 8q5-4 10 0M7 11q2-2 4 0"/><circle cx="9" cy="13" r=".6"/></svg>
+          <svg width="24" height="13" viewBox="0 0 24 13" fill="currentColor"><rect x=".5" y="1" width="20" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2.5" width="16" height="8" rx="1.5"/><path d="M22 4q3 2 0 5z"/></svg>
+          <span>Wed May 13</span>9:48 AM
         </div>
       </div>
+      <div id="notch" data-intro data-size="open" data-state="open">
+        <div class="shell">
+          <NotchIntro />
+          <button id="notch-trigger" type="button" data-state="open" aria-expanded="true" aria-controls="notch-today"
+            aria-label="Notch preview, Today panel" aria-describedby="notch-help">
+            <span class="ears" data-ear="meeting"><span><Icon id="i-video" size={14} />Design review</span><span><Seg text="12" h={13} />min</span></span>
+            <span class="ears" data-ear="dictation"><span><Icon id="i-mic" size={14} />Dictation</span><span class="bars">{Array.from({length: 18}, (_, i) => <i style={`animation-delay:-${i*.19}s`}></i>)}</span></span>
+            <span class="ears" data-ear="ready"><span><Lamp on="g" />Notes ready</span><Seg text="24:00" h={13} /></span>
+            <span class="strip" data-ear="dictation"><Lamp on="w" /><span data-words>Let’s meet on Friday.</span><span class="insert">Insert ↵</span></span>
+            <span class="strip" data-ear="ready">Design review · 3 action items<span class="insert">Open ↵</span></span>
+          </button>
+          <div id="notch-today" role="region" aria-label="Open notch preview">
+            {panels.map(({id, height, alt}, i) => (
+              <img data-panel={id} src={`/media/${id}.webp`} width="496" height={height} alt={alt}
+                loading="lazy" decoding="async" fetchpriority={i === 0 ? 'high' : 'auto'} hidden={i !== 0} />
+            ))}
+            <div class="app-tabs" role="group" aria-label="Preview pages">
+              {panels.slice(0,3).map(({id, label}, i) => (
+                <button type="button" data-view={id} aria-label={label} aria-pressed={i === 0 ? 'true' : 'false'}></button>
+              ))}
+            </div>
+            <button type="button" class="record" data-view="record" aria-label="Preview recording"></button>
+            <button type="button" class="dictate" aria-label="Preview dictation"></button>
+            <button type="button" class="back" data-view="today" aria-label="Stop recording preview" hidden></button>
+          </div>
+        </div>
+      </div>
+      <span id="notch-help" hidden>Press Enter to toggle the notch. Use Left and Right for the countdown, dictation and notes.</span>
     </div>
   </div>
-  <span id="notch-help" hidden>Press Enter or Space for the Today panel. Use Left and Right to preview the meeting countdown, dictation, and notes.</span>
+  <div class="sizes">
+    <div class="switch" role="tablist" aria-label="Notch sizes">
+      {sizes.map(([id, label], i) => (
+        <button role="tab" id={`size-${id}`} type="button" aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1} aria-controls={`caption-${id}`}>{label}</button>
+      ))}
+    </div>
+    {sizes.map(([id, , text], i) => (
+      <p role="tabpanel" id={`caption-${id}`} aria-labelledby={`size-${id}`} tabindex="0" hidden={i !== 0}>{text}</p>
+    ))}
+  </div>
 </div>
-
 <script>
-  import { segSVG } from '../lib/seg';
+  import { playIntro } from '../lib/notchIntro';
 
-  const notch = document.getElementById('notch');
-  const trigger = document.getElementById('notch-trigger');
-  const todayPanel = document.getElementById('notch-today');
-  if (notch && trigger) {
-    const SIZE: Record<string, string> = { meeting: 'compact', dictation: 'strip', ready: 'strip', open: 'open' };
-    const ORDER = ['meeting', 'dictation', 'ready'];
-    const LABEL: Record<string, string> = {
-      meeting: 'meeting countdown', dictation: 'dictation', ready: 'notes ready', open: 'Today panel',
-    };
-    const HOLD: Record<string, number> = { meeting: 4200, dictation: 5600, ready: 3800 };
-    const layers = [...notch.querySelectorAll<HTMLElement>('[data-layer]')];
-    const minEl = notch.querySelector<HTMLElement>('[data-min]');
-    const secEl = notch.querySelector<HTMLElement>('[data-secs]');
-    const wordsEl = notch.querySelector<HTMLElement>('[data-words]');
-    const WORDS = "Let's move the launch to Tuesday and send the notes to the team".split(' ');
-    const seg = (text: string, cells = 0) => `<span class="segd">${segSVG(text, 13, cells)}</span>`;
-    const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
-    let reduced = motionQuery.matches;
+  const notch = document.querySelector<HTMLElement>('#notch')!;
+  const trigger = document.querySelector<HTMLButtonElement>('#notch-trigger')!;
+  const panel = document.querySelector<HTMLElement>('#notch-today')!;
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.sizes [role=tab]')];
+  const captions = document.querySelectorAll<HTMLElement>('.sizes [role=tabpanel]');
+  const pages = panel.querySelectorAll<HTMLButtonElement>('.app-tabs button');
+  const back = panel.querySelector<HTMLButtonElement>('.back')!;
+  const words = notch.querySelector<HTMLElement>('[data-words]')!;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const closed = ['meeting', 'dictation', 'ready'];
+  const labels: Record<string,string> = { open: 'open panel', meeting: 'meeting countdown', dictation: 'dictation', ready: 'notes ready' };
+  const finishIntro = playIntro(notch, reduced);
+  let hover = 0;
+  let typing = 0;
 
-    let state = 'meeting';
-    let step = 0;
-    let timer = 0;
-    let dictTimer = 0;
-    let hovering = false;
-
-    // Minutes to the next half hour: "Design review" is always about to start.
-    const tickMinutes = () => {
-      const now = new Date();
-      const secs = 1800 - ((now.getMinutes() % 30) * 60 + now.getSeconds());
-      if (minEl) minEl.innerHTML = seg(String(Math.max(1, Math.ceil(secs / 60))), 2);
-    };
-
-    const runDictation = () => {
-      let i = 0;
-      const t0 = Date.now();
-      const draw = () => {
-        const s = Math.floor((Date.now() - t0) / 1000);
-        if (secEl) secEl.innerHTML = seg(`0:${String(s).padStart(2, '0')}`);
-        if (wordsEl) {
-          const shown = WORDS.slice(0, i);
-          const last = shown.length ? shown.pop() : '';
-          wordsEl.innerHTML = `${shown.join(' ')}${shown.length ? ' ' : ''}<span class="dim">${last ?? ''}</span><span class="caret"></span>`;
-        }
-        i = Math.min(WORDS.length, i + 1);
-      };
-      draw();
-      dictTimer = window.setInterval(draw, 330);
-    };
-
-    const show = (next: string) => {
-      state = next;
-      notch.dataset.state = next;
-      notch.dataset.size = SIZE[next];
-      trigger.dataset.state = next;
-      trigger.setAttribute('aria-expanded', String(next === 'open'));
-      trigger.setAttribute('aria-label', `Notch preview, ${LABEL[next]}`);
-      todayPanel?.setAttribute('aria-hidden', String(next !== 'open'));
-      for (const l of layers) l.classList.toggle('on', l.dataset.layer === next);
-      clearInterval(dictTimer);
-      if (next === 'dictation') {
-        if (reduced && wordsEl) wordsEl.textContent = WORDS.join(' ');
-        else runDictation();
-      }
-    };
-
-    const cycle = () => {
-      clearTimeout(timer);
-      if (hovering || reduced || document.activeElement === trigger) return;
-      timer = window.setTimeout(() => {
-        step = (step + 1) % ORDER.length;
-        show(ORDER[step]);
-        cycle();
-      }, HOLD[state] ?? 4000);
-    };
-
-    motionQuery.addEventListener('change', (e) => {
-      reduced = e.matches;
-      if (reduced) {
-        clearTimeout(timer);
-        clearInterval(dictTimer);
-        if (state === 'dictation' && wordsEl) wordsEl.textContent = WORDS.join(' ');
-      } else {
-        if (state === 'dictation') runDictation();
-        cycle();
-      }
+  function show(state: string, view = 'today') {
+    finishIntro();
+    clearTimeout(hover);
+    const open = state === 'open';
+    const size = open ? 0 : state === 'meeting' ? 2 : 1;
+    notch.dataset.state = trigger.dataset.state = state;
+    notch.dataset.size = ['open', 'strip', 'compact'][size];
+    trigger.setAttribute('aria-expanded', String(open));
+    trigger.setAttribute('aria-label', 'Notch preview, ' + labels[state]);
+    panel.hidden = !open;
+    panel.querySelectorAll('img').forEach(img => {
+      img.hidden = img.dataset.panel !== view;
+      if (!img.hidden) notch.style.setProperty('--ratio', String(Number(img.getAttribute('height')) / 496));
     });
-
-    const open = () => { hovering = true; clearTimeout(timer); show('open'); };
-    const close = () => { hovering = false; show(ORDER[step]); cycle(); };
-
-    const toggle = () => { if (state === 'open') close(); else open(); };
-    notch.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') open(); });
-    notch.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') close(); });
-    trigger.addEventListener('focus', () => clearTimeout(timer));
-    trigger.addEventListener('blur', close);
-    trigger.addEventListener('click', (e) => {
-      if ((e as PointerEvent).pointerType !== 'mouse') toggle();
+    pages.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
+    panel.querySelector<HTMLElement>('.app-tabs')!.hidden = view === 'record';
+    panel.querySelector<HTMLElement>('.record')!.hidden = view !== 'today';
+    panel.querySelector<HTMLElement>('.dictate')!.hidden = view !== 'today';
+    back.hidden = view !== 'record';
+    tabs.forEach((tab, i) => {
+      tab.tabIndex = i === size ? 0 : -1;
+      tab.setAttribute('aria-selected', String(i === size));
+      captions[i].hidden = i !== size;
     });
-    trigger.addEventListener('keydown', (e) => {
-      if (e.key === ' ' || e.key === 'Enter') {
-        e.preventDefault();
-        if (!e.repeat) toggle();
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        step = (step + ORDER.length + (e.key === 'ArrowLeft' ? -1 : 1)) % ORDER.length;
-        close();
-      } else if (e.key === 'Escape' && state === 'open') {
-        e.preventDefault();
-        close();
-      }
-    });
-
-    tickMinutes();
-    setInterval(tickMinutes, 15000);
-    cycle();
+    captions[1].textContent = state === 'ready' ? 'A strip lets you know when your notes are ready.' : 'A single line shows your words as you dictate.';
+    clearInterval(typing);
+    if (state === 'dictation') {
+      const sentence = 'Let’s meet on Friday.'.split(' ');
+      let n = 1;
+      words.textContent = reduced.matches ? sentence.join(' ') : sentence[0];
+      if (!reduced.matches) typing = window.setInterval(() => {
+        words.textContent = sentence.slice(0, ++n).join(' ');
+        if (n === sentence.length) clearInterval(typing);
+      }, 310);
+    }
   }
+
+  trigger.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse' && trigger.dataset.state === 'meeting') {
+      hover = window.setTimeout(() => show('open'), 180);
+    }
+  });
+  trigger.addEventListener('pointerleave', () => clearTimeout(hover));
+  trigger.addEventListener('click', () => {
+    if (notch.hasAttribute('data-intro')) finishIntro();
+    else show(panel.hidden ? 'open' : 'meeting');
+  });
+  notch.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      show('meeting');
+      trigger.focus();
+    } else if (event.target === trigger && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      const current = closed.indexOf(trigger.dataset.state ?? '');
+      const step = (Math.max(0, current) + (event.key === 'ArrowLeft' ? 2 : 1)) % closed.length;
+      show(closed[step]);
+    }
+  });
+  panel.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (button === back) show('ready');
+      else show('open', button.dataset.view);
+      if (button === back) trigger.focus();
+      if (button.dataset.view === 'record') back.focus();
+    });
+  });
+  panel.querySelector('.dictate')!.addEventListener('click', () => {
+    show('dictation');
+    trigger.focus();
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => {
+      show(['open', 'dictation', 'meeting'][i]);
+      if (notch.getBoundingClientRect().top < 80) {
+        notch.scrollIntoView({ block: 'start' });
+      }
+    });
+    tab.addEventListener('keydown', event => {
+      const target = {ArrowLeft: (i + 2) % 3, ArrowRight: (i + 1) % 3, Home: 0, End: 2}[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      tabs[target].click();
+      tabs[target].focus();
+    });
+  });
 </script>

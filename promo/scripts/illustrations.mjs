@@ -1,5 +1,4 @@
-// Renders the app pictures used by the README (docs/media/ill-*.jpg) and the website
-// (website/public/media/ill-*.webp): one 1600×1000 frame each, the notch over the wallpaper
+// Renders the app pictures used by the README (docs/media/ill-*.jpg) as one 1600×1000 frame each, the notch over the wallpaper
 // at a chosen moment of the film. `crop` is how many film points the picture spans: the
 // notch is drawn large, not at real screen scale, and open panels get a wider crop to fit.
 // Composition: "Illustration" in src/Illustration.tsx.
@@ -27,5 +26,4 @@ for (const [name, props] of Object.entries(SHOTS)) {
   const png = `out/ill/${name}.png`;
   execFileSync('npx', ['remotion', 'still', 'Illustration', png, `--props=${JSON.stringify(props)}`], { stdio: 'inherit' });
   await sharp(png).jpeg({ quality: 88, mozjpeg: true }).toFile(`../docs/media/ill-${name}.jpg`);
-  await sharp(png).webp({ quality: 88 }).toFile(`../website/public/media/ill-${name}.webp`);
 }

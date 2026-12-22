@@ -1,14 +1,15 @@
 # Crenel website
 
-The public site: a home page and a release timeline. Astro, static output, no client
-framework. The design follows the app's "night drive" language (`../docs/DESIGN.md`):
-black instruments on one light teal and blue gradient that runs behind the whole page.
+The home page, release timeline and 404 page use Astro static output. The Mac preview
+follows the approved [Drive v2 prototype](../docs/design/crenel-next.html). The preview
+works locally in the browser with sample data. It never requests device permissions.
 
 ```sh
 cd website
 npm install
 npm run dev        # http://localhost:4321
 npm run build      # static site in dist/
+npm run test:keyboard  # Playwright against dist/
 ```
 
 Needs Node 22.23 or later (see `.nvmrc`).
@@ -21,9 +22,19 @@ Needs Node 22.23 or later (see `.nvmrc`).
   `macos/Scripts/release-candidate.sh <version> --publish` redeploys the site through the
   Dokploy API once the release is public and waits until the home page shows the version. A version without a GitHub release shows
   as "Coming soon".
-- **Media** in `public/media/` are WebP copies of the renders in `../docs/media/`.
-  Regenerate them when the renders change.
 - **Contact** is X only (`src/lib/site.ts`). No email on the site.
+
+## Updating the artwork
+
+From `website/`, install Playwright Chromium (`npx playwright install chromium`) and
+the WebP CLI (`cwebp`). Run `node scripts/render-previews.mjs` after the prototype
+or app icon changes. The script renders the panels at 2×, extracts the wallpaper
+([Roberto Shumski](https://unsplash.com/photos/oYEGPZebzGw)), and builds the brand
+assets and social preview from the Mac icon and Today panel. Check the English labels,
+panel sizes and button positions in `LiveNotch.astro` against the new renders.
+
+The generated assets live in `public/` and ship with the site. The Docker build does
+not need the prototype, macOS sources or a browser.
 
 ## Deploy (Dokploy)
 

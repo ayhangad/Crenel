@@ -13,7 +13,7 @@ test("LiveNotch keeps #notch-today outside the button with lazy descriptive imag
   await page.goto("/");
   const trigger = page.getByRole("button", { name: /Notch preview/ });
   await expect(trigger.locator("#notch-today")).toHaveCount(0);
-  const panelImg = page.locator("#notch-today img");
+  const panelImg = page.locator("#notch-today img:visible");
   await expect(panelImg).toHaveAttribute("loading", "lazy");
   await expect(panelImg).toHaveAttribute("decoding", "async");
   await expect(panelImg).toHaveAttribute("alt", /Today panel/);

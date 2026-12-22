@@ -1,0 +1,76 @@
+---
+interface Props { placement: 'hero' | 'desktop' }
+const { placement } = Astro.props;
+const hero = placement === 'hero';
+const id = `guides-${placement}`;
+// Three bundles per side echo the six lamps. The light travels along the same
+// paths as the fixed, dim engravings underneath.
+const curves = Array.from({ length: hero ? 18 : 6 }, (_, i) => {
+  const step = i + Math.floor(i / (hero ? 6 : 2)) * 1.6;
+  const x = 47 + step * 6;
+  const y = 354 - step * 5.2;
+  const end = 376 + step * 5.6;
+  return hero
+    ? `M${x} 0 V${y-134} C${x} ${y-40} ${x+40} ${y} ${x+134} ${y} H${end-86} Q${end} ${y} ${end} ${y+86} V465`
+    : `M0 ${64-step*4} H${288+step*8} Q${340+step*8} ${64-step*4} ${340+step*8} ${116-step*4} V135`;
+});
+---
+<div class:list={['guides', placement === 'hero' ? 'sky' : 'rails']} aria-hidden="true">
+  <svg class="paths" width="0" height="0">
+    <defs>
+      <g id={id}>
+        {curves.map((d, i) => <path d={d} pathLength="100" opacity={1 - (i % 3) * .18} vector-effect="non-scaling-stroke" />)}
+      </g>
+    </defs>
+  </svg>
+  {['left', 'right'].map(side => (
+    <svg class={side} viewBox={hero ? '0 0 492 465' : '0 0 410 135'} preserveAspectRatio="none" fill="none">
+      <use href={`#${id}`} class="etched" />
+      <use href={`#${id}`} class="travel" />
+    </svg>
+  ))}
+</div>
+
+<style>
+  .guides { height: 0; position: relative; pointer-events: none; color: #14f0d4; margin-inline: auto; }
+  svg { position: absolute; stroke: currentColor; stroke-width: 1; }
+  .left { left: 0; }
+  .right { right: 0; scale: -1 1; }
+  .sky { max-width: 1650px; }
+  .sky svg:not(.paths) {
+    width: calc(50% - 210px); height: clamp(380px, 34vw, 480px); bottom: -106px;
+    mask-image: linear-gradient(transparent, #0004 29%, #000 68%, transparent 99%);
+  }
+  .etched { opacity: .17; }
+  .travel { stroke-dasharray: 8 104; opacity: 0; }
+  .rails { max-width: 1090px; transition: color .4s; }
+  .rails svg:not(.paths) {
+    bottom: -70px; width: calc(50% - 102px); height: 130px;
+    mask-image: linear-gradient(90deg, transparent, black 72%);
+  }
+  :global(.desktop:has(button:last-child[aria-pressed=true])) .rails { color: #ffb45c; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sky .travel { animation: sweep 1.9s .14s var(--ease) both; }
+    :global(.desktop.in) .travel { animation: sweep 1.4s .2s var(--ease) both; }
+    :global(.desktop.in:has(button:last-child[aria-pressed=true])) .travel { animation-name: return-sweep; }
+    @keyframes sweep {
+      0% { stroke-dashoffset: 10; opacity: 0; }
+      42% { opacity: .53; }
+      100% { stroke-dashoffset: -100; opacity: 0; }
+    }
+    @keyframes return-sweep {
+      0% { stroke-dashoffset: -100; opacity: 0; }
+      42% { opacity: .53; }
+      100% { stroke-dashoffset: 10; opacity: 0; }
+    }
+  }
+  @media (max-width: 940px) {
+    .sky .etched { opacity: .12; }
+    .sky path:nth-child(even) { display: none; }
+  }
+  @media (max-width: 740px) {
+    .sky svg:not(.paths) { height: 185px; bottom: -62px; width: calc(50% - 110px); }
+    .rails svg:not(.paths) { bottom: -48px; height: 94px; }
+    .rails path:nth-child(even) { display: none; }
+  }
+</style>

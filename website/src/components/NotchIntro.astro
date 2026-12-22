@@ -1,0 +1,46 @@
+---
+import Mark from './Mark.astro';
+import CrenelLight from './CrenelLight.astro';
+---
+<div class="intro" aria-hidden="true">
+  <div class="band"><Mark size={21} />Crenel</div>
+  <CrenelLight />
+  <strong>Welcome to Crenel</strong>
+</div>
+
+<style>
+  .intro { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Keep the artwork at panel size while the shell opens around it. */
+    :global(html.js #notch[data-intro]) {
+      container-type: inline-size;
+      --opening-width: 37.5%;
+      --opening-height: 6.452%;
+      --crown: 6px;
+      --foot: 10px;
+    }
+    :global(html.js #notch[data-intro]::before) { right: calc(50% + var(--opening-width) / 2 - .25px); }
+    :global(html.js #notch[data-intro]::after) { left: calc(50% + var(--opening-width) / 2 - .25px); }
+    :global(html.js #notch[data-intro] .shell) {
+      width: var(--opening-width);
+      margin-inline: auto;
+      padding-bottom: var(--opening-height);
+      transition: none;
+    }
+    :global(html.js #notch[data-intro] #notch-today) { visibility: hidden; }
+    :global(html.js #notch[data-intro] #notch-trigger) { height: 100%; }
+    :global(html.js #notch[data-intro]) .intro {
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      translate: -50% 0;
+      width: 100cqw;
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+  .band { height: 6.45cqw; display: flex; align-items: center; padding: 0 4cqw; gap: 2cqw; font-size: 2.62cqw; color: var(--ink-2); }
+  .band :global(img) { width: 4.23cqw; }
+  strong { display: block; margin-top: 4cqw; font-size: 3.83cqw; line-height: 1.2; font-weight: 550; letter-spacing: -.03em; }
+</style>

@@ -3,7 +3,6 @@ import '../styles/global.css';
 import Sprite from '../components/Sprite.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
-import Wallpaper from '../components/Wallpaper.astro';
 
 interface Props { title?: string; description?: string; noindex?: boolean }
 const {
@@ -28,14 +27,16 @@ const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
     {canonical && <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#fbf8fb" />
+    <meta name="theme-color" content="#090a0b" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Crenel" />
     {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={og} />
-    <meta property="og:image:alt" content="Crenel in the MacBook notch showing calendar, dictation, tasks, and meeting notes" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Crenel in the MacBook notch showing the next meeting and today’s agenda" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:creator" content="@ayhangad" />
     <meta name="twitter:title" content={title} />
@@ -46,8 +47,7 @@ const og = Astro.site ? new URL('/og.jpg', Astro.site).href : '/og.jpg';
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <Sprite />
-    <!-- The page background: colour at the top, fading to white as it scrolls. -->
-    <Wallpaper />
+
     <Nav />
     <slot />
     <Footer />

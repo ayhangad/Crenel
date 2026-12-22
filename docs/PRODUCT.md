@@ -164,6 +164,14 @@ Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurul
 - Chrome uzantısı ya da sekme bazlı ses ayırma
 - Görevlerde proje ve etiket düzeni
 
+## Mac web sitesi
+
+Ana sayfadaki çentik ilk kez göründüğünde açılır. Altı turkuaz lamba Crenel simgesini oluşturur, kısa karşılamadan sonra Today paneli görünür. Çentiğe tıklamak animasyonu atlar. “Hareketi Azalt” açıksa doğrudan Today gösterilir.
+
+Sayfanın altındaki indirme bölümünde aynı altı lamba çerçevesiz olarak birleşir. Bölüm ekrana geldiğinde animasyon bir kez oynar. Simgeye tıklayınca tekrarlanır. Başlığın yanlarından ve masaüstü görünüm düğmelerinden ışık çizgileri geçer. “Hareketi Azalt” açıkken simge ve çizgiler sabit kalır.
+
+Ana sayfada [Drive v2 prototipinden](design/crenel-next.html) alınan örnek verilerle çentiğin açık, şerit ve kapalı halleri denenebilir. Açık panelde Today, Meetings ve Tasks arasında geçiş yapılır. Kayıt ve dikte önizlemeleri mikrofonu açmaz ve izin istemez. Masaüstü penceresinin açık ve koyu görünümleri ayrı ayrı incelenebilir. İndirme düğmesi GitHub’daki son DMG dosyasına gider.
+
 ## Crenel Pocket
 
 Crenel Pocket, iPhone için ayrı ve kapalı kaynak bir uygulamadır. Transkripsiyon odaklıdır, abonelikle çalışır ve kendi sunucusunu kullanır. Mac uygulamasıyla senkron yoktur, kod paylaşmaz. Bu repoda Pocket geliştirilmez. Yalnız web sitesinde Pocket sayfası yer alabilir.
