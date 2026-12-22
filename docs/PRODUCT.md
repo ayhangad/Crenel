@@ -29,7 +29,7 @@ Görsel kaynak [Drive v2 prototipidir](design/crenel-next.html). Onaylandı ve S
 
 Notch'un üç hali vardır. Kapalıyken kameranın iki yanında birer bilgi durur: sıradaki etkinlik ve kalan süre, kayıt sırasında süre ve ses. Bir şey kullanıcıyı beklediğinde notch'un altına tek satır iner. Üstüne gelince panel açılır.
 
-Açık panelde üç sekme vardır: Today, Meetings, Tasks. Dikte sekme değil, doğrudan çalışır. Ayrıntılı ayarlar ana penceredir. Esc notch'u kapatır. Kayıt iptali ve durdurma Esc'ten ayrıdır (`⌘.`). Notch kapanınca klavye odağı ön plandaki uygulamaya geri döner.
+Açık panelde üç sekme vardır: Today, Meetings, Tasks. Today sonraki günlerin etkinliklerini de Upcoming altında hep açık gösterir, masaüstündeki Today de öyledir. Dikte sekme değil, doğrudan çalışır. Ayrıntılı ayarlar ana penceredir. Esc notch'u kapatır. Kayıt iptali ve durdurma Esc'ten ayrıdır (`⌘.`). Notch kapanınca klavye odağı ön plandaki uygulamaya geri döner.
 
 Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan not, hazır olan transkript, not klasörüne yazılamayan dosya. Dış bir agent toplantı okurken okuma işareti görünür.
 
@@ -50,7 +50,7 @@ Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya 
 
 ### Masaüstü penceresi
 
-Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Today sonraki günlerin etkinliklerini Upcoming altında hep açık gösterir. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
+Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
 
 Meetings sayfasındaki “Ask your meetings” alanı bütün toplantılara soru sorar. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
 

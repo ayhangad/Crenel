@@ -143,23 +143,12 @@ struct TodaySurface: View {
     private func content(now: Date) -> some View {
         let agenda = TodayAgenda(events: events, now: now)
         let state = calendar ?? (canRequestCalendarAccess ? .connect : .ready)
-        VStack(spacing: 17) {
+        VStack(spacing: 0) {
             DriveAgenda(agenda: agenda, now: now, compact: true, state: state, fixes: fixes ?? .live,
                         connect: onRequestCalendarAccess, join: onOpenMeetingURL, record: onStartRecording,
                         call: call, onDetails: onDetails, onPrepare: onPrepare, previewHover: previewHover)
-            HStack {
-                HudButton("Dictate", glyph: .mic, kind: .ghost, action: actions.dictation.toggleHandsFree)
-                    .padding(.leading, -12)
-                Spacer()
-                // In a call the hero already carries the one Record.
-                if call == nil {
-                    HudButton("Record", lamp: .red, action: onStartRecording).hudShortcut("r", modifiers: .command)
-                }
-            }
         }.padding(.horizontal, 10).padding(.top, 4)
     }
-
-    @Environment(\.crenelActions) private var actions
 }
 
 struct DriveDial: View {
@@ -259,8 +248,9 @@ struct DriveAgenda: View {
                 group("Up next", [event])
             }
             if !rest.isEmpty { group("Later today", rest) }
-            // Today is what the notch is for; other days are on the desktop.
-            if !compact, !agenda.later.isEmpty { group("Upcoming", agenda.later) }
+            // Above the other days, so a long list never pushes Record out of the notch.
+            if compact { controls.padding(.top, -9) }
+            if !agenda.later.isEmpty { group("Upcoming", agenda.later) }
         }
         .popover(item: $detail) { event in
             VStack(alignment: .leading, spacing: 16) {
@@ -281,6 +271,18 @@ struct DriveAgenda: View {
                     }
                 }
             }.padding(22).frame(width: 405)
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            HudButton("Dictate", glyph: .mic, kind: .ghost, action: actions.dictation.toggleHandsFree)
+                .padding(.leading, -12)
+            Spacer()
+            // In a call the hero already carries the one Record.
+            if call == nil {
+                HudButton("Record", lamp: .red, action: record).hudShortcut("r", modifiers: .command)
+            }
         }
     }
 

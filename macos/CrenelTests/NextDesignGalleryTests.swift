@@ -81,6 +81,17 @@ final class NextDesignGalleryTests: XCTestCase {
     func testTabs() throws {
         let today = state()
         try render(today, "today")
+        // Other days follow today's, and an all-day event names its day.
+        let week = state()
+        week.updateUpcomingMeetings(events + (1...6).map { day in
+            Meeting(title: "Day \(day)", startDate: at(Double(day) * 1_440), endDate: at(Double(day) * 1_440 + 30),
+                    meetingURL: nil, kind: .event, isAllDay: day.isMultiple(of: 2), calendarTitle: "Work")
+        })
+        try render(week, "today-week")
+        let quiet = state()
+        quiet.updateUpcomingMeetings([Meeting(title: "Weekly sync", startDate: at(3 * 1_440), endDate: at(3 * 1_440 + 30),
+                                              meetingURL: URL(string: "https://zoom.us/j/1"), kind: .meeting)])
+        try render(quiet, "today-quiet")
         let prepare = state()
         prepare.updateAudioCapturePermissions(.init(microphone: .authorized, systemAudio: .notDetermined))
         try render(prepare, "today-prepare")
