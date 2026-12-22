@@ -542,6 +542,54 @@ final class RecordingCoordinatorTests: XCTestCase {
         )
     }
 
+    func testRecordingStartsWithTheMicrophoneAndSystemAudioJoinsLater() async throws {
+        let microphone = MockAudioCaptureSource(kind: .microphone)
+        let systemAudio = MockAudioCaptureSource(kind: .systemAudio)
+        let coordinator = makeCoordinator(microphone: microphone, systemAudio: systemAudio)
+        var status = RecordingCaptureStatus.idle
+        coordinator.onStatusChange = { status = $0 }
+        _ = try await coordinator.start(meeting: nil, systemAudioScope: .explicitManualGlobal, includesSystemAudio: false)
+        XCTAssertFalse(systemAudio.didStart)
+        XCTAssertTrue(status.isMicrophoneOnly)
+
+        try await coordinator.joinSystemAudio()
+        XCTAssertTrue(systemAudio.didStart)
+        XCTAssertFalse(status.isMicrophoneOnly)
+        XCTAssertNotNil(status.systemAudioJoinedAt)
+        let result = try await coordinator.stop()
+        XCTAssertEqual(Set(result.tracks.map(\.source)), [.microphone, .systemAudio])
+    }
+
+    func testSystemAudioJoiningAPausedRecordingStaysPaused() async throws {
+        let microphone = MockAudioCaptureSource(kind: .microphone)
+        let systemAudio = MockAudioCaptureSource(kind: .systemAudio)
+        let coordinator = makeCoordinator(microphone: microphone, systemAudio: systemAudio)
+        _ = try await coordinator.start(meeting: nil, systemAudioScope: .explicitManualGlobal, includesSystemAudio: false)
+        coordinator.togglePause()
+        try await coordinator.joinSystemAudio()
+        XCTAssertTrue(systemAudio.pausedAtStart)
+        XCTAssertTrue(systemAudio.paused)
+        coordinator.togglePause()
+        XCTAssertFalse(systemAudio.paused)
+        _ = try await coordinator.stop()
+    }
+
+    func testSystemAudioThatCannotJoinLeavesTheMicrophoneRecording() async throws {
+        let microphone = MockAudioCaptureSource(kind: .microphone)
+        let systemAudio = MockAudioCaptureSource(kind: .systemAudio)
+        systemAudio.startError = RecordingCaptureError.sourceFailed(.systemAudio, "denied")
+        let coordinator = makeCoordinator(microphone: microphone, systemAudio: systemAudio)
+        _ = try await coordinator.start(meeting: nil, systemAudioScope: .explicitManualGlobal, includesSystemAudio: false)
+        do {
+            try await coordinator.joinSystemAudio()
+            XCTFail("The tap failed to start")
+        } catch {}
+        XCTAssertTrue(systemAudio.didCancel)
+        XCTAssertFalse(microphone.didCancel)
+        let result = try await coordinator.stop()
+        XCTAssertEqual(result.tracks.map(\.source), [.microphone])
+    }
+
     private func makeCoordinator(
         microphone: MockAudioCaptureSource,
         systemAudio: MockAudioCaptureSource
@@ -582,6 +630,7 @@ private final class MockAudioCaptureSource: AudioCaptureSource, MeetingMicrophon
 
     private(set) var didPrepare = false
     private(set) var didStart = false
+    private(set) var pausedAtStart = false
     private(set) var gateAtStart: MeetingMicrophoneState?
     private(set) var didCancel = false
     private(set) var receivedGates: [MeetingMicrophoneGate] = []
@@ -598,6 +647,7 @@ private final class MockAudioCaptureSource: AudioCaptureSource, MeetingMicrophon
     func start() async throws {
         if let startError { throw startError }
         gateAtStart = receivedGates.last?.state
+        pausedAtStart = paused
         didStart = true
         onLevelChange?(0.5)
     }

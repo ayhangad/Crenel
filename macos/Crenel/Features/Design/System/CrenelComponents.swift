@@ -113,8 +113,8 @@ private struct CrenelButtonBody: View {
             .brightness(hovering && isEnabled ? 0.04 : 0)
             .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
             .onHover { hovering = $0 }
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: configuration.isPressed)
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: hovering)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovering)
     }
 
     private var foreground: Color {
@@ -170,8 +170,8 @@ private struct CrenelIconButtonBody: View {
             .contentShape(RoundedRectangle(cornerRadius: Hud.Size.corner - 2, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.35)
             .onHover { hovering = $0 }
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: configuration.isPressed)
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: hovering)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: configuration.isPressed)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovering)
     }
 
     private var activeForeground: Color {
@@ -212,8 +212,8 @@ private struct CrenelRowBody: View {
                     .fill(isSelected ? Hud.Ink.selected : (configuration.isPressed ? Hud.Ink.press : (hovering ? Hud.Ink.hover : .clear)))
             }
             .onHover { hovering = $0 }
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: hovering)
-            .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovering)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: configuration.isPressed)
     }
 }
 
@@ -241,7 +241,7 @@ struct CrenelSegmented<Value: Hashable>: View {
             ForEach(items) { item in
                 let isSelected = item.value == selection
                 Button {
-                    withAnimation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion)) {
+                    withAnimation(reduceMotion ? nil : Hud.Motion.move) {
                         selection = item.value
                     }
                 } label: {
@@ -252,7 +252,7 @@ struct CrenelSegmented<Value: Hashable>: View {
                         if !compact || isSelected {
                             Text(item.title)
                                 .font(Hud.Style.label.font)
-                                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
+                                .transition(.hudFade)
                         }
                         if let badge = item.badge, badge > 0 {
                             Text("\(badge)")
@@ -284,7 +284,7 @@ struct CrenelSegmented<Value: Hashable>: View {
         }
         .padding(2)
         .background(Color(white: 1, opacity: 0.035), in: Capsule(style: .continuous))
-        .animation(Crenel.Motion.resolve(Crenel.Motion.snappy, reduceMotion: reduceMotion), value: hovered)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovered)
     }
 }
 
@@ -299,7 +299,7 @@ struct CrenelChip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let glyph {
-                CrenelIcon(glyph, size: 11)
+                CrenelIcon(glyph, size: 12)
             }
             Text(title)
                 .font(Hud.Style.meta.font)
@@ -330,7 +330,7 @@ struct CrenelProgressRing: View {
                 .rotationEffect(.degrees(-90))
         }
         .padding(lineWidth / 2)
-        .animation(Crenel.Motion.resolve(.smooth(duration: 0.6), reduceMotion: reduceMotion), value: progress)
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: progress)
     }
 }
 
@@ -510,7 +510,7 @@ struct CrenelEmptyState: View {
 
     var body: some View {
         VStack(spacing: Crenel.Space.s) {
-            CrenelIcon(glyph, size: 18)
+            CrenelIcon(glyph, size: 16)
                 .foregroundStyle(tint)
             Text(title).crenelText(.bodyEmphasis)
             if let detail {

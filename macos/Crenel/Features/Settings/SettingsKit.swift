@@ -22,50 +22,14 @@ enum SettingsLayout {
 
 // MARK: - Entrance
 
-private struct SettingsShownKey: EnvironmentKey {
-    static let defaultValue = true
-}
-
-extension EnvironmentValues {
-    /// Flips to true once a settings page is on screen; sections float in after it.
-    var settingsShown: Bool {
-        get { self[SettingsShownKey.self] }
-        set { self[SettingsShownKey.self] = newValue }
-    }
-}
-
-private struct SettingsStagger: ViewModifier {
-    let index: Int
-    @Environment(\.settingsShown) private var shown
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        if SettingsLayout.isTesting {
-            content
-        } else {
-            content.hudStagger(index, shown: shown, reduceMotion: reduceMotion)
-        }
-    }
-}
-
-extension View {
-    /// A section of a settings page: floats in 28 ms after the one before it.
-    func settingsStagger(_ index: Int) -> some View {
-        modifier(SettingsStagger(index: index))
-    }
-}
-
-/// Holds one page; its sections enter once when the page changes.
+/// Holds one page of settings.
 struct SettingsPage<Content: View>: View {
     @ViewBuilder let content: Content
-    @State private var shown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.section) {
             content
         }
-        .environment(\.settingsShown, shown)
-        .onAppear { shown = true }
     }
 }
 
@@ -85,7 +49,6 @@ struct SettingsPageHeader<Readout: View>: View {
         // the title pair is centred on the tile.
         HStack(alignment: .top, spacing: Hud.Layout.block) {
             HStack(spacing: Hud.Layout.block) {
-                HudIconTile(glyph, solid: false)
                 VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                     Text(title).hudTrimmed(.hero).accessibilityAddTraits(.isHeader)
                     Text(sentence).hudTrimmed(.meta)
@@ -95,7 +58,6 @@ struct SettingsPageHeader<Readout: View>: View {
             // A status word centres on the tile; a taller well starts on the top line.
             readout().frame(minHeight: 40)
         }
-        .settingsStagger(0)
     }
 }
 
@@ -132,7 +94,7 @@ struct SettingsReadoutWell: View {
                 .padding(.horizontal, 16)
                 .frame(minWidth: 76, alignment: .leading)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: "\(value.digits) \(value.unit ?? "")") + Text(" ") + Text(value.label))
+                .accessibilityLabel("\(value.digits) \(value.unit ?? "") \(Text(value.label))")
             }
         }
         .padding(.vertical, 10)
@@ -159,22 +121,11 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Hud.Radius.sheet, style: .continuous)
         VStack(alignment: .leading, spacing: HudRowKind.icon.sectionGap) {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Labels and rows pad 10 sideways themselves; rows pad 10 below.
-        .padding(.horizontal, Hud.Layout.edge - Hud.Layout.rowPad)
-        .padding(.top, leadsWithLabel ? Hud.Layout.edge : Hud.Layout.edge - Hud.Layout.rowPad)
-        .padding(.bottom, Hud.Layout.edge - Hud.Layout.rowPad)
-        .background {
-            ZStack {
-                shape.fill(Color(white: 1, opacity: 0.022))
-                shape.strokeBorder(Color(white: 1, opacity: 0.045), lineWidth: 1)
-            }
-        }
-        .settingsStagger(index)
+        .padding(.horizontal, -Hud.Layout.rowPad)
     }
 }
 
@@ -257,6 +208,7 @@ struct SettingsRow<Trailing: View>: View {
             trailing
         }
         .hudRow(.icon)
+        .frame(minHeight: 48).driveRule()
         .accessibilityElement(children: .contain)
     }
 }
@@ -367,9 +319,9 @@ struct SettingsExpand: View {
         } label: {
             HStack(spacing: 6) {
                 Text(title)
-                HudIcon(.chevronDown, size: 10)
+                HudIcon(.chevronDown, size: 12)
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                    .animation(reduceMotion ? nil : Hud.Motion.hover, value: isExpanded)
+                    .animation(reduceMotion ? nil : Hud.Motion.touch, value: isExpanded)
             }
             .hud(.meta, isHovering ? Hud.Ink.ink2 : Hud.Ink.ink3)
             .hudTrim(.meta)
@@ -379,7 +331,7 @@ struct SettingsExpand: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
         .accessibilityValue(Text(isExpanded ? "Expanded" : "Collapsed"))
     }
 }
@@ -435,14 +387,14 @@ struct SettingsRail: View {
 
     var body: some View {
         VStack(spacing: Self.gap) {
-            ForEach(SettingsCategory.allCases) { item in
+            ForEach([SettingsCategory.general, .calendar, .recording, .tasks, .dictation, .ai, .data]) { item in
                 let isSelected = item == selection
                 Button {
                     selection = item
                 } label: {
                     HStack(spacing: Hud.Row.gap) {
                         HudIcon(item.hudGlyph, size: 16, solid: isSelected)
-                            .foregroundStyle(isSelected ? Hud.Ink.ink1 : Hud.Ink.ink3)
+                            .foregroundStyle(isSelected ? Hud.Ink.signal : Hud.Ink.ink3)
                             .frame(width: 16, height: 16)
                             .padding(-Hud.Layout.glyphInset)
                         Text(item.title).hud(.label, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink2)
@@ -456,8 +408,7 @@ struct SettingsRail: View {
                     .background {
                         let shape = RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
                         if isSelected {
-                            shape.fill(LinearGradient(colors: [Color(white: 1, opacity: 0.075), Color(white: 1, opacity: 0.04)],
-                                                      startPoint: .leading, endPoint: .trailing))
+                            shape.fill(Hud.Ink.selected)
                         } else if hovered == item {
                             shape.fill(Color(white: 1, opacity: 0.04))
                         }
@@ -473,17 +424,7 @@ struct SettingsRail: View {
         // Slabs 10 in from the window, so the icon ink lands on the window's 20 pt edge
         // with the toolbar title; the rail's first slab shares the page's top line.
         .padding(.horizontal, Hud.Layout.edge - Hud.Layout.rowPad)
-        .overlay(alignment: .topLeading) {
-            let index = CGFloat(SettingsCategory.allCases.firstIndex(of: selection) ?? 0)
-            Capsule().fill(Hud.Ink.ink1)
-                .shadow(color: Hud.Ink.ink1.opacity(0.75), radius: 3)
-                .shadow(color: Hud.Ink.ink1.opacity(0.22), radius: 7)
-                .frame(width: 3, height: 14)
-                .offset(y: index * (Hud.Window.railItem + Self.gap) + (Hud.Window.railItem - 14) / 2)
-                .animation(reduceMotion ? nil : Hud.Motion.railLamp, value: selection)
-                .allowsHitTesting(false)
-        }
-        .animation(Hud.Motion.hover, value: hovered)
+        .animation(Hud.Motion.touch, value: hovered)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Settings sections")
     }

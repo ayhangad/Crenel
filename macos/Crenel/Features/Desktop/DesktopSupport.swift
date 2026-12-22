@@ -24,6 +24,8 @@ struct DesktopActions {
     /// Opens the meeting in Claude Code or Codex with the first prompt sent.
     var continueInAgent: (StoredMeeting) -> Void = { _ in }
     var loadMeeting: (StoredMeeting) async throws -> MeetingDetailContent = { _ in throw CancellationError() }
+    /// A question over every meeting.
+    var ask: (String) async throws -> MeetingAnswer = { _ in throw CancellationError() }
     var analysis = MeetingAnalysisActions()
     var loadPreferences: () async -> CrenelPreferences = { .default }
     var savePreferences: (CrenelPreferences) async -> SettingsActionResult = { _ in .succeeded() }
@@ -57,6 +59,10 @@ extension DesktopActions {
             loadMeeting: { [weak delegate] meeting in
                 guard let delegate else { throw CancellationError() }
                 return try await delegate.loadDesktopMeeting(meeting)
+            },
+            ask: { [weak delegate] question in
+                guard let delegate else { throw CancellationError() }
+                return try await delegate.askMeetings(question)
             },
             analysis: delegate.meetingAnalysisActions,
             loadPreferences: { [weak delegate] in await delegate?.loadCrenelPreferences() ?? .default },
@@ -197,10 +203,7 @@ enum DesktopFormat {
     }
 
     static func speakerName(_ segment: TranscriptSegment) -> String {
-        let name = segment.speakerName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let name, !name.isEmpty { return name }
-        let suffix = segment.speakerID.split(separator: "_").last.flatMap { Int($0) }.map { String($0 + 1) }
-        return "Speaker \(suffix ?? segment.speakerID)"
+        MeetingSpeakers.name(of: segment)
     }
 
     static func wordCount(_ text: String) -> Int {
@@ -494,12 +497,11 @@ final class DesktopPreferencesModel: ObservableObject {
 struct DesktopSearchField: View {
     @Binding var text: String
     var prompt: LocalizedStringKey
-    var width: CGFloat = 270
+    var width: CGFloat? = nil
     var focus: FocusState<Bool>.Binding
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         HStack(spacing: 8) {
             HudIcon(.search, size: 14).foregroundStyle(Hud.Ink.ink3)
             TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Hud.Ink.ink3))
@@ -507,9 +509,7 @@ struct DesktopSearchField: View {
                 .hud(.label)
                 .focused(focus)
                 .accessibilityLabel(Text(prompt))
-            if text.isEmpty {
-                HudKeycap("⌘F")
-            } else {
+            if !text.isEmpty {
                 Button { text = "" } label: { HudIcon(.close, size: 12).foregroundStyle(Hud.Ink.ink3).frame(width: 20, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .help("Clear search")
@@ -518,13 +518,9 @@ struct DesktopSearchField: View {
         }
         .padding(.leading, Hud.Layout.rowPad)
         .padding(.trailing, 5)
-        .frame(width: width, height: Hud.Layout.field)
-        .background(
-            shape.fill(Color(white: 1, opacity: focus.wrappedValue ? 0.075 : 0.045)
-                .shadow(.inner(color: .black.opacity(0.3), radius: 0.5, x: 0, y: 1)))
-        )
-        .overlay(shape.strokeBorder(Color(white: 1, opacity: 0.05), lineWidth: 1))
-        .animation(reduceMotion ? nil : Hud.Motion.hover, value: focus.wrappedValue)
+        .frame(width: width, height: 40)
+        .background(focus.wrappedValue ? Hud.Ink.hover : Hud.Ink.field, in: Capsule())
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: focus.wrappedValue)
     }
 }
 
@@ -540,7 +536,7 @@ struct DesktopToolbar<Actions: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(title).hud(.hero).accessibilityAddTraits(.isHeader)
+                Text(title).hud(.page).accessibilityAddTraits(.isHeader)
                 if let meta {
                     Text(verbatim: meta).hud(.meta)
                 }
@@ -549,9 +545,79 @@ struct DesktopToolbar<Actions: View>: View {
             Spacer(minLength: 8)
             actions()
         }
-        // The page gutter on both sides, so the actions end on the cards' trailing edge.
-        .padding(.horizontal, DesktopPageLayout.gutter)
-        .frame(height: Hud.Window.toolbarHeight)
+    }
+}
+
+struct DrivePage<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26, content: content)
+                .frame(maxWidth: 760, alignment: .leading)
+                .padding(.horizontal, 48)
+                .padding(.vertical, 38)
+                .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// The slab behind a clickable row. A list row's text stays on the page's edge, so its slab
+/// reaches `rowPad` past it on both sides; a row with its own padding (sidebar, menus) is
+/// `contained` and gets a pill of its own size.
+struct DriveRowStyle: ButtonStyle {
+    var selected = false
+    var contained = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(DriveSlab(isSelected: selected || configuration.isPressed, contained: contained))
+    }
+}
+
+struct DriveSlab: ViewModifier {
+    var isSelected = false
+    var contained = false
+    /// Galleries: draw the row as hovered.
+    var forcedHover = false
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let bleed = contained ? 0 : Hud.Layout.rowPad
+        let radius = contained ? Hud.Layout.hitRadius : Hud.Layout.slabRadius
+        let lit = hovered || forcedHover
+        content
+            .modifier(HudFlashesOnHover(hovering: hovered))
+            .padding(.horizontal, bleed)
+            .contentShape(Rectangle())
+            .background(isSelected ? Hud.Ink.selected : lit ? Hud.Ink.hover : .clear,
+                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .onHover { hovered = $0 }
+            .padding(.horizontal, -bleed)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: lit)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: isSelected)
+    }
+}
+
+extension View {
+    func driveRule(_ visible: Bool = true) -> some View {
+        overlay(alignment: .bottom) {
+            if visible { Rectangle().fill(Hud.Layer.ring).frame(height: 1).allowsHitTesting(false) }
+        }
+    }
+
+    func driveHero(compact: Bool) -> some View {
+        padding(.vertical, compact ? 12 : 28)
+            .padding(.leading, compact ? 18 : 28).padding(.trailing, compact ? 15 : 28)
+            .frame(maxWidth: .infinity, minHeight: compact ? 164 : 184, alignment: .leading)
+            .background {
+                LinearGradient(colors: compact ? [Color(hud: 0x121212), Color(hud: 0x101010)] :
+                                [Color(hud: 0x292A2D), Color(hud: 0x171719), Color(hud: 0x141416)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            .clipShape(.rect(cornerRadius: compact ? 19 : 20))
+            .overlay(RoundedRectangle(cornerRadius: compact ? 19 : 20).strokeBorder(.white.opacity(0.09)))
+            .environment(\.colorScheme, .dark)
     }
 }
 

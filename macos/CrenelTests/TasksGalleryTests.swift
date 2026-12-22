@@ -18,7 +18,8 @@ final class TasksGalleryTests: XCTestCase {
         try render("o-tasks-typing", TasksView(initialInput: "Call mom tomorrow 3pm every week !!!"), sample.state())
         try render("o-tasks-quickpick", TasksView(initialInput: "Buy coffee beans"), sample.state())
         try render("o-tasks-completion", TasksView(initialInput: "Wri"), sample.state())
-        try render("o-tasks-actions", TasksView(initiallyRevealedTaskID: sample.reply.id), sample.state())
+        let newTask = TaskItem(title: "", dueDate: calendar.startOfDay(for: Date()))
+        try render("o-tasks-new", TaskEditCard(task: newTask, now: Date(), creating: true) {}, sample.state())
         try render("o-tasks-card", TasksView(initiallyEditingTaskID: sample.writing.id), sample.state(), height: 860)
         try render("o-tasks-empty", TasksView(), sample.state(tasks: []), height: 200)
         try render("o-tasks-local", TasksView(), sample.state(storage: .localNotConnected))
@@ -110,7 +111,7 @@ final class TasksGalleryTests: XCTestCase {
     // MARK: Rendering
 
     /// The open notch's content column: 560 pt panel, 14 pt inset on each side.
-    private func render(_ name: String, _ view: TasksView, _ state: AppState, height: CGFloat = 580) throws {
+    private func render(_ name: String, _ view: some View, _ state: AppState, height: CGFloat = 580) throws {
         let content = view
             .environmentObject(state)
             .padding(.horizontal, Hud.Notch.openInset)

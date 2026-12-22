@@ -5,7 +5,7 @@ import XCTest
 @testable import Crenel
 
 /// The desktop window: derived figures, and an offscreen render of every `d-*` prototype
-/// state at 1240×760. PNGs go to `artifacts/ui-audit/desktop/` when
+/// state at 1060×746. PNGs go to `artifacts/ui-audit/desktop/` when
 /// `/tmp/CrenelExportUIAudit` exists.
 @MainActor
 final class DesktopGalleryTests: XCTestCase {
@@ -163,6 +163,7 @@ final class DesktopGalleryTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: audio) }
         let samples = sampleMeetings()
 
+        try await render("d-today-light", section: .today, samples: samples, audio: audio, light: true)
         try await render("d-today", section: .today, samples: samples, audio: audio)
         try await render("d-meetings", section: .meetings, selected: 0, samples: samples, audio: audio)
         try await render("d-meetings-none", section: .meetings, samples: samples, audio: audio)
@@ -174,10 +175,53 @@ final class DesktopGalleryTests: XCTestCase {
         try await render("d-dictation", section: .dictation, samples: samples, audio: audio)
     }
 
+    /// Drive v2: an answer with its sources, names from the invite, and the live transcript.
+    func testGalleryRendersQuestionsNamesAndLiveLines() async throws {
+        let audio = try makeAudio(seconds: 6, speechLike: true)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        var samples = sampleMeetings()
+        for light in [false, true] {
+            let questions = MeetingQuestionModel()
+            questions.draft = "What will we test first?"
+            let review = samples[0].meeting
+            questions.send { question in
+                MeetingAnswer(question: question, text: "On Friday six people will try dictation in Turkish.", sources: [
+                    .init(id: 1, meetingID: review.id, title: "Design review", startedAt: review.startedAt, time: 756),
+                    .init(id: 2, meetingID: UUID(), title: "Weekly plan", startedAt: review.startedAt, time: nil)
+                ])
+            }
+            try await render(light ? "d-ask-light" : "d-ask", section: .meetings, samples: samples, audio: audio, light: light, questions: questions)
+        }
+        // "Ece" is invited and one voice has no name yet.
+        let transcript = try XCTUnwrap(samples[0].transcription?.transcript)
+        samples[0].meeting.sourceMeeting = Meeting(title: "Design review", startDate: at(9), endDate: at(10), attendees: ["Deniz", "Ece"])
+        samples[0].transcription = StoredTranscription(transcript: Transcript(text: transcript.text, languageCode: "en", segments: transcript.segments.map {
+            var segment = $0
+            if segment.speakerID == "speaker_0" { segment.speakerID = "local_microphone" }
+            if segment.speakerName == "Ece" { segment.speakerName = nil }
+            return segment
+        }), summary: samples[0].transcription?.summary)
+        try await render("d-names", section: .meetings, selected: 0, samples: samples, audio: audio) { _, navigation in
+            navigation.meetingSection = .transcript
+        }
+        try await render("d-source", section: .meetings, samples: samples, audio: audio) { _, navigation in
+            navigation.open(.init(id: 1, meetingID: samples[0].meeting.id, title: "", startedAt: self.now, time: 1_450))
+        }
+        try await render("d-today-live", section: .today, samples: samples, audio: audio, recording: true) { state, _ in
+            state.liveTranscript.begin()
+            for (index, text) in ["Let’s start with the notch.", "Agreed. Two ears, one value on each side.", "And the panel should never jump."].enumerated() {
+                state.liveTranscript.receive(LiveTranscriptLine(source: index == 1 ? .systemAudio : .microphone, offset: Double(index * 9 + 700),
+                                                                text: text, isFinal: index < 2))
+            }
+        }
+    }
+
     private enum Load { case works, never, fails }
 
     private func render(_ name: String, section: DesktopSection, selected: Int? = nil, samples: [Sample], audio: URL,
-                        recording: Bool = false, load: Load = .works) async throws {
+                        recording: Bool = false, load: Load = .works, light: Bool = false,
+                        questions: MeetingQuestionModel? = nil,
+                        arrange: (AppState, DesktopNavigation) -> Void = { _, _ in }) async throws {
         let state = AppState(initialFlow: recording ? .recording(startedAt: now.addingTimeInterval(-754)) : .idle)
         allOn(state)
         state.updateUpcomingMeetings([
@@ -201,6 +245,8 @@ final class DesktopGalleryTests: XCTestCase {
         navigation.section = section
         navigation.selectedMeeting = selected.map { samples[$0].meeting.id }
 
+        arrange(state, navigation)
+
         var actions = DesktopActions()
         let byID = Dictionary(uniqueKeysWithValues: samples.map { ($0.meeting.id, $0) })
         actions.loadMeeting = { meeting in
@@ -214,14 +260,25 @@ final class DesktopGalleryTests: XCTestCase {
                 return MeetingDetailContent(meeting: meeting, storedTranscription: byID[meeting.id]?.transcription, markdown: "# Notes", audioURL: audio)
             }
         }
-        let view = DesktopWorkspaceView(actions: actions, navigation: navigation, preferences: .preset(preferences))
+        let folder = audio.deletingLastPathComponent().appending(path: "drive-gallery-missing")
+        let model = AgentWorkspaceModel(.init(
+            store: AgentChatStore(meetingsDirectory: { folder }), meetingFolder: { _ in folder },
+            loadPreferences: { .default }, locate: { URL(filePath: "/usr/bin/\($0.rawValue)") }, codexModels: { [] }
+        ))
+        let suite = "Crenel.Gallery.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(light, forKey: "driveLight")
+        let view = DesktopWorkspaceView(actions: actions, navigation: navigation, preferences: .preset(preferences), questions: questions)
+            .defaultAppStorage(defaults)
             .environmentObject(state)
+            .environment(\.crenelActions, CrenelActions(meetingChat: model))
             .environment(\.desktopFixedNow, now)
 
         let size = Hud.Window.size
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
-        host.appearance = NSAppearance(named: .darkAqua)
+        host.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -246,7 +303,7 @@ final class DesktopGalleryTests: XCTestCase {
     // MARK: Samples
 
     private struct Sample {
-        let meeting: StoredMeeting
+        var meeting: StoredMeeting
         var transcription: StoredTranscription?
     }
 

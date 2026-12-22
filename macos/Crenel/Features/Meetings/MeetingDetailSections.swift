@@ -92,7 +92,7 @@ struct MeetingTalkTimeBar: View {
             }
         }
         .padding(.horizontal, Hud.Row.inset)
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
     }
 
     private var legend: some View {
@@ -231,16 +231,16 @@ struct MeetingSummarySection: View {
                         HudBusy()
                         Text("Writing new notes…").hud(.meta, Hud.Ink.ink2)
                     }
-                    .transition(.opacity)
+                    .transition(.hudFade)
                 } else if let onRewrite {
                     Button(action: onRewrite) { HudButtonLabel("Rewrite", glyph: .ai) }
                         .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
                         .disabled(isDisabled)
                         .help("Write the notes again")
-                        .transition(.opacity)
+                        .transition(.hudFade)
                 }
             }
-            .animation(Hud.Motion.hover, value: isRewriting)
+            .animation(Hud.Motion.touch, value: isRewriting)
 
             if let overview {
                 let isEmpty = overview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -334,7 +334,7 @@ struct MeetingDecidedSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HudGroupHeader(title: "Decided", count: decisions.count, rows: .plain).accessibilityAddTraits(.isHeader)
+            HudGroupHeader(title: "Decisions", count: decisions.count, rows: .plain).accessibilityAddTraits(.isHeader)
             // Plain items, 20 apart: the number and the sentence share the cap line.
             VStack(alignment: .leading, spacing: Hud.Layout.item) {
                 ForEach(Array(decisions.enumerated()), id: \.offset) { index, decision in
@@ -374,7 +374,7 @@ struct MeetingTimestampButton: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .onHover { hovering in withAnimation(Hud.Motion.hover) { isHovering = hovering } }
+                .onHover { hovering in withAnimation(Hud.Motion.touch) { isHovering = hovering } }
                 .help("Play from here")
                 .accessibilityLabel("Play from \(TranscriptTextFormatter.timestamp(time))")
             } else {
@@ -416,6 +416,7 @@ struct MeetingTimestampedRow<Content: View, Trailing: View>: View {
 struct MeetingForYouSection: View {
     let items: [ActionItem]
     let importedIDs: Set<UUID>
+    let linkedTasks: [TaskItem]
     var isDisabled = false
     let onPlay: (TimeInterval) -> Void
     let onAdd: (ActionItem) async -> Void
@@ -425,10 +426,11 @@ struct MeetingForYouSection: View {
     @State private var hovered: AnyHashable?
     @Namespace private var glide
 
-    init(items: [ActionItem], importedIDs: Set<UUID>, isDisabled: Bool = false,
+    init(items: [ActionItem], importedIDs: Set<UUID>, linkedTasks: [TaskItem] = [], isDisabled: Bool = false,
          onPlay: @escaping (TimeInterval) -> Void, onAdd: @escaping (ActionItem) async -> Void) {
         self.items = items
         self.importedIDs = importedIDs
+        self.linkedTasks = linkedTasks
         self.isDisabled = isDisabled
         self.onPlay = onPlay
         self.onAdd = onAdd
@@ -436,9 +438,14 @@ struct MeetingForYouSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HudGroupHeader(title: "For you", count: items.count).accessibilityAddTraits(.isHeader)
+            HudGroupHeader(title: "Action items", count: items.count).accessibilityAddTraits(.isHeader)
             ForEach(items) { item in
-                row(item).hudGlide(item.id, hovered: $hovered, in: glide)
+                if let task = linkedTasks.first(where: { $0.sourceActionID == item.id }) {
+                    TaskRowView(task: task, now: Date(), compact: true, showSource: false)
+                        .padding(.horizontal, Hud.Layout.rowPad)
+                } else {
+                    row(item).hudGlide(item.id, hovered: $hovered, in: glide)
+                }
             }
         }
     }
@@ -619,12 +626,18 @@ enum MeetingTranscriptState: Equatable {
     var canRetry: Bool { self == .failed || self == .unreadable }
 }
 
+extension EnvironmentValues {
+    /// The chosen on-device engine isn't downloaded, so waiting alone won't help.
+    @Entry var transcriptionNeedsModel = false
+}
+
 /// The one line shown in place of notes and transcript; the scanner runs while the
 /// transcript is being prepared.
 ///
 ///     MeetingTranscriptStateConsole(state: MeetingTranscriptState(meeting.processingStatus)) { retry() }
 struct MeetingTranscriptStateConsole: View {
     let state: MeetingTranscriptState
+    @Environment(\.transcriptionNeedsModel) private var needsModel
     let onRetry: () -> Void
 
     var body: some View {
@@ -637,7 +650,7 @@ struct MeetingTranscriptStateConsole: View {
                 case .unreadable: HudStatusShape(.warn)
                 }
             }
-            Text(state.title).hud(.body).padding(.leading, 2)
+            Text(state == .queued && needsModel ? "No transcript yet. Choose how in Settings › AI" : state.title).hud(.body).padding(.leading, 2)
         } buttons: {
             if state.canRetry {
                 HudButton("Try again", size: .small, action: onRetry)
@@ -659,14 +672,18 @@ struct MeetingRenameSpeakerSheet: View {
     /// A failure to show under the actions.
     var message: String?
     var isDisabled = false
+    /// Invited people no voice carries yet.
+    var suggestions: [String] = []
     let onCancel: () -> Void
     let onSave: () -> Void
+    @State private var original: String?
     @FocusState private var isFocused: Bool
+    /// A page of the meeting in the notch; its toolbar already has the title.
+    @Environment(\.hudRelief) private var inNotch
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Rename speaker").hud(.title)
-
+            if !inNotch { Text("Rename speaker").hud(.title) }
             TextField("", text: $name, prompt: Text("Name").foregroundStyle(Hud.Ink.ink3))
                 .textFieldStyle(.plain)
                 .hud(.body)
@@ -674,6 +691,7 @@ struct MeetingRenameSpeakerSheet: View {
                 .onSubmit { if canSave { onSave() } }
                 .hudField(isFocused: isFocused)
                 .accessibilityLabel("Speaker name")
+            SpeakerSuggestions(names: suggestions) { name = $0 }
 
             HudActions {
                 if isSaving {
@@ -692,13 +710,14 @@ struct MeetingRenameSpeakerSheet: View {
                     .disabled(!canSave)
             }
         }
-        .padding(24)
-        .frame(width: 380)
+        .padding(inNotch ? 0 : 24)
+        .frame(width: inNotch ? nil : 380)
         .background(Color.black)
-        .overlay(RoundedRectangle(cornerRadius: Hud.Radius.sheet, style: .continuous).strokeBorder(Color(white: 1, opacity: 0.1), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Hud.Radius.sheet, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Hud.Radius.sheet, style: .continuous).strokeBorder(Color(white: 1, opacity: inNotch ? 0 : 0.1), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: inNotch ? 0 : Hud.Radius.sheet, style: .continuous))
         .preferredColorScheme(.dark)
-        .onAppear { isFocused = true }
+        .onAppear { isFocused = true; original = name }
+        .holdsNotchOpen(isSaving || original.map { $0 != name } ?? false)
     }
 
     private var canSave: Bool {

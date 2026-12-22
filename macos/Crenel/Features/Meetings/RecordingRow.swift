@@ -193,12 +193,11 @@ struct RecordingMiniWaveform: View {
 
 // MARK: - Row
 
-/// One recording: the date tile, then title · when, where and what came of it · the
-/// first line of the notes, and the length over the waveform at the trailing edge. On
-/// hover Play and Open take the waveform's place; while it plays inline the waveform
-/// lights up as it goes.
+/// One recording: its title and when it was. The whole row opens it; under the pointer, and
+/// while it plays, Play stands in the chevron's place.
 struct RecordingRow: View {
     let meeting: StoredMeeting
+    var now: Date = Date()
     /// Galleries: draw the row as hovered.
     var forcedHover = false
     @ObservedObject var playback: RecordingInlinePlayback
@@ -219,83 +218,40 @@ struct RecordingRow: View {
         let attention = RecordingAttention(meeting)
         let isPlaying = playback.playingID == meeting.id
         let isHovered = forcedHover || hovering
-        HStack(alignment: .center, spacing: Hud.Row.gap) {
-            RecordingDateTile(date: meeting.startedAt, attention: attention)
-
-            VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                Text(meeting.title).hudTrimmed(.body)
-                metaLine(attention)
-                if let gist = RecordingPreview.firstLine(preview?.overview) {
-                    Text(gist).hudTrimmed(.meta, Hud.Ink.ink4)
+        let audio = preview?.audioURL
+        // Play takes the chevron's place, so nothing in the row moves under the pointer.
+        let showsPlay = (isHovered || isPlaying) && audio != nil
+        Button(action: onOpen) {
+            HStack(spacing: Hud.Layout.rowPad) {
+                HudIcon(meeting.processingStatus == .failed ? .warning : .people, size: 16)
+                    .foregroundStyle(Hud.Ink.ink3)
+                Text(meeting.title).hud(.body).lineLimit(1)
+                Spacer(minLength: 0)
+                switch attention {
+                case .processing:
+                    NotchWord(.busy, String(localized: "Processing"))
+                case .failed:
+                    Text("Couldn’t be transcribed").hud(.meta, Hud.Ink.signal)
+                default:
+                    Text(attention.word ?? DesktopFormat.dayGroup(meeting.startedAt, now: now))
+                        .hud(.meta, attention.word == nil ? Hud.Ink.ink3 : Hud.Ink.signal)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(alignment: .trailing, spacing: Hud.Layout.pair) {
-                Text(verbatim: RecordingsFormat.length(meeting.duration))
-                    .hudTrimmed(.meta, Hud.Ink.ink2)
-                    .fixedSize()
-                // Both stay in the tree; hover only swaps which one shows, with no animation.
-                ZStack(alignment: .trailing) {
-                    RecordingMiniWaveform(seed: meeting.id, progress: isPlaying ? playback.progress : 0)
-                        .opacity(isHovered ? 0 : 1)
-                    buttons(isPlaying: isPlaying)
-                        .opacity(isHovered ? 1 : 0)
-                        .allowsHitTesting(isHovered)
-                        .accessibilityHidden(!isHovered)
-                }
-                .frame(height: RecordingMiniWaveform.size.height)
-                .transaction { $0.animation = nil }
-            }
-            // Wide enough for Play and Open, so hovering never moves the text.
-            .frame(width: Self.trailingWidth, alignment: .trailing)
+                HudIcon(.chevronRight, size: 12).foregroundStyle(Hud.Ink.ink3)
+                    .opacity(showsPlay ? 0 : 1)
+            }.frame(height: 43).contentShape(Rectangle())
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .hudRow(.tile)
-        .contentShape(Rectangle())
+        .buttonStyle(DriveRowStyle(selected: forcedHover))
+        .overlay(alignment: .trailing) {
+            if let audio, showsPlay {
+                HudIconButton(isPlaying ? .pause : .play, small: true, help: isPlaying ? "Pause" : "Play") {
+                    playback.toggle(meeting.id, url: audio, duration: meeting.duration)
+                }
+                // Its glyph sits where the chevron was.
+                .padding(.trailing, -7)
+            }
+        }
         .onHover { hovering = $0 }
         .task(id: "\(meeting.id)|\(meeting.processingStatus.rawValue)") { await load() }
-    }
-
-    @ViewBuilder
-    private func metaLine(_ attention: RecordingAttention) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: HudFormat.clock(meeting.startedAt)).monospacedDigit()
-            if let venue = meeting.sourceMeeting.flatMap(NotchClosedText.venue) {
-                dot
-                Text(verbatim: venue)
-            }
-            if let word = attention.word {
-                dot
-                HStack(spacing: 5) {
-                    attention.shape.scaleEffect(0.8)
-                    Text(word).foregroundStyle(attention == .noNotes ? Hud.Ink.signal : Hud.Ink.ink2)
-                }
-            } else if let count = preview?.actionCount, count > 0 {
-                dot
-                Text(count == 1 ? String(localized: "1 action") : String(localized: "\(count) actions"))
-                    .foregroundStyle(Hud.Ink.ink2)
-            }
-        }
-        .hud(.meta)
-        .lineLimit(1)
-        .hudTrim(.meta)
-    }
-
-    private var dot: some View {
-        Text(verbatim: "·").foregroundStyle(Hud.Ink.ink5)
-    }
-
-    private func buttons(isPlaying: Bool) -> some View {
-        HStack(spacing: 6) {
-            if let url = preview?.audioURL {
-                HudButton(isPlaying ? "Pause" : "Play", glyph: isPlaying ? .pause : .play, size: .mini) {
-                    playback.toggle(meeting.id, url: url, duration: meeting.duration)
-                }
-            }
-            HudButton("Open", key: "↩", kind: .primary, size: .mini, action: onOpen)
-        }
-        .fixedSize()
     }
 
     private func load() async {

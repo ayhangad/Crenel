@@ -195,6 +195,39 @@ final class AgentChatTests: XCTestCase {
     // MARK: Workspace
 
     @MainActor
+    func testEmbeddedChatKeepsDraftAndAttachmentsPerMeetingWithoutStartingATurn() async throws {
+        let meetings = root.appending(path: "Meetings")
+        let runner = ScriptedRunner()
+        let model = AgentWorkspaceModel(.init(
+            store: AgentChatStore(meetingsDirectory: { meetings }), runner: runner,
+            meetingFolder: { meetings.appending(path: $0.uuidString) },
+            loadPreferences: { .default }, locate: { URL(filePath: "/usr/bin/\($0.rawValue)") }, codexModels: { [] }
+        ))
+        let a = UUID(), b = UUID()
+        await model.prepareComposer(for: a)
+        let draft = try XCTUnwrap(model.currentChat(for: a))
+        model.drafts[draft.id] = "Check this slide"
+        model.attach("001.png", to: draft.id)
+        await model.prepareComposer(for: b)
+        await model.prepareComposer(for: a)
+        XCTAssertNil(model.selectedMeetingID)
+        XCTAssertTrue(runner.turns.isEmpty)
+        XCTAssertEqual(model.currentChat(for: a)?.id, draft.id)
+        XCTAssertEqual(model.drafts[draft.id], "Check this slide")
+        XCTAssertEqual(model.draftAttachments[draft.id], ["001.png"])
+        let other = try XCTUnwrap(model.currentChat(for: b))
+        XCTAssertNotEqual(draft.id, other.id)
+        XCTAssertNil(model.draftAttachments[other.id])
+        XCTAssertNil(model.drafts[other.id])
+        await model.prepareComposer(for: a, fresh: true)
+        let fresh = try XCTUnwrap(model.currentChat(for: a))
+        XCTAssertNotEqual(fresh.id, draft.id)
+        XCTAssertNil(model.drafts[fresh.id])
+        XCTAssertEqual(model.drafts[draft.id], "Check this slide")
+        XCTAssertTrue(runner.turns.isEmpty)
+    }
+
+    @MainActor
     func testOpeningAMeetingStartsAChatThatReadsFirstThenResumesItsSession() async throws {
         let meetings = root.appending(path: "Meetings")
         let meetingID = UUID()

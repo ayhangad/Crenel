@@ -96,22 +96,6 @@ enum Crenel {
         var tracking: CGFloat { 0 }
     }
 
-    // MARK: Motion
-
-    enum Motion {
-        /// The notch changing shape. Soft landing, no wobble.
-        static let morph = Hud.Motion.morph
-        /// Quick UI responses: hover, press, toggles.
-        static let snappy = Hud.Motion.glide
-        /// Playful confirmations: a task completing, a chip appearing.
-        static let bouncy = Animation.spring(response: 0.36, dampingFraction: 0.8)
-        /// Content swaps inside a stable frame.
-        static let gentle = Hud.Motion.change
-
-        static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation {
-            reduceMotion ? .linear(duration: 0.01) : animation
-        }
-    }
 }
 
 extension View {

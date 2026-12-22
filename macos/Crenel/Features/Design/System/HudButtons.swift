@@ -12,7 +12,7 @@ import SwiftUI
 /// - iconFramed — a square secondary key holding an icon (toolbar "more", copy).
 ///
 /// Sizes: large 32 (radius 9), regular 28 (radius 8), small 26, mini 22 (radius 6,
-/// 11.5 pt). Pressed keys sink 0.5 pt and take an inner shadow.
+/// 11.5 pt). Pressed keys shrink to 97 %.
 ///
 ///     Button { } label: { HudButtonLabel("Join", key: "⌘J") }
 ///         .buttonStyle(HudButtonStyle(kind: .primary, size: .small))
@@ -36,8 +36,8 @@ struct HudButtonStyle: ButtonStyle {
 
         var height: CGFloat {
             switch self {
-            case .large: 32
-            case .regular: 28
+            case .large: 36
+            case .regular: 33
             case .small: 26
             case .mini: 22
             }
@@ -117,7 +117,7 @@ private struct HudButtonBody: View {
         // Icon buttons are 28 pt squares; `.small` makes them 26.
         let side: CGFloat = size == .small || size == .mini ? 26 : 28
         let height = isIcon ? side : size.height
-        let radius = isIcon ? 8 : size.radius
+        let radius = height / 2
         configuration.label
             .font(size.font)
             .monospacedDigit()
@@ -134,14 +134,12 @@ private struct HudButtonBody: View {
                         .padding(.bottom, 1)
                 }
             }
-            .offset(y: (!reduceMotion && configuration.isPressed) ? 0.5 : 0)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Rectangle())
             .environment(\.hudButtonKind, kind)
             .environment(\.hudButtonSize, size)
             .onHover { isHovering = $0 }
-            .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+            .hudTouch(hovering: isHovering, pressed: configuration.isPressed, gives: true)
     }
 
     private var foreground: Color {
@@ -164,47 +162,18 @@ struct HudKeyFace: View {
     var isPressed = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        // Circular: a continuous corner of half the height leaves a flat tick on the ring.
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         switch kind {
         case .primary:
-            ZStack {
-                if !isPressed {
-                    // 0 0 16px ink 9 % — the lit key spills a little light.
-                    shape.fill(Hud.Ink.ink1.opacity(0.09)).blur(radius: 8)
-                    HudOuterShadow(shape: shape, color: .black.opacity(0.5), radius: 1.5, y: 1)
-                }
-                shape.inset(by: -0.5).fill(Color.black.opacity(0.7))
-                if isPressed {
-                    shape.fill(
-                        LinearGradient(colors: [Color(hud: 0xD9D5CD), Color(hud: 0xE6E3DC)], startPoint: .top, endPoint: .bottom)
-                            .shadow(.inner(color: .black.opacity(0.22), radius: 1, x: 0, y: 1))
-                    )
-                } else {
-                    shape.fill(
-                        LinearGradient(colors: isHovering ? [.white, Color(hud: 0xEBE8E2)] : [Color(hud: 0xFDFCF9), Color(hud: 0xE2DFD8)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .shadow(.inner(color: .white, radius: 0, x: 0, y: 1))
-                            .shadow(.inner(color: .black.opacity(0.14), radius: 0, x: 0, y: -1))
-                    )
-                }
-            }
+            shape.fill(Color(drive: 0xF3F3F5, light: 0x262729))
+                .opacity(isPressed ? 0.8 : isHovering ? 0.91 : 1)
+                .shadow(color: .black.opacity(0.13), radius: 1.5, y: 1)
         case .secondary, .danger, .iconFramed:
-            ZStack {
-                if isPressed {
-                    shape.fill(Color(white: 1, opacity: 0.04).shadow(.inner(color: .black.opacity(0.55), radius: 1, x: 0, y: 1)))
-                    shape.strokeBorder(Color(white: 1, opacity: 0.06), lineWidth: 1)
-                } else {
-                    HudOuterShadow(shape: shape, color: .black.opacity(0.45), radius: 1, y: 1)
-                    shape.fill(
-                        LinearGradient(colors: [Color(white: 1, opacity: isHovering ? 0.125 : 0.088), Color(white: 1, opacity: isHovering ? 0.07 : 0.046)],
-                                       startPoint: .top, endPoint: .bottom)
-                            .shadow(.inner(color: Color(white: 1, opacity: 0.075), radius: 0, x: 0, y: 1))
-                    )
-                    shape.strokeBorder(Color(white: 1, opacity: 0.07), lineWidth: 1)
-                }
-            }
+            shape.fill(isPressed || isHovering ? Hud.Ink.selected : Hud.Ink.field)
+                .overlay(shape.strokeBorder(Hud.Layer.ring, lineWidth: 1))
         case .ghost, .icon:
-            shape.fill(Color(white: 1, opacity: isPressed ? 0.10 : (isHovering ? 0.06 : 0)))
+            shape.fill(isPressed || isHovering ? Hud.Ink.hover : .clear)
         }
     }
 }
@@ -322,9 +291,9 @@ struct HudButtonLabel: View {
     @ViewBuilder
     private func icon(_ glyph: HudGlyph, color: Color?) -> some View {
         if let color {
-            HudIcon(glyph, size: Hud.Size.smallIcon).foregroundStyle(color)
+            HudIcon(glyph, size: size == .mini ? 12 : 14).foregroundStyle(color)
         } else {
-            HudIcon(glyph, size: Hud.Size.smallIcon)
+            HudIcon(glyph, size: size == .mini ? 12 : 14)
         }
     }
 
@@ -444,10 +413,9 @@ private struct HudKnobBody: View {
                 )
             )
             .overlay(Circle().strokeBorder(Color(white: 1, opacity: 0.09), lineWidth: 1))
-            .offset(y: (!reduceMotion && configuration.isPressed) ? 0.5 : 0)
             .contentShape(Circle())
             .onHover { isHovering = $0 }
-            .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
+            .hudTouch(hovering: isHovering, pressed: configuration.isPressed, gives: true)
     }
 }
 

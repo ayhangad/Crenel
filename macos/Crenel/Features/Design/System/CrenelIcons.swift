@@ -314,7 +314,7 @@ struct CrenelIcon: View {
                     .frame(width: size, height: size)
             } else {
                 CrenelGlyphShape(glyph: glyph)
-                    .stroke(style: StrokeStyle(lineWidth: 2.07 * size / 24, lineCap: .square, lineJoin: .miter))
+                    .stroke(style: StrokeStyle(lineWidth: HudGlyphArt.lineWidth(at: size), lineCap: .square, lineJoin: .miter))
                     .frame(width: size, height: size)
             }
         }

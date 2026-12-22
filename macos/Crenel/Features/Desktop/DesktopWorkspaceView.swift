@@ -16,7 +16,7 @@ enum DesktopSection: String, CaseIterable, Identifiable {
     var glyph: HudGlyph {
         switch self {
         case .today: .gauge
-        case .meetings: .tape
+        case .meetings: .people
         case .tasks: .queue
         case .dictation: .waveform
         case .settings: .sliders
@@ -26,10 +26,35 @@ enum DesktopSection: String, CaseIterable, Identifiable {
 
 @MainActor
 final class DesktopNavigation: ObservableObject {
-    @Published var section: DesktopSection = .today
-    @Published var selectedMeeting: UUID?
+    @Published var section: DesktopSection = .today {
+        didSet { if oldValue != .settings { previousSection = oldValue } }
+    }
+    private(set) var previousSection: DesktopSection = .today
+    @Published var selectedMeeting: UUID? {
+        didSet { if oldValue != selectedMeeting { meetingSection = .notes } }
+    }
+    @Published var meetingSection = MeetingSection.notes
+    /// The line a source points at; the transcript scrolls there once and clears it.
+    @Published var moment: DesktopMoment?
+    @Published var sidebarHidden = false
+    @Published var searching = false
+    @Published var creatingTask = false
+    @Published var editingTask: TaskItem?
     @Published var isVisible = false
     @Published var settingsCategory = SettingsCategory.general
+
+    /// Opens a source of an answer: its transcript at that time, or its notes.
+    func open(_ source: MeetingAnswer.Source) {
+        section = .meetings
+        selectedMeeting = source.meetingID
+        meetingSection = source.time == nil ? .notes : .transcript
+        moment = source.time.map { DesktopMoment(meetingID: source.meetingID, time: $0) }
+    }
+}
+
+struct DesktopMoment: Equatable {
+    let meetingID: UUID
+    let time: TimeInterval
 }
 
 extension NSWindow {
@@ -71,7 +96,7 @@ final class DesktopWindowController: NSWindowController, NSWindowDelegate {
     let navigation = DesktopNavigation()
 
     /// The smallest content size the three-column Meetings page still reads at.
-    static let minimumSize = NSSize(width: 1_100, height: 680)
+    static let minimumSize = NSSize(width: 1_030, height: 680)
 
     init(delegate: AppDelegate) {
         let size = NSSize(width: Hud.Window.size.width, height: Hud.Window.size.height)
@@ -86,7 +111,6 @@ final class DesktopWindowController: NSWindowController, NSWindowDelegate {
         window.contentMinSize = Self.minimumSize
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.appearance = NSAppearance(named: .darkAqua)
         let hostingView = NSHostingView(rootView:
             DesktopWindowHost(delegate: delegate, navigation: navigation)
                 .environment(\.crenelActions, delegate.crenelActions)
@@ -137,9 +161,11 @@ struct DesktopWorkspaceView: View {
     let actions: DesktopActions
     @ObservedObject var navigation: DesktopNavigation
     @EnvironmentObject private var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.crenelActions) private var controls
     @StateObject private var preferences: DesktopPreferencesModel
+    @AppStorage("driveLight") private var light = false
     @StateObject private var index = DesktopMeetingIndex()
+    @StateObject private var questions: MeetingQuestionModel
 
     @MainActor
     init(delegate: AppDelegate, navigation: DesktopNavigation) {
@@ -147,7 +173,9 @@ struct DesktopWorkspaceView: View {
     }
 
     @MainActor
-    init(actions: DesktopActions, navigation: DesktopNavigation, preferences: DesktopPreferencesModel? = nil) {
+    init(actions: DesktopActions, navigation: DesktopNavigation, preferences: DesktopPreferencesModel? = nil,
+         questions: MeetingQuestionModel? = nil) {
+        _questions = StateObject(wrappedValue: questions ?? MeetingQuestionModel())
         self.actions = actions
         self.navigation = navigation
         _preferences = StateObject(wrappedValue: preferences ?? DesktopPreferencesModel())
@@ -155,15 +183,76 @@ struct DesktopWorkspaceView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            DesktopSidebar(actions: actions, navigation: navigation, preferences: preferences, openSettings: openSettings)
+            if !navigation.sidebarHidden {
+                DesktopSidebar(actions: actions, navigation: navigation, openSettings: openSettings)
+                    .transition(.hudFade)
+            }
             page
+                .hudPage(pageID)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, navigation.sidebarHidden ? 30 : 0)
                 .background(Hud.Layer.window)
                 .hudSurface(Hud.Layer.window)
         }
         .ignoresSafeArea()
         .foregroundStyle(Hud.Ink.ink1)
-        .preferredColorScheme(.dark)
+        .overlay(alignment: .topLeading) {
+            Button { navigation.sidebarHidden.toggle() } label: { HudIcon(.sidebar, size: 16) }
+                .buttonStyle(HudButtonStyle(kind: .icon))
+                .padding(.leading, navigation.sidebarHidden ? 82 : Hud.Window.sidebarWidth - 46)
+                .padding(.top, 4)
+                .help("Toggle sidebar")
+                .keyboardShortcut("s", modifiers: [.command, .control])
+        }
+        .hudMove(navigation.sidebarHidden)
+        .background {
+            Group {
+                Button("Search Crenel") { navigation.searching = true }.keyboardShortcut("k", modifiers: .command)
+                Button("Settings") { openSettings(.general) }.keyboardShortcut(",", modifiers: .command)
+                Button("New task or chat") {
+                    if navigation.section == .meetings, let id = navigation.selectedMeeting,
+                       let model = controls.meetingChat {
+                        NotificationCenter.default.post(name: .driveChatRequested, object: id)
+                        Task { await model.prepareComposer(for: id, fresh: true) }
+                    } else {
+                        navigation.creatingTask = true
+                    }
+                }.keyboardShortcut("n", modifiers: .command)
+                Button("Start or stop recording") {
+                    if appState.meetingFlow.isRecording { actions.stopRecording() }
+                    else if !appState.requiresTerminationConfirmation { actions.startRecording() }
+                }.keyboardShortcut("r", modifiers: .command)
+                if appState.meetingFlow.isRecording && appState.meetingMicrophoneGate != nil {
+                    Button("Toggle microphone", action: actions.toggleMicrophone)
+                        .keyboardShortcut("m", modifiers: [.option, .command])
+                }
+            }.opacity(0).accessibilityHidden(true)
+        }
+        .sheet(isPresented: Binding(get: { navigation.section == .settings }, set: {
+            if !$0 && navigation.section == .settings { navigation.section = navigation.previousSection }
+        })) {
+            HStack(alignment: .top, spacing: 0) {
+                actions.settings(navigation.settingsCategory).id(navigation.settingsCategory)
+                HudIconButton(.close, help: "Close settings") { navigation.section = navigation.previousSection }
+                    .keyboardShortcut(.cancelAction).padding(.top, 16)
+            }.padding(.trailing, 16).frame(width: 900, height: 620).background(Hud.Layer.sheet)
+        }
+        .sheet(isPresented: $navigation.searching) {
+            DriveSearch(navigation: navigation, index: index)
+        }
+        .sheet(isPresented: $navigation.creatingTask) {
+            TaskEditCard(task: TaskItem(title: "", dueDate: Calendar.current.startOfDay(for: Date())),
+                         now: Date(), creating: true) { navigation.creatingTask = false }
+        }
+        .sheet(item: $navigation.editingTask) { task in
+            TaskEditCard(task: task, now: Date(),
+                         sourceMeetingTitle: appState.storedMeetings.first { $0.id == task.sourceMeetingID }?.title) {
+                navigation.editingTask = nil
+            }
+        }
+        .environment(\.crenelActions, desktopControls)
+        .preferredColorScheme(light ? .light : .dark)
+        .environment(\.colorScheme, light ? .light : .dark)
         .tint(Hud.Ink.ink2)
         .task { await preferences.load(actions) }
         .task(id: indexKey) { index.refresh(meetings: appState.storedMeetings, load: actions.loadMeeting) }
@@ -173,20 +262,34 @@ struct DesktopWorkspaceView: View {
         }
     }
 
+    private var desktopControls: CrenelActions {
+        var result = controls
+        result.tasks.openSourceMeeting = { [weak navigation] id in
+            navigation?.selectedMeeting = id
+            navigation?.section = .meetings
+        }
+        return result
+    }
+
+    /// Settings open over the page and leave it as it is; a meeting is a page of its own.
+    private var pageID: String {
+        let section = navigation.section == .settings ? navigation.previousSection : navigation.section
+        return "\(section)" + (section == .meetings && navigation.selectedMeeting != nil ? ".meeting" : "")
+    }
+
     @ViewBuilder private var page: some View {
-        // Each page is a fresh view, so its gauges ignite and its sections stagger once
-        // per page change — never when a page moves between its own states.
-        switch navigation.section {
+        switch navigation.section == .settings ? navigation.previousSection : navigation.section {
         case .today:
-            DesktopTodayPage(actions: actions, navigation: navigation, preferences: preferences, index: index)
+            DesktopTodayPage(actions: actions, navigation: navigation)
         case .meetings:
-            DesktopMeetingsPage(actions: actions, selection: $navigation.selectedMeeting, index: index, openSettings: openSettings)
+            DesktopMeetingsPage(actions: actions, selection: $navigation.selectedMeeting, meetingSection: $navigation.meetingSection, moment: $navigation.moment,
+                                index: index, questions: questions, openSettings: openSettings, openSource: navigation.open)
         case .tasks:
             DesktopTasksPage(actions: actions, openSettings: openSettings)
         case .dictation:
             DesktopDictationPage(actions: actions, preferences: preferences, openSettings: openSettings)
         case .settings:
-            actions.settings(navigation.settingsCategory).id(navigation.settingsCategory)
+            EmptyView()
         }
     }
 
@@ -212,6 +315,7 @@ final class DesktopMeetingIndex: ObservableObject {
         var speakers: [String] = []
         var hasNotes = false
         var haystack = ""
+        var overview = ""
     }
 
     @Published private(set) var entries: [UUID: Entry] = [:]
@@ -272,7 +376,7 @@ final class DesktopMeetingIndex: ObservableObject {
         }
         let text = stored.transcript.segments.isEmpty ? stored.transcript.text : stored.transcript.segments.map(\.text).joined(separator: " ")
         return Entry(key: key, actionCount: stored.summary?.actionItems.count ?? 0, speakers: speakers,
-                     hasNotes: stored.summary != nil, haystack: [stored.summary?.overview ?? "", text].joined(separator: " "))
+                     hasNotes: stored.summary != nil, haystack: [stored.summary?.overview ?? "", text].joined(separator: " "), overview: stored.summary?.overview ?? "")
     }
 }
 

@@ -47,9 +47,6 @@ final class CrenelDesignGalleryTests: XCTestCase {
             try render(compact: AnyView(CrenelCompactView().environmentObject(state)), name: "compact-\(name)")
         }
 
-        try renderPlain(AnyView(OnboardingView(setup: .preview(), onComplete: {}, initialStep: .setup)),
-                        name: "onboarding-setup", size: CGSize(width: 560, height: 680))
-
         try renderPlain(AnyView(
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 14) {

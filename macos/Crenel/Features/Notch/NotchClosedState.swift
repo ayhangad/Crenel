@@ -37,7 +37,8 @@ enum NotchClosedState: Equatable {
     /// Strip: "Record this call?" · Not now · Record.
     case callDetected(clientID: MeetingClientID?, title: String?)
     case recording(NotchCompactStatus.RecordingStatus, prompt: RecordingPrompt?)
-    case processing(NotchCompactStatus.ProcessingStage)
+    /// `uploads`: the audio goes to a service first, which adds a step to the total.
+    case processing(NotchCompactStatus.ProcessingStage, uploads: Bool = true)
     case focus(TaskItem)
     case tasks(count: Int)
     /// Strip: the words as they are spoken.
@@ -50,20 +51,31 @@ enum NotchClosedState: Equatable {
     case dictationFailed(DictationFailure)
     /// Strip: "Notes and 3 action items" · Later · Open. `actionItems` is nil when unknown.
     case ready(StoredMeeting?, actionItems: Int?)
+    /// Ears only, for a while after the ready strip has left: the note is waiting.
+    case readyQuiet(StoredMeeting)
+    /// An outside agent is reading meetings through the MCP server.
+    case agentReading
+    /// Ears while macOS asks for a permission, or System Settings is open for one.
+    case waiting(NotchPermissionWait, recordingSince: Date?)
+    /// Setup just finished.
+    case setupReady
+    /// Strip: one sentence from the app.
+    case notice(NotchNotice)
     /// Strip: reason · Retry.
     case failed(AppFailure, title: String?, audioSaved: Bool)
 
     /// Strip states drop one line under the ears and never open the panel on hover.
     var isStrip: Bool {
         switch self {
-        case .idle, .standby, .meeting, .processing, .focus, .tasks, .updating, .updatePending, .restarting:
+        case .idle, .standby, .meeting, .processing, .focus, .tasks, .updating, .updatePending, .restarting,
+             .readyQuiet, .agentReading, .waiting, .setupReady:
             false
         case .updateReady, .updated:
             true
         case .recording(_, let prompt):
             prompt != nil
         case .meetingStarting, .callDetected, .dictationListening, .dictationWorking, .dictationInserted,
-             .dictationFailed, .ready, .failed:
+             .dictationFailed, .ready, .failed, .notice:
             true
         }
     }
@@ -88,7 +100,7 @@ enum NotchClosedState: Equatable {
             case .autoStop: "recording.autostop"
             case .updateWaiting: "recording.update"
             }
-        case .processing(let stage): "processing.\(stage.stepIndex)"
+        case .processing(let stage, _): "processing.\(stage.station.rawValue)"
         case .focus(let task): "focus.\(task.id)"
         case .tasks: "tasks"
         case .dictationListening: "dictation.listening"
@@ -96,6 +108,11 @@ enum NotchClosedState: Equatable {
         case .dictationInserted: "dictation.inserted"
         case .dictationFailed: "dictation.failed"
         case .ready: "ready"
+        case .readyQuiet: "ready.quiet"
+        case .agentReading: "agent"
+        case .waiting(let wait, let since): "waiting.\(wait.inSettings).\(since != nil)"
+        case .setupReady: "setup.ready"
+        case .notice(let notice): "notice.\(notice.id)"
         case .failed: "failed"
         }
     }
@@ -141,6 +158,14 @@ struct NotchClosedInput {
     var updateNotices = AppUpdateNotices()
     /// Just relaunched on a new version.
     var justUpdatedTo: AppUpdateVersion?
+    var wait: NotchPermissionWait?
+    var notice: NotchNotice?
+    var isAgentReading = false
+    var isSetupReady = false
+    /// The note finished a little while ago and has not been opened.
+    var quietReady: StoredMeeting?
+    /// The running job sends its audio to a service.
+    var uploadsAudio = true
     var now = Date()
 }
 
@@ -149,6 +174,14 @@ enum NotchClosedResolver {
     static let startingWindowAfterStart: TimeInterval = 2 * 60
 
     static func state(_ input: NotchClosedInput) -> NotchClosedState {
+        // macOS is asking something: the notch steps back and says it is waiting.
+        if let wait = input.wait {
+            var since: Date?
+            if case .recording(let recording) = input.status { since = recording.startedAt }
+            return .waiting(wait, recordingSince: since)
+        }
+        if input.isSetupReady { return .setupReady }
+
         // Dictation is short-lived and needs immediate feedback, so it wins.
         if case .dictation(let dictation) = input.status {
             switch dictation {
@@ -167,6 +200,7 @@ enum NotchClosedResolver {
             case .endConfirmation: return .recording(recording, prompt: .ended)
             case .autoStop(_, _, let deadline): return .recording(recording, prompt: .autoStop(deadline: deadline))
             case .recordingOffer, nil:
+                if let notice = input.notice { return .notice(notice) }
                 if case .ready(let version) = input.update, !input.updateNotices.recordingDismissed(version) {
                     return .recording(recording, prompt: .updateWaiting)
                 }
@@ -182,15 +216,27 @@ enum NotchClosedResolver {
             return .callDetected(clientID: clientID, title: input.detectedMeetingTitle)
         }
 
+        if let notice = input.notice { return .notice(notice) }
+
+        switch input.status {
+        case .dictation, .recording:
+            return .idle
+        case .idle, .tasks, .agenda, .focus:
+            if input.isAgentReading { return .agentReading }
+        default:
+            break
+        }
+
         switch input.status {
         case .dictation, .recording:
             return .idle
         case .idle:
+            if let meeting = input.quietReady { return .readyQuiet(meeting) }
             if let notice = updateNotice(input) { return notice }
             if let quiet = updateQuiet(input) { return quiet }
             return standby(input).map(NotchClosedState.standby) ?? .idle
         case .processing(let stage):
-            return .processing(stage)
+            return .processing(stage, uploads: input.uploadsAudio)
         case .completed:
             return .ready(input.completedMeeting, actionItems: input.completedActionItems)
         case .failed:
@@ -212,6 +258,7 @@ enum NotchClosedResolver {
             if let notice = updateNotice(input) { return notice }
             return .focus(task)
         case .tasks(let count):
+            if let meeting = input.quietReady { return .readyQuiet(meeting) }
             if let notice = updateNotice(input) { return notice }
             if let quiet = updateQuiet(input) { return quiet }
             return .tasks(count: count)
@@ -307,7 +354,7 @@ struct NotchMeetingEar: Equatable {
                 fuse = CrenelNotchFuse(fraction: min(1, max(0, startsIn / 600)), tone: .amber)
             } else if startsIn <= 60 * 60 {
                 kind = .hour
-                fuse = CrenelNotchFuse(fraction: min(1, max(0, startsIn / 3_600)), tone: .white)
+                fuse = CrenelNotchFuse(fraction: min(1, max(0, startsIn / 3_600)), tone: .amber)
             } else if calendar.isDate(agenda.item.startDate, inSameDayAs: now) {
                 kind = .later
                 fuse = nil
@@ -331,8 +378,10 @@ extension NotchClosedState {
             guard elapsed > 0 else { return CrenelNotchFuse(fraction: 1, tone: .amber) }
             let duration = max(60, meeting.endDate.timeIntervalSince(meeting.startDate))
             return CrenelNotchFuse(fraction: min(1, max(0, 1 - elapsed / duration)), tone: .amber)
+        case .processing(let stage, let uploads):
+            return CrenelNotchFuse(fraction: Double(stage.percent(uploads: uploads)) / 100, tone: .amber)
         case .updating(let progress):
-            return CrenelNotchFuse(fraction: progress ?? 1, tone: .teal)
+            return CrenelNotchFuse(fraction: progress ?? 1, tone: .amber)
         case .restarting:
             return CrenelNotchFuse(fraction: 1, tone: .teal)
         case .recording(_, .autoStop(let deadline)):
@@ -341,6 +390,18 @@ extension NotchClosedState {
         default:
             return nil
         }
+    }
+
+    /// The light a strip gives when it arrives.
+    var surface: NotchSurface {
+        let tone: NotchSurface.Tone = switch self {
+        case .ready, .readyQuiet, .dictationInserted, .updated, .setupReady: .good
+        case .notice(let notice): notice.status == nil ? .good : notice.status == .err ? .fault : .amber
+        case .failed: .fault
+        case .dictationFailed(let failure): NotchClosedText.dictationFailure(failure).accessWord == nil ? .amber : .fault
+        default: .amber
+        }
+        return NotchSurface(id: identity, tone: tone)
     }
 
     func traits(now: Date) -> CrenelNotchClosedTraits {
@@ -375,6 +436,18 @@ enum NotchClosedText {
     /// "Wed" — the day word beside a start time on another day.
     static func dayWord(_ date: Date, calendar: Calendar = .current) -> String {
         HudFormat.cached("EEE", date: date, calendar: calendar)
+    }
+
+    /// The two largest units until the start; minutes are rounded up, as in the last hour.
+    static func timeLeft(until start: Date, now: Date) -> [(value: String, unit: String)] {
+        let minutes = max(0, Int((start.timeIntervalSince(now) / 60).rounded(.up)))
+        let day = String(localized: "d"), hour = String(localized: "h"), minute = String(localized: "min")
+        if minutes < 60 { return [(String(format: "%02d", minutes), minute)] }
+        if minutes < 24 * 60 {
+            return minutes % 60 == 0 ? [("\(minutes / 60)", hour)] : [("\(minutes / 60)", hour), (String(format: "%02d", minutes % 60), minute)]
+        }
+        let hours = (minutes + 59) / 60
+        return hours % 24 == 0 ? [("\(hours / 24)", day)] : [("\(hours / 24)", day), ("\(hours % 24)", hour)]
     }
 
     /// The ready strip's sentence: "Notes and 3 action items", "Notes and 1 action item",
@@ -433,7 +506,7 @@ enum NotchClosedText {
             .init(reason: String(localized: "Copied"), accessWord: String(localized: "Access off"),
                   sentence: String(localized: "Crenel needs Accessibility to type for you"), fix: .allowAccess)
         case .speechAssetsMissing:
-            .init(reason: String(localized: "Downloading model"), accessWord: nil,
+            .init(reason: String(localized: "Not downloaded"), accessWord: nil,
                   sentence: String(localized: "The speech model isn’t on this Mac yet"), fix: .downloadModel)
         case .speechAssetsDownloading:
             .init(reason: String(localized: "Downloading model"), accessWord: nil,

@@ -176,12 +176,12 @@ final class TodaySurfaceGalleryTests: XCTestCase {
     // MARK: Gallery — Processing and result
 
     func testProcessingGallery() throws {
-        try export(ProcessingSurface(station: .saving, title: "Design review", recorded: 2_892, scannerPhase: 0.4), "o-proc-saving")
+        try export(ProcessingSurface(station: .saving, title: "Design review", recorded: 2_892), "o-proc-saving")
         try export(ProcessingSurface(station: .uploading, title: "Design review", recorded: 2_892, uploadProgress: 0.42, onStop: {}),
                    "o-proc-uploading")
-        try export(ProcessingSurface(station: .transcribing, title: "Design review", recorded: 2_892, onStop: {}, scannerPhase: 0.4),
+        try export(ProcessingSurface(station: .transcribing, title: "Design review", recorded: 2_892, onStop: {}),
                    "o-proc-transcribing")
-        try export(ProcessingSurface(station: .summarizing, title: "Design review", recorded: 2_892, onStop: {}, scannerPhase: 0.4),
+        try export(ProcessingSurface(station: .summarizing, title: "Design review", recorded: 2_892, onStop: {}),
                    "o-proc-summarizing")
         try export(PreparingSurface(), "o-preparing")
     }

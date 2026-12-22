@@ -1,4 +1,4 @@
-// Colours and font copied from the tailwind.config in docs/design/crenel-prototype.html.
+// Colours and font copied from the tailwind.config in the original Crenel prototype (removed; see git history).
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./src/**/*.{ts,tsx}'],

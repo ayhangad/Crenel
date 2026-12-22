@@ -143,12 +143,9 @@ struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         archivedAt = date
     }
 
+    /// Archive membership is independent of the task's status and completion date.
     mutating func restore() {
         archivedAt = nil
-        if status == .completed {
-            status = .open
-            completedAt = nil
-        }
     }
 
     mutating func setDue(_ date: Date?, hasTime: Bool) {

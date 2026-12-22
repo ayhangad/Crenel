@@ -4,15 +4,15 @@ import EventKit
 import Foundation
 import UserNotifications
 
-/// Everything Crenel needs from macOS, set up in one place. Onboarding shows every
-/// capability on one screen; "Turn on all" walks through them in order. When Calendar or
-/// Reminders access arrives the features connect themselves — no per-module setup.
+/// Everything Crenel can ask macOS for. Each one is asked at the moment it is first needed
+/// (`PermissionGuide`), never all at once. When access arrives the feature connects itself.
 enum SetupCapability: String, CaseIterable, Identifiable, Sendable {
     case calendar
     case reminders
     case microphone
     case notifications
     case systemAudio
+    case screenRecording
     case accessibility
     case inputMonitoring
 
@@ -25,6 +25,7 @@ enum SetupCapability: String, CaseIterable, Identifiable, Sendable {
         case .microphone: "Microphone"
         case .notifications: "Notifications"
         case .systemAudio: "System audio"
+        case .screenRecording: "Screen recording"
         case .accessibility: "Accessibility"
         case .inputMonitoring: "Input monitoring"
         }
@@ -37,20 +38,9 @@ enum SetupCapability: String, CaseIterable, Identifiable, Sendable {
         case .microphone: "Your voice for dictation and meetings"
         case .notifications: "A heads-up before meetings start"
         case .systemAudio: "Other participants’ audio in meetings"
+        case .screenRecording: "Screenshots you take during a meeting"
         case .accessibility: "Typing at the cursor, Zoom/Meet mic tracking"
         case .inputMonitoring: "Hold Fn to dictate"
-        }
-    }
-
-    var glyph: CrenelGlyph {
-        switch self {
-        case .calendar: .calendar
-        case .reminders: .tasks
-        case .microphone: .mic
-        case .notifications: .bell
-        case .systemAudio: .speaker
-        case .accessibility: .accessibility
-        case .inputMonitoring: .keyboard
         }
     }
 
@@ -58,7 +48,7 @@ enum SetupCapability: String, CaseIterable, Identifiable, Sendable {
     var usesSystemPrompt: Bool {
         switch self {
         case .calendar, .reminders, .microphone, .notifications, .systemAudio: true
-        case .accessibility, .inputMonitoring: false
+        case .screenRecording, .accessibility, .inputMonitoring: false
         }
     }
 
@@ -70,6 +60,7 @@ enum SetupCapability: String, CaseIterable, Identifiable, Sendable {
         case .microphone: anchor = "Privacy_Microphone"
         case .notifications: return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
         case .systemAudio: anchor = "Privacy_AudioCapture"
+        case .screenRecording: anchor = "Privacy_ScreenCapture"
         case .accessibility: anchor = "Privacy_Accessibility"
         case .inputMonitoring: anchor = "Privacy_ListenEvent"
         }
@@ -95,13 +86,9 @@ struct SetupSystem {
 @MainActor
 final class SetupCoordinator: ObservableObject {
     @Published private(set) var grants: [SetupCapability: SetupGrant] = [:]
-    @Published private(set) var isRunningAll = false
 
     /// Called when a capability becomes granted, so its feature can connect itself.
     var onGranted: (SetupCapability) -> Void = { _ in }
-    /// Called after a system prompt closes; brings the setup window back to the front
-    /// (macOS returns focus to the previously active app otherwise).
-    var onReturnFromSystem: () -> Void = {}
 
     private let system: SetupSystem
     private var watchTask: Task<Void, Never>?
@@ -141,23 +128,17 @@ final class SetupCoordinator: ObservableObject {
             NSApp.activate()
             await system.request(capability)
             refresh()
-            onReturnFromSystem()
             if !capability.usesSystemPrompt { watch() }
         }
     }
 
-    /// Prompts for everything that can be prompted, in order, then opens Settings for
-    /// the first one that needs a manual switch.
-    func requestAll() async {
-        guard !isRunningAll else { return }
-        isRunningAll = true
-        defer { isRunningAll = false }
-        for capability in SetupCapability.allCases where capability.usesSystemPrompt && grant(for: capability) == .notAsked {
-            await request(capability)
+    /// The exact page of System Settings. These lists only name an app that has asked once,
+    /// so permissions without a dialog of their own are asked for first.
+    func openSettings(for capability: SetupCapability) async {
+        if !capability.usesSystemPrompt, grant(for: capability) == .notAsked {
+            await system.request(capability)
         }
-        if let manual = SetupCapability.allCases.first(where: { !$0.usesSystemPrompt && grant(for: $0) != .granted }) {
-            await request(manual)
-        }
+        if let url = capability.settingsURL { system.open(url) }
     }
 
     /// Grants made in System Settings arrive without a callback; poll while the user is
@@ -217,6 +198,8 @@ extension SetupSystem {
                     case .notDetermined, .verificationRequired: return .notAsked
                     case .denied, .restricted: return .blocked
                     }
+                case .screenRecording:
+                    return CGPreflightScreenCaptureAccess() ? .granted : .notAsked
                 case .accessibility:
                     return SystemAccessibilityAuthorizer().isTrusted(prompt: false) ? .granted : .notAsked
                 case .inputMonitoring:
@@ -235,6 +218,7 @@ extension SetupSystem {
                     let settings = await UNUserNotificationCenter.current().notificationSettings()
                     onNotificationAuthorizationChange?(granted ? .authorized : settings.authorizationStatus)
                 case .systemAudio: await requestSystemAudio()
+                case .screenRecording: _ = CGRequestScreenCaptureAccess()
                 case .accessibility: requestAccessibility()
                 case .inputMonitoring: requestInputMonitoring()
                 }

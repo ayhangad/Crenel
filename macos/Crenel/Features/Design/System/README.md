@@ -1,7 +1,7 @@
 # Hud — "gece sürüşü" design system
 
 API reference for porting screens. Spec: `docs/DESIGN.md`. Source of truth:
-`docs/design/crenel-prototype.html` (CSS class / sprite id given in the right column).
+`docs/design/crenel-drive.html` (CSS class / sprite id given in the right column).
 Gallery renders: `touch /tmp/CrenelExportUIAudit`, run `HudFoundationGalleryTests`,
 look in `artifacts/ui-audit/foundation/`.
 
@@ -32,7 +32,8 @@ block 16, item 20, label → group 20, section 28, edge 20. Rows: `.hudRow(.icon
 round) or `.hudRow(.tile)` + `.hudGlide(…)` + `.hudTileOutset()` (4 around the 56 × 36
 tile, 10 at the trailing value, rows 4 apart). Section labels: `HudGroupHeader(title:
 count: rows:)` renders "Name · n"; the gap above the next label is `kind.sectionGap`.
-Hover slab radius 10, field 34. Spec: `docs/DESIGN.md` › Ölçü modeli.
+Clickable rows: `.buttonStyle(DriveRowStyle())`, slab radius 12, 10 past the text on both
+sides; `contained: true` for sidebar and menu rows with their own padding. Field 34. Spec: `docs/DESIGN.md` › Ölçü modeli.
 
 ## Tokens (`HudTokens.swift`)
 
@@ -52,14 +53,15 @@ Hover slab radius 10, field 34. Spec: `docs/DESIGN.md` › Ölçü modeli.
 | `Hud.Window` `.size 1240×760 .sidebarWidth 224 .toolbarHeight 60 .settingsRailWidth 200 .meetingListWidth 300 .detailRailWidth 232` | | desktop |
 | `Hud.Size` | legacy (`panelWidth` is still 490 — the notch port switches to `Hud.Notch.openWidth`) | |
 
-Motion (`Hud.Motion`): `.shape` 0.52 s (.3,1.16,.4,1) · `.content` 0.18 s after 0.115 s ·
-`.slab` 0.18 s (.2,.8,.2,1) · `.tabLamp` 0.32 s (.3,1.25,.4,1) · `.railLamp` 0.34 s
-(.3,1.2,.4,1) · `.rowSlide` 0.38 s (.3,1.08,.4,1) · `.enter` 0.32 s (.2,.8,.2,1),
-`enterOffset` −5, `staggerBase` 40 ms, `staggerStep` 28 ms · `.igniteUp` 0.42 s /
-`.igniteDown` 0.52 s · `.hover` 0.15 s · `.toggle` 0.2 s · `.card` 0.22 s · `leanDelay`
-0.18 · `lampSequence` 0.42 · `stripDismiss` 8 / `insertedDismiss` 3 · periods: pulse 1.4,
-breathe 1.8, blink 1.1, busy 1.05, caret 1, scan 1.6, `peakHold` 0.7. Legacy: `.glide`
-(= slab), `.morph` (= shape), `.change`.
+Motion (`Hud.Motion`): three kinds, nothing else. `.move` is the one spring (0.36 s, damping
+0.88) for anything that changes place or size: `view.hudMove(value)`. `.transition(.hudFade)`
+for what appears (0.2 s) or leaves (0.1 s) in place; `.hudPage(id)` for a page change.
+`.touch` 0.14 s for hover, press and focus: `.hudTouch(hovering:pressed:gives:)`, where
+`gives` adds the 3 % press of buttons. Never write a curve in a view, never slide content in
+from a side (`MotionTests` looks for both). Lights and loops keep their own times:
+`.igniteUp` 0.42 s / `.igniteDown` 0.52 s · `leanDelay` 0.18 · `lampSequence` 0.42 ·
+`stripDismiss` 8 / `insertedDismiss` 3 · pulse 1.4, breathe 1.8, blink 1.1, busy 1.05,
+caret 1, scan 1.6, `peakHold` 0.7.
 
 View modifiers:
 
@@ -68,12 +70,15 @@ Text("Design review").hud(.hero)                 // font + tracking + default in
 view.hudGlow(color, tight: 2, tightOpacity: 0.6, wide: 7, wideOpacity: 0.22, enabled: true)  // two-layer bloom
 view.hudBleed(Hud.Ink.live)                      // `.bleed` radial spill behind a readout
 view.hudSurface(Hud.Layer.sidebar)               // `--surface`
-section.hudStagger(index, shown: appeared, reduceMotion: reduceMotion)   // `[data-stagger]`
 view.hudLoop(.pulse | .breathe | .blink)         // `.pulse .breathe .blink`
 Color(hud: 0xF3F1EC)
 ```
 
 ## Icons (`HudIcons.swift`)
+
+One line: 1.75 on the 24 grid (`HudGlyphArt.weight`), never thinner than at 16 pt. Glyphs
+bring no width of their own. Sizes: 16 rows and tools, 14 buttons, 12 chevrons and mini
+buttons, 10 the × in a chip. Icon to text 10.
 
 ```swift
 HudIcon(_ glyph: HudGlyph, size: CGFloat = 14, solid: Bool = false, badge: HudGlyphBadge? = nil)
@@ -184,7 +189,11 @@ Sizes lg 32 / regular 28 / sm 26 / xs 22. Disabled (`.dis`) = `.disabled(true)` 
 | `HudSpinner()` | `.spin` |
 | `HudEarsLayout(gap:padding:)`, `HudFormat`, `HudSegmentMeter`, `HudLevelMeter` | legacy helpers, kept |
 
-Context menus and alerts are native (not styled).
+Context menus are native. Alerts, sheets and popovers belong to the desktop window only.
+Nothing opened from the notch leaves it: editing is a `NotchRoute` or `MeetingBriefTool`
+page, a destructive question is `HudConfirm` in place of the buttons, short choices are
+`HudPillStyle` pills. Shared views branch on `@Environment(\.hudRelief)`. A page with
+typed changes calls `.holdsNotchOpen(isDirty)`.
 
 ## Instruments
 
@@ -224,7 +233,7 @@ HudWaveform(samples: [0…1], progress: 0.25, headOverhang: (2, 9), height: 28) 
 HudSchematic(lit: [.notifications, .speakers, .fnKey, .cursor], scanning: false)   // `.schem`
 
 // HudInstruments.swift
-HudFuse(fraction: 0.55, color: ink1, cornerInset: 10)         // `#fuse`; overlay at the notch's bottom edge
+HudFuse(fraction: 0.55)                                       // `#fuse`, 1.5 pt amber; overlay at the notch's bottom edge
 HudVUMeter(level: 0…1, cells: 30, isOff: false, peak: nil, ignite: false)   // `.vu` (peak hold built in), `.vu.off`
 HudLadder(level: 0…1, columns: 6, quiet: false, tint:)        // `.ladder`; or HudLadder(levels: [Double])
 HudChartRecorder(samples: [0…1])                              // `.chart`; newest sample last
@@ -242,5 +251,5 @@ HudLane(segments: [(share, speakerIndex)])                    // `.lane`
 ## Not in the foundation (screen work)
 
 The notch shape and its three sizes, the band layout, the strip's streaming text mask,
-the task row tray slide (`Hud.Motion.rowSlide`, `HudKeyFace`, `HudStateMark` are the
+the task row tray slide (`HudKeyFace`, `HudStateMark` are the
 parts), the task card, toolbar and sidebar layout. Tokens for all of them are above.

@@ -82,7 +82,7 @@ final class AppStateTests: XCTestCase {
         XCTAssertFalse(state.notchPanelHasPhysicalNotch)
     }
 
-    func testMeetingDetailDrillsDownInsideMeetingsTabAndClosesWhenMeetingIsRemoved() {
+    func testMeetingDetailPreservesSourceTabAndClosesWhenMeetingIsRemoved() {
         let state = AppState()
         let meeting = StoredMeeting(
             id: UUID(),
@@ -101,8 +101,12 @@ final class AppStateTests: XCTestCase {
         state.selectedTab = .tasks
 
         state.presentMeetingDetail(content)
+        XCTAssertEqual(state.selectedTab, .tasks)
+        state.dismissMeetingDetail()
+        XCTAssertNil(state.presentedMeetingDetail)
+        XCTAssertEqual(state.selectedTab, .tasks)
 
-        XCTAssertEqual(state.selectedTab, .meetings)
+        state.presentMeetingDetail(content)
         XCTAssertEqual(state.presentedMeetingDetail?.id, meeting.id)
 
         state.removeStoredMeeting(id: meeting.id)
@@ -289,6 +293,35 @@ final class AppStateTests: XCTestCase {
         state.recordingSaved(result, storedMeeting: expected)
 
         XCTAssertEqual(state.completedMeeting, expected)
+    }
+
+    func testADeletedMeetingIsNoLongerAnnouncedAsReady() {
+        let state = AppState()
+        let meeting = StoredMeeting(id: UUID(), title: "Weekly", startedAt: Date(), endedAt: Date(), sourceMeeting: nil, audioFileName: "recording.m4a")
+        state.replaceStoredMeetings([meeting])
+        state.quietReadyMeeting = meeting
+        state.removeStoredMeeting(id: meeting.id)
+        XCTAssertNil(state.quietReadyMeeting)
+        state.quietReadyMeeting = meeting
+        state.replaceStoredMeetings([])
+        XCTAssertNil(state.quietReadyMeeting)
+        state.quietReadyMeeting = meeting
+        state.resetPersistedContent()
+        XCTAssertNil(state.quietReadyMeeting)
+    }
+
+    func testARecordingWaitingForWhisperIsNotCalledReady() {
+        let state = AppState(), session = RecordingSession(startedAt: .now)
+        let meeting = StoredMeeting(id: session.id, title: "Weekly", startedAt: Date(), endedAt: Date(), sourceMeeting: nil, audioFileName: "recording.m4a")
+        state.prepareForRecording()
+        state.recordingStarted(session)
+        state.stopRecording()
+        state.recordingSaved(RecordingCaptureResult(session: session, tracks: []), storedMeeting: meeting)
+        XCTAssertNil(state.processingHeld())
+        XCTAssertEqual(state.meetingFlow, .completed(meetingID: meeting.id))
+        state.upsertProcessingJob(ProcessingJob(meetingID: meeting.id))
+        XCTAssertEqual(state.processingHeld()?.id, meeting.id)
+        XCTAssertEqual(state.meetingFlow, .idle)
     }
 
     func testTaskCollectionsAndCompactCountStayInSync() {

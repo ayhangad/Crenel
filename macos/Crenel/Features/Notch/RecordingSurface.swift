@@ -1,8 +1,8 @@
+import AppKit
 import SwiftUI
 
-/// Recording: the elapsed time as the one big number, two push knobs (mic, stop), the
-/// last two minutes on a chart recorder, a peak-hold meter per source, and whatever
-/// needs saying in one line each.
+/// Recording: the elapsed time as the one big number, a cell meter per source, the
+/// controls, whatever needs saying in one line each, and the last things heard.
 struct RecordingSurface: View {
     /// One line under the meters: a status shape and a sentence.
     struct Warning: Identifiable, Equatable {
@@ -43,90 +43,44 @@ struct RecordingSurface: View {
     var onScreenshot: () -> Void = {}
     var onToggleMicrophone: () -> Void = {}
     var onStop: () -> Void = {}
-    var onDelete: () -> Void = {}
+    var onDelete: (() -> Void)?
+
+    /// The other side of the call: nil while it is recorded, a sentence when it is not.
+    var systemAudioNote: SystemAudioNote?
+    /// Opens the recording options; nil hides the control.
+    var onOptions: (() -> Void)?
+    /// The last things heard; nil when live transcription is off.
+    var liveLines: [LiveTranscriptLine]?
+    var liveNote: String?
+    /// The newest screenshot, small.
+    var screenshotThumbnail: NSImage?
+    /// Where on the recording's clock the newest screenshot sits.
+    var screenshotOffset: TimeInterval?
+
+    /// Mic only, or the moment the call's audio joined.
+    enum SystemAudioNote: Equatable {
+        /// `canAsk`: macOS has not been asked yet, so the button can ask.
+        case micOnly(canAsk: Bool)
+        case joined(at: TimeInterval)
+    }
+
+    var onEnableSystemAudio: () -> Void = {}
+    /// Set when Accessibility is refused: mute has to be handled by hand.
+    var onEnableMuteSync: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hudVisibility) private var hudVisibility
-    @State private var appeared = false
     @State private var showsScreenshotSaved = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Three groups, 28 apart: control (state, clock, plan, knobs), signal (the
-            // chart and its scale), inputs (mic, call, mute or warnings at 20 apart).
+        NotchPage {
             header
-                .padding(.horizontal, Hud.Layout.rowPad)
-                .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-
-            VStack(spacing: Hud.Layout.pair) {
-                HudChartRecorder(samples: levels)
-                HStack {
-                    Text(verbatim: "−2:00")
-                    Spacer()
-                    Text(verbatim: "−1:00")
-                    Spacer()
-                    Text("now")
-                }
-                .hud(.micro)
-                .hudTrim(.micro)
+            if hasNotes { notes }
+            if let liveLines {
+                NotchSection(String(localized: "Live transcript")) { live(liveLines) }
             }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .padding(.top, Hud.Layout.section)
-            .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
-            .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: Hud.Layout.item) {
-                microphoneRow
-                callRow
-                if let inputStatus {
-                    Text(verbatim: inputStatus).hud(.meta, !isPaused && (missingMic || callFailed) ? Hud.Ink.signal : Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
-                }
-                if !isPaused, warnings.isEmpty, let muteFollows, microphone != nil, microphone != .unknown {
-                    HStack(spacing: 12) {
-                        HudTelltale(.accessibility, .teal).padding(-Hud.Layout.glyphInset)
-                        Text("Your mic follows mute in \(muteFollows)").hudTrimmed(.meta)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if let screenshotNote {
-                    HStack(spacing: 12) {
-                        HudStatusShape(.warn).frame(width: 13)
-                        Text(verbatim: screenshotNote).hud(.meta, Hud.Ink.ink2)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                } else if screenshotCount > 0 {
-                    HStack(spacing: 12) {
-                        HudIcon(.screenshot).foregroundStyle(showsScreenshotSaved ? Hud.Ink.ok : Hud.Ink.ink3)
-                        if showsScreenshotSaved {
-                            Text("Screenshot saved").hudTrimmed(.meta, Hud.Ink.ok)
-                        }
-                        Text(screenshotCount == 1 ? "1 screenshot, linked in the transcript" : "\(screenshotCount) screenshots, linked in the transcript")
-                            .hudTrimmed(.meta)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                ForEach(warnings) { warning in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        HudStatusShape(warning.status)
-                            .frame(width: 13)
-                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                        Text(verbatim: warning.text)
-                            .hud(.meta, Hud.Ink.ink2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .padding(.top, Hud.Layout.section)
-            .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
+            if screenshotNote == nil, screenshotCount > 0 { proof }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { appeared = true }
         .task(id: screenshotSavedAt) {
             guard let screenshotSavedAt else {
                 showsScreenshotSaved = false
@@ -147,60 +101,186 @@ struct RecordingSurface: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: Hud.Layout.block) {
+        VStack(spacing: 18) {
+            HStack(spacing: 12) {
+                Text(verbatim: title ?? String(localized: "Quick recording")).hud(.hero).lineLimit(1)
+                Spacer(minLength: 0)
                 HStack(spacing: 8) {
-                    HudLamp(isPaused ? .amber : .red, form: .dot, loop: isPaused ? .steady : .pulse)
-                    Text(isPaused ? "Paused" : "Recording").hudTrimmed(.label, Hud.Ink.ink1)
-                    if let title, !title.isEmpty {
-                        Text(verbatim: title).hudTrimmed(.meta, Hud.Ink.ink2).truncationMode(.tail)
-                    }
+                    if isPaused { HudIcon(.pause, size: 12) } else { HudLamp(.red, form: .dot, loop: .pulse) }
+                    Text(isPaused ? "Paused" : "Recording").hud(.meta, Hud.Ink.ink1)
                 }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+            }
+            HStack(spacing: 18) {
                 clock { elapsed in
-                    let text = HudFormat.elapsed(elapsed)
-                    HudSegmentDigits(text.count == 4 ? "0\(text)" : text, height: 34)
-                        .accessibilityElement(children: .ignore)
+                    let text = HudFormat.stamp(elapsed)
+                    HudSegmentDigits(text, height: text.count > 5 ? 32 : 39, color: Hud.Ink.signal)
                         .accessibilityLabel(NotchAccessibilityContract.recordingDurationLabel(text))
-                    if let plannedLength, plannedLength >= 60 {
-                        let minutes = Int((plannedLength / 60).rounded())
-                        HStack(alignment: .bottom, spacing: 10) {
-                            HudRamp(elapsed: elapsed, plan: plannedLength)
-                            Text("of \(minutes) min").hudTrimmed(.micro, Hud.Ink.ink3)
-                        }
-                        .help("Planned length: \(minutes) min")
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Planned length: \(minutes) minutes")
+                }
+                Spacer(minLength: 0)
+                VStack(spacing: 10) {
+                    let micOff = isPaused || microphone == .closed || microphone == .unknown
+                    meter(missingMic ? "No input" : micOff && !isPaused ? "Mic off" : "Mic",
+                          level: micOff || missingMic ? 0 : microphoneLevel)
+                    meter("System", level: isPaused || callFailed || isMicOnly ? 0 : callLevel)
+                }
+                .frame(maxWidth: 230)
+            }
+            HStack(spacing: 6) {
+                if let microphone {
+                    HudIconButton(microphone == .open ? .mic : .micOff, help: "Toggle microphone", action: onToggleMicrophone)
+                        .accessibilityLabel(NotchAccessibilityContract.microphoneGateLabel(microphone)).disabled(isPaused)
+                }
+                HudIconButton(showsScreenshotSaved ? .check : .screenshot, tint: showsScreenshotSaved ? Hud.Ink.ok : nil,
+                              help: "Take screenshot", action: onScreenshot)
+                    .disabled(isPaused)
+                if let onOptions {
+                    HudIconButton(.more, help: "Recording options", action: onOptions)
+                }
+                Spacer(minLength: 0)
+                HudButton(isPaused ? "Resume" : "Pause", glyph: isPaused ? .play : .pause, action: onTogglePause)
+                Button(action: onStop) {
+                    HStack(spacing: 8) {
+                        RoundedRectangle(cornerRadius: 1).fill(Hud.Ink.live).frame(width: 9, height: 9)
+                        Text("Stop")
                     }
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .hudBleed(Hud.Ink.live)
-
-            HudKnob(.screenshot, tint: showsScreenshotSaved ? Hud.Ink.ok : Hud.Ink.ink2, small: true,
-                    help: "Screenshot every screen and link it to what’s being said", action: onScreenshot)
-                .scaleEffect(showsScreenshotSaved && !reduceMotion ? 1.08 : 1)
-                .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsScreenshotSaved)
-                .accessibilityLabel("Take screenshot")
-                .disabled(isPaused)
-            if let microphone {
-                microphoneKnob(microphone).disabled(isPaused)
-            }
-            HudKnob(isPaused ? .play : .pause, tint: isPaused ? Hud.Ink.signal : Hud.Ink.ink1,
-                    small: true, help: isPaused ? "Resume recording" : "Pause both tracks", action: onTogglePause)
-                .accessibilityLabel(isPaused ? "Resume recording" : "Pause recording")
-            HudKnob(.stop, tint: Hud.Ink.live, help: "Stop and write notes (right-click to delete)", action: onStop)
+                .buttonStyle(HudButtonStyle(kind: .primary))
                 .contextMenu {
-                    Button("Delete recording", role: .destructive, action: onDelete)
+                    if let onDelete { Button("Delete recording", role: .destructive, action: onDelete) }
                 }
                 .accessibilityLabel("Stop recording")
+            }
+            .padding(.leading, -8)
         }
+    }
+
+    private var isMicOnly: Bool {
+        if case .micOnly = systemAudioNote { return true }
+        return false
+    }
+
+    private func meter(_ title: LocalizedStringKey, level: Double) -> some View {
+        HStack(spacing: 8) {
+            Text(title).hud(.meta, Hud.Ink.ink2).lineLimit(1).frame(width: 56, alignment: .leading)
+            Canvas { context, size in
+                let count = Int(size.width / 6)
+                for i in 0..<count {
+                    let progress = Double(i) / Double(count)
+                    let color = progress < level ? (progress > 0.86 ? Hud.Ink.live : Hud.Ink.signal) : Color(hud: 0x35312B)
+                    context.fill(Path(CGRect(x: i * 6, y: 0, width: 4, height: 8)), with: .color(color))
+                }
+            }
+            .frame(height: 8)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue("\(Int(min(1, max(0, level)) * 100))%")
+    }
+
+    // MARK: What needs saying
+
+    private var showsFollow: Bool {
+        !isPaused && warnings.isEmpty && muteFollows != nil && microphone != nil && microphone != .unknown
+    }
+
+    private var hasNotes: Bool {
+        inputStatus != nil || showsFollow || screenshotNote != nil || !warnings.isEmpty
+            || systemAudioNote != nil || onEnableMuteSync != nil
+    }
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let inputStatus {
+                Text(verbatim: inputStatus)
+                    .hud(.meta, !isPaused && (missingMic || callFailed) ? Hud.Ink.signal : Hud.Ink.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            switch systemAudioNote {
+            case .micOnly(let canAsk):
+                NotchLine(.speaker, String(localized: "Mic only"), String(localized: "The call’s audio isn’t in this recording.")) {
+                    HudButton(canAsk ? "Add system audio" : "Open Settings", size: .small, action: onEnableSystemAudio)
+                }
+            case .joined(let offset):
+                NotchWord(.good, String(localized: "System audio added at \(HudFormat.stamp(offset))."))
+            case nil: EmptyView()
+            }
+            if let onEnableMuteSync {
+                NotchLine(.accessibility, String(localized: "Manage mute manually"),
+                          String(localized: "Crenel can’t read mute in Zoom or Meet.")) {
+                    HudButton("Settings", size: .small, action: onEnableMuteSync)
+                }
+            }
+            if showsFollow, let muteFollows {
+                NotchWord(.good, String(localized: "Your mic follows mute in \(muteFollows)"))
+            }
+            if let screenshotNote { warning(.init(status: .warn, text: screenshotNote)) }
+            ForEach(warnings) { warning($0) }
+        }
+    }
+
+    private func warning(_ warning: Warning) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HudStatusShape(warning.status)
+                .frame(width: 13)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            Text(verbatim: warning.text).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func live(_ lines: [LiveTranscriptLine]) -> some View {
+        if let liveNote {
+            Text(verbatim: liveNote).hud(.meta).fixedSize(horizontal: false, vertical: true)
+        } else if lines.isEmpty {
+            Text("Waiting for speech.").hud(.meta)
+        } else {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(lines.suffix(3)) { line in
+                    NotchQuote(speaker: line.source.label, time: HudFormat.stamp(line.offset), text: line.text)
+                        .opacity(line.isFinal ? 1 : 0.7)
+                        .transition(.hudFade)
+                }
+            }
+            .animation(reduceMotion ? nil : Hud.Motion.move, value: lines)
+        }
+    }
+
+    /// The newest screenshot and where it went.
+    private var proof: some View {
+        HStack(spacing: 9) {
+            if let screenshotThumbnail {
+                Image(nsImage: screenshotThumbnail).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 56, height: 36)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .accessibilityHidden(true)
+            }
+            HudIcon(.camera, size: 16).foregroundStyle(showsScreenshotSaved ? Hud.Ink.ok : Hud.Ink.ink2)
+            Group {
+                if let screenshotOffset, screenshotCount == 1 {
+                    Text("Screenshot linked in the transcript · \(HudFormat.stamp(screenshotOffset))")
+                } else if screenshotCount == 1 {
+                    Text("1 screenshot, linked in the transcript")
+                } else {
+                    Text("\(screenshotCount) screenshots, linked in the transcript")
+                }
+            }
+            .hud(.meta, Hud.Ink.ink2).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8).padding(.vertical, screenshotThumbnail == nil ? 9 : 4)
+        .background(Hud.Ink.field, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     /// The elapsed time, ticking once a second unless the clock is fixed or tab is hidden.
     @ViewBuilder
     private func clock<Content: View>(@ViewBuilder _ content: @escaping (TimeInterval) -> Content) -> some View {
         if let now {
-            VStack(alignment: .leading, spacing: Hud.Layout.block) { content(max(0, now.timeIntervalSince(startedAt))) }
+            VStack(alignment: .leading, spacing: 0) { content(max(0, now.timeIntervalSince(startedAt))) }
         } else {
             TimelineView(HudPausableSchedule(from: startedAt, by: 1, paused: hudVisibility?.isHidden == true)) { context in
                 VStack(alignment: .leading, spacing: Hud.Layout.block) { content(max(0, context.date.timeIntervalSince(startedAt))) }
@@ -208,69 +288,6 @@ struct RecordingSurface: View {
         }
     }
 
-    @ViewBuilder
-    private func microphoneKnob(_ state: MeetingMicrophoneState) -> some View {
-        Group {
-            switch state {
-            case .open:
-                HudKnob(.mic, lamp: .white, help: "Meeting mic on. Click to turn it off for privacy (⌥⌘M)", action: onToggleMicrophone)
-            case .closed:
-                HudKnob(.micOff, tint: Hud.Ink.ink3, lamp: .off, help: "Meeting mic off (⌥⌘M)", action: onToggleMicrophone)
-            case .unknown:
-                HudKnob(.micOff, tint: Hud.Ink.signal, lamp: .amber, lampLoop: .blink, help: "Mic state unknown, kept off",
-                        action: onToggleMicrophone)
-            }
-        }
-        .accessibilityLabel(NotchAccessibilityContract.microphoneGateLabel(state))
-    }
-
-    // MARK: Sources
-
-    private var microphoneRow: some View {
-        let isOn = microphone == nil || microphone == .open
-        return HStack(spacing: 12) {
-            Group {
-                switch microphone {
-                case .open where missingMic:
-                    HudTelltale(.mic, .red, badge: .bang)
-                case .closed:
-                    HudTelltale(.micOff, .off)
-                case .unknown:
-                    HudTelltale(.mic, .amber, paren: true).padding(.horizontal, -4)
-                default:
-                    HudTelltale(.mic, .white)
-                }
-            }
-            .padding(.horizontal, -Hud.Layout.glyphInset)
-            Text("Your mic").hudTrimmed(.body, isOn ? Hud.Ink.ink2 : Hud.Ink.ink3)
-                .frame(width: 96, alignment: .leading)
-            HudVUMeter(level: isOn ? microphoneLevel : 0, isOff: !isOn, ignite: ignite && isOn)
-        }
-        .padding(.vertical, -Hud.Layout.glyphInset)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isOn ? "Your mic is on" : "Your mic is off")
-    }
-
-    private var callRow: some View {
-        HStack(spacing: 12) {
-            Group {
-                if isPaused {
-                    HudTelltale(.speaker, .off)
-                } else if callFailed {
-                    HudTelltale(.speaker, .red, badge: .bang)
-                } else {
-                    HudTelltale(.speaker, .white)
-                }
-            }
-            .padding(.horizontal, -Hud.Layout.glyphInset)
-            Text("The call").hudTrimmed(.body, isPaused ? Hud.Ink.ink3 : Hud.Ink.ink2)
-                .frame(width: 96, alignment: .leading)
-            HudVUMeter(level: callLevel, isOff: isPaused, ignite: ignite && !isPaused)
-        }
-        .padding(.vertical, -Hud.Layout.glyphInset)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isPaused ? "System audio paused" : callFailed ? "The call’s audio dropped" : "The call’s audio is recording")
-    }
 }
 
 // MARK: - From the app's state

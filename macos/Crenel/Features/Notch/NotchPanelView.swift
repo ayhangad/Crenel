@@ -46,8 +46,10 @@ struct NotchPanelView: View {
         onOpenRecovery: @escaping () -> Void = {},
         onTogglePin: @escaping () -> Void = {},
         onRelaunchApplication: @escaping () -> Void = {},
-        analysisActions: MeetingAnalysisActions = MeetingAnalysisActions()
+        analysisActions: MeetingAnalysisActions = MeetingAnalysisActions(),
+        brief: MeetingBriefState = MeetingBriefState()
     ) {
+        _brief = State(initialValue: brief)
         self.analysisActions = analysisActions
         self.onRequestCalendarAccess = onRequestCalendarAccess
         self.onOpenMeetingURL = onOpenMeetingURL
@@ -74,6 +76,9 @@ struct NotchPanelView: View {
     @Environment(\.crenelNotchMetrics) private var notchMetrics
     @Environment(\.crenelNotchOpenedAt) private var notchOpenedAt
     /// Tabs built so far in this opening of the panel.
+    @State private var brief: MeetingBriefState
+    @State private var meetingQuery = ""
+    @FocusState private var meetingFocus: Bool
     @State private var mountedTabs: Set<AppState.PanelTab> = []
 
     var body: some View {
@@ -82,36 +87,46 @@ struct NotchPanelView: View {
             preferredWidth: Hud.Notch.openWidth
         )
 
+        let showsLiveStrip = appState.meetingFlow.isRecording &&
+            (appState.selectedTab != .meetings || appState.presentedMeetingDetail != nil || appState.notchRoute != nil)
+        let extraHeight: CGFloat = (showsLiveStrip ? 46 : 0) +
+            (asksAboutMeeting ? 50 : 0) +
+            (appState.updatePhase.isReady && !appState.meetingFlow.isRecording && appState.presentedMeetingDetail == nil ? 32 : 0)
+
         VStack(alignment: .leading, spacing: 0) {
             // The camera band is the chrome. It sits outside the scroll view, so it stays
             // in place while the content scrolls.
-            Group {
-                if let detail = appState.presentedMeetingDetail {
-                    MeetingDetailToolbar(
-                        content: detail,
-                        onBack: appState.dismissMeetingDetail,
-                        onCopyText: onCopyText
-                    )
-                    .padding(.horizontal, Hud.Layout.edge)
-                    .frame(minHeight: max(notchMetrics.topInset, Hud.Notch.bandHeight))
-                } else {
-                    NotchBand(onTogglePin: onTogglePin)
+            NotchBand(onTogglePin: onTogglePin, meetingSection: brief.section, isPlain: isTakenOver)
+            VStack(spacing: 0) {
+                if !coversTabs, let detail = appState.presentedMeetingDetail {
+                    MeetingDetailToolbar(content: detail, onBack: {
+                        if brief.tool != nil { brief.tool = nil }
+                        else if brief.isChatting { brief.isChatting = false }
+                        else if brief.section != .notes { brief.section = .notes }
+                        else { appState.dismissMeetingDetail() }
+                    }, onCopyText: onCopyText, brief: $brief)
+                        .padding(.horizontal, Hud.Layout.edge)
                 }
             }
-            .transition(.opacity)
+            .hudPage(!coversTabs ? appState.presentedMeetingDetail?.id.uuidString ?? "" : "")
+            if case .recording(let start) = appState.meetingFlow, showsLiveStrip, !isTakenOver {
+                liveStrip(start)
+            }
 
             // A prompt that arrives while the panel is open shows its strip line here;
             // with the panel closed it is the strip under the ears.
             NotchPanelPromptLine(actions: promptActions)
 
             NotchPanelScrollableContent(
-                maximumHeight: layout.maximumContentHeight,
+                pageID: page,
+                maximumHeight: max(0, layout.maximumContentHeight - extraHeight),
                 bottomContentInset: 0
             ) {
                 ZStack(alignment: .top) {
-                    if let detail = appState.presentedMeetingDetail {
+                    takeover
+                    if !coversTabs, let detail = appState.presentedMeetingDetail {
                         MeetingDetailView(
-                            content: detail,
+                            content: detail, brief: $brief,
                             onCopyText: onCopyText,
                             onExportMarkdown: { markdown in
                                 onExportMarkdown(markdown, detail.meeting)
@@ -125,36 +140,41 @@ struct NotchPanelView: View {
                             onDelete: onDeleteStoredMeeting,
                             analysisActions: analysisActions,
                             isProcessing: appState.processingJobs.contains { $0.meetingID == detail.id && $0.state != .failed },
-                            importedActionIDs: Set(appState.tasks.filter { $0.sourceMeetingID == detail.id }.compactMap(\.sourceActionID))
+                            linkedTasks: appState.tasks.filter { $0.sourceMeetingID == detail.id }
                         )
                         .id(detail.id)
-                        .transition(.opacity)
+                        .environment(\.transcriptionNeedsModel, appState.transcriptionNeedsModel)
                     }
                     // Tabs stay built once shown: switching only changes which one is
                     // visible, instead of building a whole surface (≈50 ms) on the click.
                     ForEach(AppState.PanelTab.allCases) { tab in
-                        if mountedTabs.contains(tab) || (appState.presentedMeetingDetail == nil && tab == appState.selectedTab) {
+                        if mountedTabs.contains(tab) || (!coversTabs && appState.presentedMeetingDetail == nil && tab == appState.selectedTab) {
                             tabContent(tab)
                                 .modifier(PanelTabVisibility(
-                                    isActive: appState.presentedMeetingDetail == nil && appState.selectedTab == tab,
-                                    animation: motion(Hud.Motion.content)
+                                    isActive: !coversTabs && appState.presentedMeetingDetail == nil && appState.selectedTab == tab
                                 ))
                         }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
+                .hudPage(page)
                 // Content containers sit 10 from the walls; rows add their own 10, so ink is at 20.
                 .padding(.horizontal, Hud.Notch.openInset)
             }
             .padding(.top, NotchPanelLayout.bandGap)
+            if asksAboutMeeting, let detail = appState.presentedMeetingDetail, let model = controls.meetingChat {
+                MeetingQuestionField(meetingID: detail.id, model: model) { brief.isChatting = true }
+                    .padding(.horizontal, Hud.Layout.edge).padding(.top, 10)
+            }
         }
         .padding(.bottom, Hud.Notch.openBottom)
         .frame(width: layout.width)
         .environment(\.colorScheme, .dark)
+        .environment(\.hudRelief, true)
         // Gauges inside sweep once when the panel opens from closed, not on tab changes.
         .environment(\.notchPanelIgnites, NotchPanelIgnition.ignites(openedAt: notchOpenedAt, reduceMotion: reduceMotion))
         .onMoveCommand { direction in
-            guard appState.presentedMeetingDetail == nil else { return }
+            guard appState.presentedMeetingDetail == nil, !coversTabs else { return }
             // Never steal Left/Right arrows while the user is typing in a text field.
             if NSApp.keyWindow?.firstResponder is NSTextView { return }
             switch direction {
@@ -166,16 +186,57 @@ struct NotchPanelView: View {
                 break
             }
         }
-        .animation(motion(Hud.Motion.content), value: appState.presentedMeetingDetail?.id)
+        .onChange(of: appState.presentedMeetingDetail?.id) { _, _ in brief = MeetingBriefState() }
         .onAppear { mountedTabs.insert(appState.selectedTab) }
         .onChange(of: appState.selectedTab) { _, tab in mountedTabs.insert(tab) }
         .task {
             // Build the other tabs once the opening motion has settled, so the first
             // switch to them is as quick as the rest.
             try? await Task.sleep(for: .seconds(1.1))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !isTakenOver else { return }
             mountedTabs.formUnion(AppState.PanelTab.allCases)
         }
+    }
+
+    private var asksAboutMeeting: Bool {
+        !coversTabs && !brief.isChatting && brief.tool == nil && controls.meetingChat != nil
+            && appState.presentedMeetingDetail?.storedTranscription != nil
+    }
+
+    /// Setup or a permission question holds the whole panel.
+    private var isTakenOver: Bool { appState.accessRequest != nil || appState.setup != nil }
+    private var coversTabs: Bool { isTakenOver || appState.notchRoute != nil }
+
+    /// The one page under the band. Its name changes with every page change.
+    private var page: String {
+        if let request = appState.accessRequest { return "access.\(request.id)" }
+        if appState.setup != nil { return "setup" }
+        if let route = appState.notchRoute { return "route.\(route.id)" }
+        if let detail = appState.presentedMeetingDetail {
+            if let tool = brief.tool { return "meeting.\(detail.id).\(tool.id)" }
+            let depth = brief.isChatting ? 3 : MeetingSection.allCases.firstIndex(of: brief.section) ?? 0
+            return "meeting.\(detail.id).\(depth)"
+        }
+        return "tab.\(appState.selectedTab.rawValue)"
+    }
+
+    @ViewBuilder private var takeover: some View {
+        if let request = appState.accessRequest {
+            AccessSurface(request: request, recording: accessRecording,
+                          onSkip: controls.permissions.skip, onOpenSettings: controls.permissions.openSettings)
+                .id(request.id)
+        } else if let setup = appState.setup {
+            SetupSurface(model: setup)
+        } else if let route = appState.notchRoute {
+            NotchRoutePage(route: route, onOpenMeetingURL: onOpenMeetingURL, onStartRecording: onStartRecording,
+                           onOpenStoredMeeting: onOpenStoredMeeting)
+                .id(route.id)
+        }
+    }
+
+    private var accessRecording: AccessSurface.Recording? {
+        guard case .recording(let start) = appState.meetingFlow else { return nil }
+        return .init(startedAt: start, isPaused: appState.recordingCaptureStatus.isPaused)
     }
 
     @ViewBuilder
@@ -198,8 +259,16 @@ struct NotchPanelView: View {
                 onShowRecordings: { appState.selectedTab = .recordings }
             )
         case .recordings:
-            RecentMeetingsList(
-                meetings: Array(appState.storedMeetings.prefix(30)),
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    DesktopSearchField(text: $meetingQuery, prompt: "Find a meeting", focus: $meetingFocus)
+                    if !appState.meetingFlow.isRecording {
+                        HudButton("Record", lamp: .red, action: onStartRecording)
+                            .disabled(appState.requiresTerminationConfirmation)
+                    }
+                }.padding(.horizontal, 10)
+                RecentMeetingsList(
+                meetings: DesktopMeetingSearch.filter(appState.storedMeetings, query: meetingQuery),
                 onOpen: onOpenStoredMeeting,
                 onDelete: onDeleteStoredMeeting,
                 onRetry: onRetryStoredMeeting,
@@ -208,10 +277,35 @@ struct NotchPanelView: View {
                 onOpenRecovery: onOpenRecovery,
                 onDismissRecovery: appState.dismissRecordingRecoverySummary
             )
-            .equatable()
+                .equatable()
+            }
         case .tasks:
             TasksView()
         }
+    }
+
+    @Environment(\.crenelActions) private var controls
+
+    private func liveStrip(_ start: Date) -> some View {
+        let paused = appState.recordingCaptureStatus.isPaused
+        return HStack(spacing: 6) {
+            Button {
+                appState.dismissMeetingDetail()
+                appState.selectedTab = .meetings
+            } label: {
+                HStack {
+                    HudLamp(paused ? .amber : .red, form: .dot)
+                    Text(start, style: .timer).monospacedDigit()
+                    Text(paused ? "Paused" : appState.todayFlowMemory.recordingMeeting?.title ?? "Recording").lineLimit(1)
+                    Spacer()
+                }
+            }.buttonStyle(.plain)
+            HudIconButton(appState.meetingMicrophoneGate?.permitsAudio == false ? .micOff : .mic, help: "Toggle microphone", action: onToggleMeetingMicrophone)
+                .disabled(paused || appState.meetingMicrophoneGate == nil)
+            HudIconButton(.screenshot, help: "Take screenshot", action: controls.takeScreenshot).disabled(paused)
+            HudIconButton(paused ? .play : .pause, help: paused ? "Resume" : "Pause", action: controls.togglePause)
+            HudButton("Stop", glyph: .stop, kind: .danger, size: .small, action: onStopRecording)
+        }.hud(.label).frame(height: 38).driveRule().padding(.horizontal, Hud.Layout.edge).padding(.top, 6)
     }
 
     private var promptActions: NotchStripActions {
@@ -224,17 +318,13 @@ struct NotchPanelView: View {
         )
     }
 
-    private func motion(_ animation: Animation) -> Animation {
-        reduceMotion ? .linear(duration: 0.01) : animation
-    }
 }
 
 /// A built tab that is not selected: no height, invisible, no clicks, and its loops and
 /// shortcuts (`hudShortcut`) paused. `.disabled` is not used: it would re-resolve every
-/// button in the tab on each switch. Only the opacity animates, so switching is a crossfade.
+/// button in the tab on each switch. `hudPage` fades the page in; this only swaps it.
 private struct PanelTabVisibility: ViewModifier {
     let isActive: Bool
-    let animation: Animation
     /// One per tab for the life of the panel; only its flag flips.
     @State private var visibility = HudVisibility()
 
@@ -242,7 +332,7 @@ private struct PanelTabVisibility: ViewModifier {
         content
             .environment(\.hudVisibility, visibility)
             .frame(height: isActive ? nil : 0, alignment: .top)
-            .animation(animation) { $0.opacity(isActive ? 1 : 0) }
+            .opacity(isActive ? 1 : 0)
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
             .onAppear { visibility.isHidden = !isActive }
@@ -266,7 +356,7 @@ private struct NotchPanelPromptLine: View {
                         .padding(.top, NotchPanelLayout.bandGap)
                 }
             }
-            .transition(.opacity)
+            .transition(.hudFade)
         }
     }
 }
@@ -285,15 +375,21 @@ private extension NotchClosedState {
 /// One scroll container for all content, so view state (an open task card, a typed
 /// draft) survives content growing past the cap.
 struct NotchPanelScrollableContent<Content: View>: View {
+    /// A new page starts at its top; one you come back to is where you left it.
+    let pageID: String
+    @State private var position = ScrollPosition(edge: .top)
+    @State private var offsets = NotchScrollOffsets()
     let maximumHeight: CGFloat
     let bottomContentInset: CGFloat
     let content: Content
 
     init(
+        pageID: String = "",
         maximumHeight: CGFloat,
         bottomContentInset: CGFloat = 0,
         @ViewBuilder content: () -> Content
     ) {
+        self.pageID = pageID
         self.maximumHeight = maximumHeight
         self.bottomContentInset = bottomContentInset
         self.content = content()
@@ -306,11 +402,23 @@ struct NotchPanelScrollableContent<Content: View>: View {
         }
         .scrollIndicators(.never)
         .scrollBounceBehavior(.basedOnSize)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in offsets.current = y }
+        .onChange(of: pageID) { old, new in
+            offsets.saved[old] = offsets.current
+            position.scrollTo(y: new.hasPrefix("tab.") ? offsets.saved[new] ?? 0 : 0)
+        }
         // On macOS the scroll view has the ideal height of its document. Ask for that
         // size with the viewport cap in the same layout pass, including on first mount.
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// Kept out of the view's state so scrolling never redraws the panel.
+private final class NotchScrollOffsets {
+    var current: CGFloat = 0
+    var saved: [String: CGFloat] = [:]
 }
 
 enum DictationStatusText {
@@ -329,7 +437,8 @@ enum DictationStatusText {
     static func short(for failure: DictationFailure) -> String {
         switch failure {
         case .targetChanged, .noFocusedTextField: "Copied"
-        case .speechAssetsDownloading, .speechAssetsMissing: "Downloading"
+        case .speechAssetsDownloading: "Downloading"
+        case .speechAssetsMissing: "Not downloaded"
         case .accessibilityPermissionMissing, .inputMonitoringPermissionMissing, .microphonePermissionDenied: "Needs access"
         case .tooShort, .noSpeechDetected: "No speech"
         default: "Failed"

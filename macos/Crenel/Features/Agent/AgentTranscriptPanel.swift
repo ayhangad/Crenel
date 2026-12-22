@@ -14,7 +14,7 @@ struct AgentTranscriptPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                HudIcon(.transcript, size: 13).foregroundStyle(Hud.Ink.ink3)
+                HudIcon(.transcript, size: 14).foregroundStyle(Hud.Ink.ink3)
                 Text("Transcript").hudTrimmed(.label)
                 Spacer(minLength: 0)
                 if let count = meeting.screenshots?.count, count > 0 {
@@ -143,7 +143,7 @@ struct AgentScreenshotThumbnail: View {
                 if hovering, let onAsk {
                     Button(action: onAsk) {
                         HStack(spacing: 5) {
-                            HudIcon(.agent, size: 11)
+                            HudIcon(.agent, size: 12)
                             Text("Ask").hud(.micro, Hud.Ink.onKey)
                         }
                         .foregroundStyle(Hud.Ink.onKey)
@@ -154,7 +154,7 @@ struct AgentScreenshotThumbnail: View {
                     .buttonStyle(.plain)
                     .padding(6)
                     .help("Ask about this screenshot")
-                    .transition(.opacity)
+                    .transition(.hudFade)
                 }
             }
             if let caption {
@@ -162,7 +162,7 @@ struct AgentScreenshotThumbnail: View {
             }
         }
         .onHover { hovering = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovering)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovering)
         .task(id: url) { if image == nil { image = await AgentImageCache.thumbnail(url) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: caption ?? "Screenshot"))
@@ -214,7 +214,7 @@ struct AgentAttachmentTile: View {
             }
             .buttonStyle(.plain)
             Button(action: onRemove) {
-                HudIcon(.close, size: 8).foregroundStyle(Hud.Ink.onKey)
+                HudIcon(.close, size: 10).foregroundStyle(Hud.Ink.onKey)
                     .frame(width: 18, height: 18)
                     .background(Circle().fill(Hud.Ink.ink1))
             }

@@ -1,4 +1,4 @@
-// Draws the DMG window background ("notch dropping the icon", docs/DISTRIBUTION.md)
+// Draws the DMG window background ("notch dropping the icon", docs/DEVELOPMENT.md)
 // at 1x and 2x. Usage: swift background.swift <output-dir> <version> <fonts-dir>
 // Writes background.png and background@2x.png. Layout constants are shared with
 // settings.py: content 440×480 points, app icon at (220, 132), Applications at (220, 356).

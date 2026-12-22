@@ -223,7 +223,7 @@ final class CrenelNotchController: ObservableObject {
         guard model.presentation != presentation else { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if presentation == .expanded { model.openedAt = Date() }
-        withAnimation(Crenel.Motion.resolve(Hud.Motion.shape, reduceMotion: reduceMotion)) {
+        withAnimation(reduceMotion ? .linear(duration: 0.01) : Hud.Motion.move) {
             model.presentation = presentation
             if presentation != .compact {
                 model.isApproaching = false
@@ -533,7 +533,7 @@ final class CrenelNotchController: ObservableObject {
         let approaching = intent && model.presentation == .compact
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if approaching != model.isApproaching {
-            withAnimation(Hud.Motion.shape) { model.isApproaching = approaching }
+            withAnimation(Hud.Motion.move) { model.isApproaching = approaching }
         }
     }
 
@@ -611,12 +611,50 @@ private extension NSScreen {
 
 // MARK: - Root view
 
+/// The outline drawn on its own, apart from the content. A page change resets the scroll
+/// view without animation in the same moment; inside one tree that would now and then
+/// cancel the spring and the edge would jump.
+private struct NotchShell: View {
+    let outline: CrenelNotchOutline
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        outline.fill(color).transaction(value: outline.animatableData) { transaction in
+            transaction.disablesAnimations = false
+            transaction.animation = reduceMotion ? nil : Hud.Motion.move
+        }
+    }
+}
+
+/// The notch's outline at the top middle of the whole window; its four numbers move together.
+struct CrenelNotchOutline: Shape {
+    var width: CGFloat
+    var height: CGFloat
+    var topRadius: CGFloat
+    var bottomRadius: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(width, height), .init(topRadius, bottomRadius)) }
+        set {
+            (width, height) = (newValue.first.first, newValue.first.second)
+            (topRadius, bottomRadius) = (newValue.second.first, newValue.second.second)
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        CrenelNotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
+            .path(in: CGRect(x: rect.midX - width / 2, y: rect.minY, width: max(0, width), height: max(0, height)))
+    }
+}
+
 /// Draws the one notch shape and places the current content inside it. The shape's size
 /// follows the content: content appears at its final size and the shape grows around it,
 /// clipping, which is what makes the transition read as the notch itself changing shape.
 ///
-/// Three sizes: compact (ears), strip (ears + one line) and open (the panel). Width and
-/// height spring (0.52 s); content appears after the shape (0.18 s, delayed 0.115 s).
+/// Three sizes: compact (ears), strip (ears + one line) and open (the panel). Width, height
+/// and corners ride the same spring as the content on them (`Hud.Motion.move`), so a row that
+/// opens and the edge that makes room for it land together.
 struct CrenelNotchRootView: View {
     @ObservedObject var model: CrenelNotchModel
     let expanded: () -> AnyView
@@ -627,9 +665,12 @@ struct CrenelNotchRootView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactSize: CGSize = .zero
-    @State private var expandedSize: CGSize = CGSize(width: Hud.Notch.openWidth, height: 360)
+    @State private var expandedSize: CGSize = CGSize(width: Hud.Notch.openWidth, height: 300)
     @State private var closedTraits = CrenelNotchClosedTraits()
     @State private var bounce = false
+    @State private var light: NotchLight?
+    @State private var signal: NotchLight?
+    @State private var surface: NotchSurface?
 
     var body: some View {
         let metrics = model.metrics
@@ -638,12 +679,13 @@ struct CrenelNotchRootView: View {
         let top = notchSize.topRadius
         let bottom = notchSize.bottomRadius
 
-        VStack(spacing: 0) {
-            // The flares sit outside the body, so the shape is wider than its content by
-            // one top radius on each side (`#nwrap::before`, `::after`).
-            CrenelNotchShape(topRadius: top, bottomRadius: bottom)
-                .fill(Color.black)
-                .frame(width: size.width + 2 * top, height: size.height)
+        // The content stands still under the camera and one outline grows over it. It is not
+        // laid out inside the outline: it would hang on the moving left edge and come in
+        // from the side. The flares sit outside the body, so the outline is wider than its
+        // content by one top radius on each side (`#nwrap::before`, `::after`).
+        let outline = CrenelNotchOutline(width: size.width + 2 * top, height: size.height, topRadius: top, bottomRadius: bottom)
+        Color.clear
+                .overlay { NotchShell(outline: outline, color: Color(hud: 0x030303)) }
                 .overlay(alignment: .top) {
                     ZStack(alignment: .top) {
                         switch model.presentation {
@@ -651,26 +693,24 @@ struct CrenelNotchRootView: View {
                             expanded()
                                 .fixedSize()
                                 .onGeometryChange(for: CGSize.self, of: \.size) { newSize in
-                                    withAnimation(motion(Hud.Motion.shape)) {
-                                        expandedSize = newSize
+                                    // A turn later: a page built for the first time reports its size inside
+                                    // its own insertion, which has no animation to give.
+                                    DispatchQueue.main.async {
+                                        withAnimation(motion(Hud.Motion.move)) { expandedSize = newSize }
                                     }
                                 }
-                                // The shape grows first; content fades in once there is
-                                // room for it and leaves quickly so it never outruns the shape.
-                                .transition(.asymmetric(
-                                    insertion: .opacity.animation(contentAnimation),
-                                    removal: .opacity.animation(.easeOut(duration: 0.08))
-                                ))
+                                .onPreferenceChange(NotchSurfaceKey.self) { surfaceDidChange($0) }
+                                .transition(.notchPanel(reduceMotion: reduceMotion))
                         case .compact:
                             compact()
                                 .fixedSize()
                                 .onGeometryChange(for: CGSize.self, of: \.size) { newSize in
-                                    withAnimation(motion(Hud.Motion.shape)) {
-                                        compactSize = newSize
-                                    }
+                                    guard compactSize != .zero else { compactSize = newSize; return }
+                                    withAnimation(motion(Hud.Motion.move)) { compactSize = newSize }
                                 }
+                                .onPreferenceChange(NotchSurfaceKey.self) { surfaceDidChange($0) }
                                 .onPreferenceChange(CrenelNotchClosedTraitsKey.self) { traits in
-                                    withAnimation(motion(Hud.Motion.shape)) { closedTraits = traits }
+                                    withAnimation(motion(Hud.Motion.move)) { closedTraits = traits }
                                     onClosedTraitsChange(traits)
                                 }
                                 // The ears open the panel on click; a strip's buttons sit
@@ -688,26 +728,41 @@ struct CrenelNotchRootView: View {
                                         .accessibilityAction(.default, onRequestExpand)
                                     }
                                 }
-                                .transition(.asymmetric(
-                                    insertion: .opacity.animation(contentAnimation),
-                                    removal: .opacity.animation(.easeOut(duration: 0.06))
-                                ))
+                                .transition(.hudFade)
                         case .hidden:
                             EmptyView()
                         }
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    // The bottom edge as a fuse, between the corner radii.
-                    if model.presentation == .compact, let fuse = closedTraits.fuse {
-                        HudFuse(fraction: fuse.fraction, color: fuse.tone.color, cornerInset: bottom)
-                            .frame(width: size.width)
-                            .transition(.opacity.animation(
-                                .easeOut(duration: reduceMotion ? 0.01 : 0.4).delay(reduceMotion ? 0 : 0.25)
-                            ))
+                .overlay(alignment: .top) {
+                    // A pass of light over what just changed; gone within a second.
+                    if let light, !reduceMotion, model.presentation != .hidden {
+                        NotchScanView(light: light).padding(.top, 30)
+                            .frame(width: size.width + 2 * top, height: size.height)
                     }
                 }
-                .clipShape(CrenelNotchShape(topRadius: top, bottomRadius: bottom))
+                .overlayPreferenceValue(NotchSignalTargetKey.self) { target in
+                    if let signal, !reduceMotion, model.presentation != .hidden {
+                        GeometryReader { proxy in
+                            NotchSignalView(light: signal,
+                                            target: model.presentation == .compact ? target.map { proxy[$0] } : nil,
+                                            cameraWidth: metrics.hasPhysicalNotch ? metrics.hardware.width : 0)
+                        }
+                        .frame(width: size.width + 2 * top, height: size.height)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    // The bottom edge as a fuse, between the corner radii.
+                    if model.presentation == .compact, let fuse = closedTraits.fuse {
+                        HudFuse(fraction: fuse.fraction, color: closedTraits.isStrip ? fuse.tone.color : Hud.Ink.earDim)
+                            .frame(width: size.width)
+                            .frame(height: size.height, alignment: .bottom)
+                            .transition(.hudFade)
+                    }
+                }
+                .mask { NotchShell(outline: outline, color: .black) }
+                .contentShape(outline)
                 .shadow(
                     color: .black.opacity(model.presentation == .expanded || model.isDragging ? 0.55 : 0),
                     radius: 24,
@@ -715,25 +770,44 @@ struct CrenelNotchRootView: View {
                 )
                 .opacity(model.presentation == .hidden && !metrics.hasPhysicalNotch ? 0 : 1)
                 .scaleEffect(bounce ? 1.04 : 1, anchor: .top)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("notchWindow")) }) { frame in
-                    onShapeFrameChange(frame)
+                .overlay(alignment: .top) {
+                    Color.clear.frame(width: size.width + 2 * top, height: size.height)
+                        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named("notchWindow")) }) { frame in
+                            onShapeFrameChange(frame)
+                        }
+                        .allowsHitTesting(false)
                 }
-            Spacer(minLength: 0)
-        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .coordinateSpace(.named("notchWindow"))
         .environment(\.crenelNotchMetrics, metrics)
         .environment(\.crenelNotchOpenedAt, model.openedAt)
         .environment(\.colorScheme, .dark)
         .onChange(of: model.presentation) { _, presentation in
+            if presentation == .expanded {
+                light = NotchLight(tone: surface?.tone == .fault ? .fault : .aqua, duration: 0.74)
+            }
             guard presentation != .compact, closedTraits != CrenelNotchClosedTraits() else { return }
             closedTraits = CrenelNotchClosedTraits()
         }
         .onChange(of: model.pulse) { _, _ in
             guard !reduceMotion, model.presentation == .compact else { return }
-            withAnimation(.spring(response: 0.22, dampingFraction: 0.5)) { bounce = true }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.7).delay(0.16)) { bounce = false }
+            withAnimation(Hud.Motion.move) { bounce = true }
+            withAnimation(Hud.Motion.move.delay(0.16)) { bounce = false }
         }
+    }
+
+    /// The content named a new surface: a strip or a panel page lights up once, a result or
+    /// a fault also sends the six lamps to its status lamp. Plain ears stay dark.
+    private func surfaceDidChange(_ next: NotchSurface?) {
+        let previous = surface
+        guard next != previous else { return }
+        surface = next
+        guard let next, next.id != previous?.id, !reduceMotion else { return }
+        let opening = model.presentation == .expanded && previous == nil
+        if !opening, model.presentation == .expanded || closedTraits.isStrip {
+            light = NotchLight(tone: next.tone, reversed: next.depth < (previous?.depth ?? 0))
+        }
+        if next.tone.signals { signal = NotchLight(tone: next.tone) }
     }
 
     private var notchSize: CrenelNotchSize {
@@ -763,12 +837,8 @@ struct CrenelNotchRootView: View {
         }
     }
 
-    private var contentAnimation: Animation {
-        reduceMotion ? .linear(duration: 0.01) : Hud.Motion.content
-    }
-
     private func motion(_ animation: Animation) -> Animation {
-        Crenel.Motion.resolve(animation, reduceMotion: reduceMotion)
+        reduceMotion ? .linear(duration: 0.01) : animation
     }
 }
 

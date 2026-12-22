@@ -92,6 +92,7 @@ struct DictationSettingsView: View {
                     ])
                     .accessibilityLabel("Shortcut")
                 }
+                DictationTrialRow()
                 SettingsRow(title: "Mode") {
                     HudSelect(selection: binding(\.dictationTrigger.mode), options: [
                         (DictationTriggerMode.holdToTalk, "Hold to talk"),
@@ -113,9 +114,10 @@ struct DictationSettingsView: View {
             }
 
             SettingsGroup("Speech model") {
-                SettingsRow(glyph: .shield, title: "On this Mac", detail: Text("Speech recognition runs locally. AI clean-up follows your provider choice.")) {
-                    HudButton("Download", glyph: .chevronDown, size: .small, action: crenelActions.dictation.prepareSpeechAssets)
-                        .accessibilityLabel("Download model")
+                LocalModelRow(model: .dictationLanguage, glyph: .shield, title: "On this Mac",
+                              offer: "Dictation needs this language. Download it if you want to dictate",
+                              ready: "Speech recognition runs locally. AI clean-up follows your provider choice.") {
+                    HudStatusWord(.ok, "Ready")
                 }
                 SettingsRow(title: "Words to know", detail: Text(verbatim: wordsDetail)) {
                     HudButton(showsWords ? "Done" : "Edit", trailingGlyph: showsWords ? nil : .chevronDown, size: .small) {
@@ -142,7 +144,7 @@ struct DictationSettingsView: View {
                 SettingsMessage(message: model.message, failed: model.failed)
             }
         }
-        .animation(reduceMotion ? nil : Hud.Motion.change, value: showsWords)
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: showsWords)
     }
 
     private var wordsDetail: String {
@@ -282,8 +284,9 @@ struct AgentSettingsView<Extra: View>: View {
                 toolInstalled = await Task.detached { CLIToolLocator.locate(tool) != nil }.value
             }
 
-
             extra()
+
+            AgentAccessGroup(isOn: binding(\.agentAccess))
         }
     }
 
@@ -549,7 +552,7 @@ private struct SettingsWordChip: View {
         Button(action: onRemove) {
             HStack(spacing: 6) {
                 Text(verbatim: item).lineLimit(1)
-                HudIcon(.close, size: 8)
+                HudIcon(.close, size: 10)
                     .foregroundStyle(isHovering ? Hud.Ink.ink1 : Hud.Ink.ink4)
             }
             .hud(.meta, Hud.Ink.ink2)
@@ -560,7 +563,7 @@ private struct SettingsWordChip: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
-        .animation(reduceMotion ? nil : Hud.Motion.hover, value: isHovering)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: isHovering)
         .accessibilityLabel("Remove \(item)")
     }
 }

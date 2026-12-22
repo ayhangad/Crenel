@@ -27,3 +27,8 @@ protocol RecordingInputControl: AnyObject {
     var frames: FramePulse { get }
     func setPaused(_ paused: Bool)
 }
+
+/// A microphone source that can change device without closing its file.
+protocol MicrophoneSwitching: AnyObject {
+    func switchDevice(to deviceID: String?) async -> Bool
+}

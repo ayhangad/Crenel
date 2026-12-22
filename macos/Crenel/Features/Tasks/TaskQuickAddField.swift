@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// Type and press Return. While typing, dates, repeats and priority are recognised live
-/// and shown under the field as lamp chips; Return saves the task with them. A title
-/// used before is completed inline as ghost text (Tab accepts). When nothing is
-/// recognised yet, quick picks offer the common values. Clicking a recognised value
-/// drops it.
+/// Return keeps the text as written. Tab applies the visible suggestions,
+/// or completes a previously used title when no date or priority was found.
 struct TaskQuickAddField: View {
     var knownTitles: [String]
     let onSubmit: (TaskInputParseResult) -> Void
@@ -31,7 +28,7 @@ struct TaskQuickAddField: View {
                     .foregroundStyle(focused || !text.isEmpty ? Hud.Ink.ink1 : Hud.Ink.ink3)
                 ZStack(alignment: .leading) {
                     // Ghost completion sits behind the field, aligned to the typed text.
-                    if let completion {
+                    if suggestions.isEmpty, let completion {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("\(Text(text).foregroundColor(.clear))\(Text(completion).foregroundColor(Hud.Ink.ink4))")
                                 .font(Hud.Style.body.font)
@@ -40,13 +37,17 @@ struct TaskQuickAddField: View {
                         .lineLimit(1)
                         .accessibilityHidden(true)
                     }
-                    TextField("", text: $text, prompt: Text("Add a task, like “call mom tomorrow 3pm”").foregroundColor(Hud.Ink.ink3))
+                    TextField("", text: $text, prompt: Text("Add a task, like “Call Deniz tomorrow 3pm”").foregroundColor(Hud.Ink.ink3))
                         .textFieldStyle(.plain)
                         .font(Hud.Style.body.font)
                         .foregroundStyle(Hud.Ink.ink1)
                         .focused($focused)
                         .onSubmit(submit)
                         .onKeyPress(.tab) {
+                            if !suggestions.isEmpty {
+                                save(suggestions)
+                                return .handled
+                            }
                             guard let completion else { return .ignored }
                             text += completion
                             return .handled
@@ -57,14 +58,14 @@ struct TaskQuickAddField: View {
                             return .handled
                         }
                         .accessibilityLabel("New task")
-                        .accessibilityHint("Dates like tomorrow 3pm are recognised. Press Return to add.")
+                        .accessibilityHint("Tab applies suggestions. Return keeps your words.")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: "↩")
-                    .hud(.micro, focused ? Hud.Ink.ink3 : Hud.Ink.ink4)
-                    .accessibilityHidden(true)
+                Button(action: submit) { Text("↩") }
+                    .buttonStyle(HudButtonStyle(kind: .icon, size: .small))
+                    .disabled(!hasText).help("Save as written").accessibilityLabel("Save task")
             }
-            .hudField(isFocused: focused)
+            .hudField(height: 40, radius: 20, isFocused: focused)
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
             .onChange(of: text) { _, newValue in
@@ -83,7 +84,7 @@ struct TaskQuickAddField: View {
                                 HudChip(pick.title, glyph: .plus, style: .outline)
                             }
                             .buttonStyle(.plain)
-                            .transition(.opacity)
+                            .transition(.hudFade)
                         }
                     } else {
                         ForEach(suggestions) { suggestion in
@@ -96,17 +97,19 @@ struct TaskQuickAddField: View {
                             .buttonStyle(.plain)
                             .help("Click to drop")
                             .accessibilityLabel("Recognised: \(label(for: suggestion)). Remove")
-                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            .transition(.hudFade)
                         }
+                        HudButton("Apply", key: "Tab", kind: .ghost, size: .mini) { save(suggestions) }
+                        HudButton("Keep as written", key: "↩", kind: .ghost, size: .mini, action: submit)
                     }
                 }
                 .padding(.horizontal, 6)
                 .padding(.top, 8)
-                .transition(.opacity.combined(with: .offset(y: -4)))
+                .transition(.hudFade)
             }
         }
-        .animation(reduceMotion ? nil : Hud.Motion.slab, value: suggestions.map(\.id))
-        .animation(reduceMotion ? nil : Hud.Motion.slab, value: hasText)
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: suggestions.map(\.id))
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: hasText)
     }
 
     private enum QuickPick: CaseIterable {
@@ -152,10 +155,15 @@ struct TaskQuickAddField: View {
     }
 
     private func submit() {
-        let result = parser.apply(currentSuggestions, to: text)
+        save([])
+    }
+
+    private func save(_ suggestions: [TaskInputSuggestion]) {
+        let result = parser.apply(suggestions, to: text)
         guard let title = TaskItem.normalizedTitle(result.title) else { return }
         var final = result
         final.title = title
+        if final.dueDate == nil && final.recurrence == nil { final.dueDate = Calendar.current.startOfDay(for: Date()) }
         onSubmit(final)
         reset()
         focused = true
@@ -183,16 +191,16 @@ private struct TaskValueChip: View {
                 HudPriorityBars(level: priority.barLevel, tint: priority == .high ? Hud.Ink.signal : Hud.Ink.ink2)
             }
             Text(label).hud(.meta, Hud.Ink.ink2)
-            HudIcon(.close, size: 8).foregroundStyle(Hud.Ink.ink4).padding(.leading, 2)
+            HudIcon(.close, size: 10).foregroundStyle(Hud.Ink.ink4).padding(.leading, 2)
         }
         .lineLimit(1)
         .padding(.leading, 8)
         .padding(.trailing, 10)
         .frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: 1, opacity: isHovering ? 0.09 : 0.06)))
+        .background(Capsule().fill(Color(white: 1, opacity: isHovering ? 0.09 : 0.06)))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
     }
 }
 

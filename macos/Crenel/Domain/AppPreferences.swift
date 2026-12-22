@@ -10,7 +10,7 @@ struct TranscriptionSettingsSnapshot: Equatable, Sendable {
         switch engine {
         case .elevenLabs: hasStoredAPIKey
         case .deepgram: hasStoredDeepgramKey
-        case .onDevice: true
+        case .onDevice, .whisper: true
         }
     }
 }
@@ -201,6 +201,12 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
     var dictationVocabulary: [String] = []
     var agent: AgentPreferences = .default
     var meetingProcessing: MeetingProcessingPreferences = MeetingProcessingPreferences()
+    /// Where a readable copy of every note is written; nil keeps notes only in Crenel.
+    var notesFolder: String?
+    /// Shows the words while a recording runs.
+    var liveTranscript = true
+    /// Lets agents on this Mac read finished meetings. Off until it is turned on.
+    var agentAccess = false
 
     static let `default` = CrenelPreferences()
 
@@ -208,7 +214,7 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case taskStorage, dictationEnabled, dictationTrigger, dictationLanguage
-        case dictationVocabulary, agent, meetingProcessing
+        case dictationVocabulary, agent, meetingProcessing, notesFolder, liveTranscript, agentAccess
     }
 
     init(from decoder: Decoder) throws {
@@ -221,5 +227,8 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
         dictationVocabulary = try container.decodeIfPresent([String].self, forKey: .dictationVocabulary) ?? fallback.dictationVocabulary
         agent = try container.decodeIfPresent(AgentPreferences.self, forKey: .agent) ?? fallback.agent
         meetingProcessing = try container.decodeIfPresent(MeetingProcessingPreferences.self, forKey: .meetingProcessing) ?? fallback.meetingProcessing
+        notesFolder = try container.decodeIfPresent(String.self, forKey: .notesFolder)
+        liveTranscript = try container.decodeIfPresent(Bool.self, forKey: .liveTranscript) ?? fallback.liveTranscript
+        agentAccess = try container.decodeIfPresent(Bool.self, forKey: .agentAccess) ?? fallback.agentAccess
     }
 }

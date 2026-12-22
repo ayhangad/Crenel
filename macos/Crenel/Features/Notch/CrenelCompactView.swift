@@ -39,10 +39,7 @@ struct CrenelCompactView: View {
             )
             // Content appears after the shape has started to move.
             .id(state.identity)
-            .transition(.asymmetric(
-                insertion: .opacity.animation(reduceMotion ? .linear(duration: 0.01) : Hud.Motion.content),
-                removal: .opacity.animation(.easeOut(duration: 0.06))
-            ))
+            .transition(.hudFade)
         }
     }
 
@@ -92,6 +89,9 @@ struct CrenelCompactView: View {
             crenelActions.dictation.undoLast()
             undo()
         }
+        resolved.cancelDictation = { crenelActions.dictation.cancel() }
+        resolved.finishDictation = { crenelActions.dictation.toggleHandsFree() }
+        resolved.retryDictation = { crenelActions.dictation.toggleHandsFree() }
         return resolved
     }
 
@@ -154,8 +154,8 @@ struct HudStepMeter: View {
                 .frame(width: index == current ? 12 : 4, height: 4)
             }
         }
-        .animation(Hud.Motion.change, value: current)
-        .animation(Hud.Motion.change, value: progress)
+        .animation(Hud.Motion.move, value: current)
+        .animation(Hud.Motion.move, value: progress)
         .accessibilityHidden(true)
     }
 }
@@ -182,6 +182,7 @@ extension AppState {
             agendaItems: upcomingMeetings,
             focusedTask: focusedTask,
             dictation: dictationState,
+            uploadsAudio: processingUploadsAudio,
             now: now
         )
     }
@@ -214,6 +215,12 @@ extension AppState {
             update: updatePhase,
             updateNotices: updateNotices,
             justUpdatedTo: justUpdatedTo,
+            wait: permissionWait,
+            notice: notchNotice,
+            isAgentReading: isAgentReading,
+            isSetupReady: isSetupReady,
+            quietReady: quietReadyMeeting,
+            uploadsAudio: processingUploadsAudio,
             now: now
         ))
     }
@@ -251,26 +258,32 @@ extension NotchCompactStatus.ProcessingStage {
         case .preparing: "Preparing"
         case .finalizing: "Saving"
         case .uploading: "Uploading"
-        case .transcribing: "Transcribing"
+        case .transcribing, .transcribingHere: "Transcribing"
         case .summarizing: "Summarizing"
         }
     }
 }
 
 extension NotchCompactStatus.ProcessingStage {
-    /// Which of the four stations is live: Saved, Uploaded, Transcribing, Notes.
-    var stepIndex: Int {
+    var station: ProcessingSurface.Station {
         switch self {
-        case .preparing, .finalizing: 0
-        case .uploading: 1
-        case .transcribing: 2
-        case .summarizing: 3
+        case .preparing, .finalizing: .saving
+        case .uploading: .uploading
+        case .transcribing, .transcribingHere: .transcribing
+        case .summarizing: .summarizing
         }
     }
 
     var stepProgress: Double? {
-        if case .uploading(let progress) = self { return progress }
-        return nil
+        switch self {
+        case .uploading(let progress), .transcribingHere(let progress): progress
+        default: nil
+        }
+    }
+
+    /// The same total the panel counts to.
+    func percent(uploads: Bool) -> Int {
+        ProcessingShare.percent(station, stepProgress: stepProgress, uploads: uploads)
     }
 }
 

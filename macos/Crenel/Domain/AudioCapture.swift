@@ -63,9 +63,13 @@ struct RecordingCaptureStatus: Equatable, Sendable {
     var muteTrackingClient: MeetingClientID?
     var microphone = AudioSourceStatus()
     var systemAudio = AudioSourceStatus()
+    /// The recording runs without the call's side.
+    var isMicrophoneOnly = false
+    /// When the call's side joined, on the recording's clock; nil when it was there all along.
+    var systemAudioJoinedAt: TimeInterval?
 
     var healthMessage: String? {
-        guard !isPaused else { return "Both tracks are silent. The timeline keeps running." }
+        guard !isPaused else { return isMicrophoneOnly ? "The mic is silent. The timeline keeps running." : "Both tracks are silent. The timeline keeps running." }
         if microphone.health == .missing && systemAudio.health == .missing { return "No audio arriving on either track." }
         if microphone.health == .missing { return "No mic data. Check the input device." }
         if systemAudio.health == .missing { return "No system audio data. Check the output device." }

@@ -37,6 +37,10 @@ final class RecordingCoordinator {
     private var timeline = RecordingTimeline()
     private var healthTask: Task<Void, Never>?
     private var healthStart: TimeInterval = 0
+    /// Later than `healthStart` when system audio joined a running recording.
+    private var systemHealthStart: TimeInterval = 0
+    private var isJoiningSystemAudio = false
+    private var liveAudio: LiveAudioHandler?
     private var recordingStart: TimeInterval = 0
     private var storageSafetyTask: Task<Void, Never>?
 
@@ -64,11 +68,14 @@ final class RecordingCoordinator {
         self.storageSafetyCheckInterval = storageSafetyCheckInterval
     }
 
+    /// `includesSystemAudio: false` records the microphone alone. The recording keeps the
+    /// scope it was started for, and `joinSystemAudio()` adds the call's side later.
     func start(
         meeting: Meeting?,
         microphoneDeviceID: String? = nil,
         systemAudioScope: SystemAudioCaptureScope,
-        detection: MeetingSessionDetectionSnapshot? = nil
+        detection: MeetingSessionDetectionSnapshot? = nil,
+        includesSystemAudio: Bool = true
     ) async throws -> RecordingSession {
         guard session == nil else { throw RecordingCaptureError.alreadyRecording }
 
@@ -90,8 +97,9 @@ final class RecordingCoordinator {
         }
 
         let microphone = microphoneFactory(microphoneDeviceID)
-        let systemAudio = systemAudioFactory(systemAudioScope)
-        bindLevelUpdates(microphone: microphone, systemAudio: systemAudio, sessionID: session.id)
+        let systemAudio = includesSystemAudio ? systemAudioFactory(systemAudioScope) : nil
+        bindUpdates(microphone, sessionID: session.id)
+        if let systemAudio { bindUpdates(systemAudio, sessionID: session.id) }
 
         self.session = session
         sessionDirectory = directory
@@ -113,13 +121,21 @@ final class RecordingCoordinator {
         do {
             try await microphone.prepare(outputURL: directory.appending(path: "microphone.m4a"))
             try Task.checkCancellation()
-            try await systemAudio.prepare(outputURL: directory.appending(path: "system-audio.m4a"))
-            try Task.checkCancellation()
+            if let systemAudio {
+                try await systemAudio.prepare(outputURL: directory.appending(path: "system-audio.m4a"))
+                try Task.checkCancellation()
+            }
 
             try await microphone.start()
             updateReady(.microphone, isReady: true)
-            try await systemAudio.start()
-            updateReady(.systemAudio, isReady: true)
+            if let systemAudio {
+                try await systemAudio.start()
+                updateReady(.systemAudio, isReady: true)
+            } else {
+                timeline.set(.systemAudio, interrupted: true, at: 0)
+                status.isMicrophoneOnly = true
+                onStatusChange?(status)
+            }
 
             session.microphoneGateEvents = self.microphoneGate?.events ?? []
             self.session = session
@@ -133,10 +149,56 @@ final class RecordingCoordinator {
         }
     }
 
-    func stop() async throws -> RecordingCaptureResult {
-        guard let session, let microphone, let systemAudio, let directory = sessionDirectory else {
-            throw RecordingCaptureError.sourceFailed(.systemAudio, "No recording in progress.")
+    /// Adds the call's side to a recording that started with the microphone alone. The
+    /// recording goes on untouched when this fails.
+    func joinSystemAudio() async throws {
+        guard let session, let scope = systemAudioScope, let directory = sessionDirectory,
+              systemAudio == nil, healthTask != nil, !isJoiningSystemAudio else { return }
+        isJoiningSystemAudio = true
+        defer { isJoiningSystemAudio = false }
+        let source = systemAudioFactory(scope)
+        bindUpdates(source, sessionID: session.id)
+        // A paused recording takes in nothing, not even while the tap starts.
+        if status.isPaused { (source as? RecordingInputControl)?.setPaused(true) }
+        do {
+            try await source.prepare(outputURL: directory.appending(path: "system-audio.m4a"))
+            try await source.start()
+        } catch {
+            await source.cancel()
+            throw error
         }
+        // The recording may have stopped while macOS was starting the tap.
+        guard self.session?.id == session.id, healthTask != nil, systemAudio == nil else {
+            await source.cancel()
+            return
+        }
+        systemAudio = source
+        (source as? RecordingInputControl)?.setPaused(status.isPaused)
+        systemHealthStart = ProcessInfo.processInfo.systemUptime
+        let offset = elapsed
+        timeline.set(.systemAudio, interrupted: false, at: offset)
+        status.isMicrophoneOnly = false
+        status.systemAudioJoinedAt = offset
+        updateReady(.systemAudio, isReady: true)
+    }
+
+    /// Records from another microphone from now on. The track keeps its one file.
+    func switchMicrophone(to deviceID: String?) async -> Bool {
+        guard session != nil, let source = microphone as? any MicrophoneSwitching else { return false }
+        return await source.switchDevice(to: deviceID)
+    }
+
+    /// Hands a copy of both sources to a listener, now and for a source that joins later.
+    func setLiveAudio(_ handler: LiveAudioHandler?) {
+        liveAudio = handler
+        for source in [microphone, systemAudio] { (source as? any LiveAudioProviding)?.setLiveAudio(handler) }
+    }
+
+    func stop() async throws -> RecordingCaptureResult {
+        guard let session, let microphone, let directory = sessionDirectory else {
+            throw RecordingCaptureError.sourceFailed(.microphone, "No recording in progress.")
+        }
+        let systemAudio = systemAudio
         stopStorageSafetyMonitoring()
         healthTask?.cancel()
         healthTask = nil
@@ -186,19 +248,21 @@ final class RecordingCoordinator {
 
     // An input that produced no frames must not discard its healthy sibling.
     // A failed write or invalid file still goes through the normal recovery path.
-    private nonisolated static func finishIfPresent(_ source: any AudioCaptureSource) async throws -> CapturedAudioTrack? {
+    private nonisolated static func finishIfPresent(_ source: (any AudioCaptureSource)?) async throws -> CapturedAudioTrack? {
+        guard let source else { return nil }
         do { return try await source.stop() }
         catch RecordingCaptureError.sourceDidNotProduceAudio(let kind) where kind == source.kind { return nil }
     }
 
-    private var elapsed: TimeInterval { max(0, ProcessInfo.processInfo.systemUptime - recordingStart) }
+    var elapsed: TimeInterval { max(0, ProcessInfo.processInfo.systemUptime - recordingStart) }
 
     func togglePause() {
-        guard let mic = microphone as? RecordingInputControl,
-              let system = systemAudio as? RecordingInputControl, session != nil, healthTask != nil else { return }
+        guard let mic = microphone as? RecordingInputControl, session != nil, healthTask != nil else { return }
+        let system = systemAudio as? RecordingInputControl
+        guard systemAudio == nil || system != nil else { return }
         let pause = !status.isPaused
         mic.setPaused(pause)
-        system.setPaused(pause)
+        system?.setPaused(pause)
         status.isPaused = pause
         status.microphone.level = 0
         status.systemAudio.level = 0
@@ -208,6 +272,7 @@ final class RecordingCoordinator {
 
     private func monitorInputs() {
         healthStart = ProcessInfo.processInfo.systemUptime
+        systemHealthStart = healthStart
         checkInputs()
         healthTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -224,12 +289,13 @@ final class RecordingCoordinator {
             guard let source, let control = source as? RecordingInputControl else { continue }
             let isMic = source.kind == .microphone
             let last = control.frames.last
-            let health = InputHealth.check(start: healthStart, lastFrame: last, now: now)
+            let start = isMic ? healthStart : systemHealthStart
+            let health = InputHealth.check(start: start, lastFrame: last, now: now)
             let old = isMic ? status.microphone.health : status.systemAudio.health
             guard health != old else { continue }
             if isMic { status.microphone.health = health } else { status.systemAudio.health = health }
             if health == .missing || health == .receiving {
-                let offset = health == .missing ? (last ?? healthStart) - recordingStart : (last ?? now) - recordingStart
+                let offset = health == .missing ? (last ?? start) - recordingStart : (last ?? now) - recordingStart
                 timeline.set(isMic ? .microphone : .systemAudio, interrupted: health == .missing, at: offset)
             }
             onStatusChange?(status)
@@ -411,33 +477,19 @@ final class RecordingCoordinator {
         storageSafetyTask = nil
     }
 
-    private func bindLevelUpdates(
-        microphone: any AudioCaptureSource,
-        systemAudio: any AudioCaptureSource,
-        sessionID: UUID
-    ) {
-        microphone.onLevelChange = { [weak self] level in
+    private func bindUpdates(_ source: any AudioCaptureSource, sessionID: UUID) {
+        let kind = source.kind
+        if let liveAudio { (source as? any LiveAudioProviding)?.setLiveAudio(liveAudio) }
+        source.onLevelChange = { [weak self] level in
             Task { @MainActor in
                 guard self?.session?.id == sessionID else { return }
-                self?.updateLevel(.microphone, level: level)
+                self?.updateLevel(kind, level: level)
             }
         }
-        systemAudio.onLevelChange = { [weak self] level in
+        source.onConnectionStateChange = { [weak self] connectionState in
             Task { @MainActor in
                 guard self?.session?.id == sessionID else { return }
-                self?.updateLevel(.systemAudio, level: level)
-            }
-        }
-        microphone.onConnectionStateChange = { [weak self] connectionState in
-            Task { @MainActor in
-                guard self?.session?.id == sessionID else { return }
-                self?.updateConnectionState(.microphone, connectionState: connectionState)
-            }
-        }
-        systemAudio.onConnectionStateChange = { [weak self] connectionState in
-            Task { @MainActor in
-                guard self?.session?.id == sessionID else { return }
-                self?.updateConnectionState(.systemAudio, connectionState: connectionState)
+                self?.updateConnectionState(kind, connectionState: connectionState)
             }
         }
     }

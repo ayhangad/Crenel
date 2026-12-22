@@ -5,12 +5,18 @@ enum MeetingTranscriptionEngine: String, Codable, CaseIterable, Equatable, Senda
     case elevenLabs
     case deepgram
     case onDevice
+    /// Whisper large-v3-turbo on this Mac, after a one-time download.
+    case whisper
+
+    /// The audio is sent to a service.
+    var uploadsAudio: Bool { self == .elevenLabs || self == .deepgram }
 
     var displayName: String {
         switch self {
         case .elevenLabs: "ElevenLabs (cloud, speaker labels)"
         case .deepgram: "Deepgram (cloud, speaker labels)"
         case .onDevice: "On-device (Apple Speech)"
+        case .whisper: "On-device (Whisper)"
         }
     }
 
@@ -85,17 +91,20 @@ struct MeetingTranscriptionRouter: TranscriptionServicing {
     private let elevenLabs: any TranscriptionServicing
     private let deepgram: any TranscriptionServicing
     private let onDevice: any TranscriptionServicing
+    private let whisper: any TranscriptionServicing
 
     init(
         preferences: @escaping MeetingProcessingPreferencesProvider,
         elevenLabs: any TranscriptionServicing = ElevenLabsTranscriptionService(),
         deepgram: any TranscriptionServicing = DeepgramTranscriptionService(),
-        onDevice: any TranscriptionServicing = LocalMeetingTranscriptionService()
+        onDevice: any TranscriptionServicing = LocalMeetingTranscriptionService(),
+        whisper: any TranscriptionServicing = WhisperTranscriptionService.live(separator: nil)
     ) {
         self.preferences = preferences
         self.elevenLabs = elevenLabs
         self.deepgram = deepgram
         self.onDevice = onDevice
+        self.whisper = whisper
     }
 
     /// Static protocol requirement; reports the default on-device backend. Each backend
@@ -107,6 +116,7 @@ struct MeetingTranscriptionRouter: TranscriptionServicing {
         case .elevenLabs: elevenLabs
         case .deepgram: deepgram
         case .onDevice: onDevice
+        case .whisper: whisper
         }
     }
 

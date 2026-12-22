@@ -17,6 +17,11 @@ final class DictationCoordinator {
     var onAccessibilityMissing: (() -> Void)?
     private var promptedForAccessibility = false
 
+    /// Setup's trial: the words, or why there are none.
+    var onPractice: ((String?, String?) -> Void)?
+    var onPracticeBegan: (() -> Void)?
+    private var isPracticing = false
+
     init(
         appState: AppState,
         taskCoordinator: TaskCoordinator,
@@ -107,6 +112,22 @@ final class DictationCoordinator {
         controller.cancel()
     }
 
+    /// Listens without typing anywhere. Until `endPractice` the dictation key does the same.
+    func beginPractice() {
+        isPracticing = true
+        controller.onPractice = { [weak self] text in self?.onPractice?(text, nil) }
+        controller.startListening()
+    }
+
+    func finishPractice() { controller.stopListening() }
+
+    func endPractice() {
+        guard isPracticing else { return }
+        isPracticing = false
+        controller.onPractice = nil
+        controller.cancel()
+    }
+
     func copyLastDictation() {
         controller.copyLastDictation()
     }
@@ -114,10 +135,6 @@ final class DictationCoordinator {
     /// Undo ⌘Z on the inserted strip.
     func undoLastDictation() {
         Task { await controller.undoLastDictation() }
-    }
-
-    func prepareSpeechAssets() {
-        controller.prepareSpeechAssets()
     }
 
     private func startTriggerMonitoring() {
@@ -128,10 +145,6 @@ final class DictationCoordinator {
         }
         let started = controller.startTriggerMonitoring()
         appState.updateDictationAvailability(started ? .ready : .needsInputMonitoring)
-        // Have the speech model ready before the first press; on a new Mac the first
-        // dictations otherwise failed with "isn't installed" and then "Downloading".
-        // Nothing is downloaded when it is already installed.
-        if started { controller.prepareSpeechAssets() }
     }
 
     private func mirrorStateIntoAppState() {
@@ -143,7 +156,16 @@ final class DictationCoordinator {
             .map(\.isListening)
             .removeDuplicates()
             .dropFirst()
-            .sink { [weak self] listening in self?.onListeningChange?(listening) }
+            .sink { [weak self] listening in
+                self?.onListeningChange?(listening)
+                if listening, self?.isPracticing == true { self?.onPracticeBegan?() }
+            }
+            .store(in: &cancellables)
+        controller.$state
+            .sink { [weak self] state in
+                guard let self, self.isPracticing, case .failed(let failure) = state else { return }
+                self.onPractice?(nil, failure.message)
+            }
             .store(in: &cancellables)
         controller.$level
             .throttle(for: .milliseconds(50), scheduler: RunLoop.main, latest: true)

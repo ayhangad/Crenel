@@ -6,27 +6,27 @@ import XCTest
 /// The "gece sürüşü" design-system foundation: geometry checks plus an offscreen gallery
 /// of every component and instrument on black. PNGs are written to
 /// `artifacts/ui-audit/foundation/` when `/tmp/CrenelExportUIAudit` exists, to be
-/// compared against the prototype (`docs/design/crenel-prototype.html`).
+/// compared against the prototype (`docs/design/crenel-drive.html`).
 @MainActor
 final class HudFoundationGalleryTests: XCTestCase {
     // MARK: Geometry and tokens
 
     func testInkAndLampTokensMatchTheSpec() {
-        XCTAssertEqual(hex(Hud.Ink.ink1), "F3F1EC")
-        XCTAssertEqual(hex(Hud.Ink.ink2), "B3B0A9")
-        XCTAssertEqual(hex(Hud.Ink.ink3), "85827C")
-        XCTAssertEqual(hex(Hud.Ink.ink4), "6B6863")
-        XCTAssertEqual(hex(Hud.Ink.ink5), "353432")
-        XCTAssertEqual(hex(Hud.LampColor.amber.color), "FFAD33")
-        XCTAssertEqual(hex(Hud.LampColor.red.color), "FF5A47")
-        XCTAssertEqual(hex(Hud.LampColor.teal.color), "34E6CB")
-        XCTAssertEqual(hex(Hud.LampColor.white.color), "F3F1EC")
+        XCTAssertEqual(hex(Hud.Ink.ink1), "F5F5F5")
+        XCTAssertEqual(hex(Hud.Ink.ink2), "B2B3B6")
+        XCTAssertEqual(hex(Hud.Ink.ink3), "999A9E")
+        XCTAssertEqual(hex(Hud.Ink.ink4), "909196")
+        XCTAssertEqual(hex(Hud.Ink.ink5), "393A3C")
+        XCTAssertEqual(hex(Hud.LampColor.amber.color), "FFB45C")
+        XCTAssertEqual(hex(Hud.LampColor.red.color), "FF7970")
+        XCTAssertEqual(hex(Hud.LampColor.teal.color), "88D9B3")
+        XCTAssertEqual(hex(Hud.LampColor.white.color), "F5F5F5")
         XCTAssertEqual(hex(Hud.LampColor.amber.core), "FFE2B3")
-        XCTAssertEqual(hex(Hud.Layer.sidebar), "080807")
-        XCTAssertEqual(hex(Hud.Layer.window), "0E0E0D")
-        XCTAssertEqual(hex(Hud.Layer.sheet), "121211")
-        XCTAssertEqual(alpha(Hud.Ink.hover), 0.055, accuracy: 0.001)
-        XCTAssertEqual(alpha(Hud.Ink.field), 0.055, accuracy: 0.001)
+        XCTAssertEqual(hex(Hud.Layer.sidebar), "212226")
+        XCTAssertEqual(hex(Hud.Layer.window), "1B1C1E")
+        XCTAssertEqual(hex(Hud.Layer.sheet), "252628")
+        XCTAssertEqual(alpha(Hud.Ink.hover), 0.067, accuracy: 0.001)
+        XCTAssertEqual(alpha(Hud.Ink.field), 0.051, accuracy: 0.001)
         XCTAssertEqual(alpha(Hud.Ink.quiet), 0.07, accuracy: 0.001)
         XCTAssertEqual(alpha(Hud.Ink.selected), 0.10, accuracy: 0.001)
     }
@@ -34,21 +34,21 @@ final class HudFoundationGalleryTests: XCTestCase {
     func testTypeStylesMatchTheSpec() {
         let table: [(Hud.Style, CGFloat, Hud.Weight, CGFloat)] = [
             // C13 measure model: hero 18, meta 12, micro 10.5, section 12/500.
-            (.hero, 18, .semibold, -0.252), (.title, 15, .semibold, -0.09), (.body, 13, .medium, 0),
-            (.label, 12.5, .medium, 0), (.meta, 12, .regular, 0), (.section, 12, .medium, 0), (.micro, 10.5, .medium, 0),
-            (.unit, 11, .medium, 0), (.read, 13, .regular, 0)
+            (.hero, 18, .semibold, -0.252), (.title, 15, .semibold, -0.09), (.body, 14, .medium, 0),
+            (.label, 13, .medium, 0), (.meta, 13, .regular, 0), (.section, 13, .medium, 0), (.micro, 10.5, .medium, 0),
+            (.unit, 11, .medium, 0), (.read, 14, .regular, 0)
         ]
         for (style, size, weight, tracking) in table {
             XCTAssertEqual(style.size, size)
             XCTAssertEqual(style.weight, weight)
             XCTAssertEqual(style.tracking, tracking, accuracy: 0.0001)
         }
-        XCTAssertEqual(hex(Hud.Style.meta.defaultColor), "85827C")
-        XCTAssertEqual(hex(Hud.Style.micro.defaultColor), "6B6863")
-        XCTAssertEqual(hex(Hud.Style.unit.defaultColor), "85827C")
-        XCTAssertEqual(hex(Hud.Style.section.defaultColor), "85827C")
+        XCTAssertEqual(hex(Hud.Style.meta.defaultColor), "999A9E")
+        XCTAssertEqual(hex(Hud.Style.micro.defaultColor), "909196")
+        XCTAssertEqual(hex(Hud.Style.unit.defaultColor), "999A9E")
+        XCTAssertEqual(hex(Hud.Style.section.defaultColor), "999A9E")
         // Geist's line box adds 0.295 em above the cap height and below the baseline.
-        XCTAssertEqual(Hud.Style.body.trim, 13 * 0.295, accuracy: 0.0001)
+        XCTAssertEqual(Hud.Style.body.trim, 14 * 0.295, accuracy: 0.0001)
     }
 
     func testEveryGlyphHasLineArtAndLitGlyphsHaveSolidArt() {
@@ -62,7 +62,7 @@ final class HudFoundationGalleryTests: XCTestCase {
             }
         }
         let solid: Set<HudGlyph> = [.calendar, .queue, .mic, .micOff, .speaker, .video, .tape, .transcript, .keyboard,
-                                    .accessibility, .gauge, .waveform, .sliders, .sun, .archive, .warning, .bell, .shield]
+                                    .accessibility, .gauge, .waveform, .sliders, .sun, .archive, .warning, .bell, .shield, .people]
         XCTAssertEqual(Set(HudGlyphArt.solid.keys), solid)
         XCTAssertTrue(HudGlyph.mic.hasSolid)
         XCTAssertFalse(HudGlyph.pin.hasSolid)
@@ -758,7 +758,11 @@ final class HudFoundationGalleryTests: XCTestCase {
     }
 
     private func hex(_ color: Color) -> String {
-        let c = NSColor(color).usingColorSpace(.sRGB)!
+        var resolved = NSColor.clear
+        NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+            resolved = NSColor(color).usingColorSpace(.sRGB)!
+        }
+        let c = resolved
         return String(format: "%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
                       Int((c.blueComponent * 255).rounded()))
     }

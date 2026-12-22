@@ -18,6 +18,10 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
+  # WhisperKit and SpeakerKit (MIT): on-device transcription and speaker separation.
+  ArgmaxOSS:
+    url: https://github.com/argmaxinc/WhisperKit
+    exactVersion: 1.2.0
 
 settings:
   base:
@@ -90,6 +94,8 @@ targets:
           CRENEL_DISPLAY_NAME: Crenel Dev
     dependencies:
       - package: Sparkle
+      - package: ArgmaxOSS
+        products: [WhisperKit, SpeakerKit]
 
   CrenelTests:
     type: bundle.unit-test

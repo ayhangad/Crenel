@@ -415,10 +415,10 @@ struct HudGlide: ViewModifier {
             .background {
                 if (forced ?? hovered) == id {
                     if reduceMotion {
-                        RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: Hud.Layout.slabRadius, style: .continuous)
                             .fill(Hud.Ink.hover)
                     } else {
-                        RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: Hud.Layout.slabRadius, style: .continuous)
                             .fill(Hud.Ink.hover)
                             .matchedGeometryEffect(id: "hud.glide", in: namespace)
                     }
@@ -432,7 +432,7 @@ struct HudGlide: ViewModifier {
                     if reduceMotion {
                         hovered = id
                     } else {
-                        withAnimation(Hud.Motion.slab) { hovered = id }
+                        withAnimation(Hud.Motion.touch) { hovered = id }
                     }
                 } else {
                     clearTask = Task { @MainActor in
@@ -441,7 +441,7 @@ struct HudGlide: ViewModifier {
                         if reduceMotion {
                             hovered = nil
                         } else {
-                            withAnimation(Hud.Motion.slab) { hovered = nil }
+                            withAnimation(Hud.Motion.touch) { hovered = nil }
                         }
                     }
                 }
@@ -528,12 +528,12 @@ struct HudTabs<Tab: Hashable>: View {
                         .shadow(color: Hud.Ink.ink1.opacity(0.6), radius: 3)
                         .frame(width: rect.width, height: 2)
                         .offset(x: rect.minX, y: proxy.size.height - 3)
-                        .animation(reduceMotion ? nil : Hud.Motion.tabLamp, value: rect)
+                        .animation(reduceMotion ? nil : Hud.Motion.move, value: rect)
                 }
             }
             .allowsHitTesting(false)
         }
-        .animation(Hud.Motion.hover, value: hovered)
+        .animation(Hud.Motion.touch, value: hovered)
     }
 }
 
@@ -592,7 +592,7 @@ struct HudRail<Value: Hashable>: View {
                     .padding(.trailing, 10)
                     .frame(height: Hud.Window.railItem)
                     .background {
-                        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        let shape = Capsule()
                         if isSelected {
                             shape.fill(LinearGradient(colors: [Color(white: 1, opacity: 0.075), Color(white: 1, opacity: 0.04)],
                                                       startPoint: .leading, endPoint: .trailing))
@@ -617,12 +617,12 @@ struct HudRail<Value: Hashable>: View {
                         .shadow(color: Hud.Ink.ink1.opacity(0.22), radius: 7)
                         .frame(width: 3, height: 14)
                         .offset(x: 0, y: rect.midY - 7)
-                        .animation(reduceMotion ? nil : Hud.Motion.railLamp, value: rect)
+                        .animation(reduceMotion ? nil : Hud.Motion.move, value: rect)
                 }
             }
             .allowsHitTesting(false)
         }
-        .animation(Hud.Motion.hover, value: hovered)
+        .animation(Hud.Motion.touch, value: hovered)
     }
 }
 
@@ -661,19 +661,14 @@ struct HudSwitch: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(isOn ? Hud.Ink.ink1 : Color(white: 1, opacity: 0.1))
-            Circle().fill(isOn ? Color.black : Hud.Ink.ink2)
-                .frame(width: 14, height: 14)
-                .overlay {
-                    Circle().fill(Hud.Ink.ok).frame(width: 4, height: 4)
-                        .shadow(color: Hud.Ink.ok, radius: 2.5)
-                        .opacity(isOn ? 1 : 0)
-                }
+            Capsule().fill(isOn ? Color(hud: 0x29B678) : Hud.Ink.ink3.opacity(0.45))
+            Circle().fill(.white).frame(width: 16, height: 16)
+                .shadow(color: .black.opacity(0.2), radius: 1)
                 .offset(x: isOn ? 16 : 2)
         }
-        .frame(width: 32, height: 18)
+        .frame(width: 34, height: 20)
         .opacity(isEnabled ? 1 : 0.4)
-        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: isOn)
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: isOn)
         .contentShape(Capsule())
     }
 }
@@ -698,10 +693,10 @@ private struct HudSelectBody: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isHovering ? Hud.Ink.fieldFocus : Hud.Ink.field))
+        .background(Capsule().fill(isHovering ? Hud.Ink.fieldFocus : Hud.Ink.field))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
     }
 }
 
@@ -740,7 +735,7 @@ extension View {
             .padding(.horizontal, padding)
             .frame(height: height)
             .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(isFocused ? Hud.Ink.fieldFocus : Hud.Ink.field))
-            .animation(Hud.Motion.hover, value: isFocused)
+            .animation(Hud.Motion.touch, value: isFocused)
     }
 }
 
@@ -772,7 +767,7 @@ struct HudSearchField: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = Capsule()
         HStack(spacing: 8) {
             HudIcon(.search, size: 14).foregroundStyle(Hud.Ink.ink3)
             TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Hud.Ink.ink3))
@@ -787,7 +782,7 @@ struct HudSearchField: View {
             shape.fill(Color(white: 1, opacity: isFocused ? 0.075 : 0.045).shadow(.inner(color: .black.opacity(0.3), radius: 0.5, x: 0, y: 1)))
         )
         .overlay(shape.strokeBorder(Color(white: 1, opacity: 0.05), lineWidth: 1))
-        .animation(Hud.Motion.hover, value: isFocused)
+        .animation(Hud.Motion.touch, value: isFocused)
     }
 }
 
@@ -866,7 +861,7 @@ struct HudChip<Leading: View>: View {
             if style == .tag { shape.strokeBorder(Color(white: 1, opacity: 0.04), lineWidth: 1) }
         }
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
     }
 }
 
@@ -922,7 +917,7 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(isSelected ? Hud.Ink.selected : .clear))
+                    .background(Capsule().fill(isSelected ? Hud.Ink.selected : hovered == item.value ? Hud.Ink.hover : .clear))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -930,9 +925,9 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color(white: 1, opacity: 0.04)))
-        .animation(reduceMotion ? nil : Hud.Motion.hover, value: selection)
+        .padding(3)
+        .background(Capsule().fill(Hud.Ink.field))
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: selection)
     }
 }
 
@@ -962,11 +957,11 @@ private struct HudPillBody: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .background(Capsule()
                 .fill(Color(white: 1, opacity: isOn ? 0.10 : (isHovering ? 0.06 : 0))))
             .contentShape(Rectangle())
             .onHover { isHovering = $0 }
-            .animation(Hud.Motion.hover, value: isHovering)
+            .hudTouch(hovering: isHovering, pressed: configuration.isPressed, gives: true)
     }
 }
 
@@ -1020,8 +1015,8 @@ struct HudAnnunciator<Value: Hashable>: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: selection)
-        .animation(reduceMotion ? nil : Hud.Motion.toggle, value: hovered)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: selection)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovered)
     }
 }
 
@@ -1168,7 +1163,7 @@ struct HudSegmentMeter: View {
             }
         }
         .frame(height: height)
-        .animation(Hud.Motion.change, value: progress)
+        .animation(Hud.Motion.move, value: progress)
     }
 }
 
@@ -1278,6 +1273,13 @@ enum HudFormat {
         let minutes = max(0, minutes)
         guard minutes >= 60 else { return "\(minutes)m" }
         return "\(minutes / 60)h\(HudSegmentArt.thinSpace)\(String(format: "%02d", minutes % 60))m"
+    }
+
+    /// A segment clock: "01:28", "1:02:09". Minutes keep two digits so the width holds.
+    static func stamp(_ interval: TimeInterval) -> String {
+        let total = max(0, Int(interval))
+        let hours = total / 3_600, minutes = (total % 3_600) / 60, seconds = total % 60
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, seconds) : String(format: "%02d:%02d", minutes, seconds)
     }
 
     static func elapsed(_ interval: TimeInterval) -> String {

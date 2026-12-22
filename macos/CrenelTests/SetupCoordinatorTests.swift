@@ -1,17 +1,6 @@
 import XCTest
 @testable import Crenel
 
-extension SetupCoordinator {
-    /// A coordinator over fake system state, for previews and render tests.
-    static func preview(_ grants: [SetupCapability: SetupGrant] = [.calendar: .granted, .microphone: .granted, .reminders: .blocked]) -> SetupCoordinator {
-        SetupCoordinator(system: SetupSystem(
-            grant: { grants[$0] ?? .notAsked },
-            request: { _ in },
-            open: { _ in }
-        ))
-    }
-}
-
 @MainActor
 private final class FakeSystem {
     var grants: [SetupCapability: SetupGrant] = [:]
@@ -34,18 +23,6 @@ private final class FakeSystem {
 
 @MainActor
 final class SetupCoordinatorTests: XCTestCase {
-    func testRequestAllPromptsEverySystemPromptInOrderThenOpensFirstManualPane() async {
-        let fake = FakeSystem()
-        fake.grants = [.microphone: .granted]
-        let setup = SetupCoordinator(system: fake.system)
-
-        await setup.requestAll()
-
-        XCTAssertEqual(fake.requested, [.calendar, .reminders, .notifications, .systemAudio, .accessibility])
-        XCTAssertEqual(setup.grant(for: .calendar), .granted)
-        XCTAssertFalse(setup.isRunningAll)
-    }
-
     func testRefusedPermissionOpensItsSettingsPaneInsteadOfPrompting() async {
         let fake = FakeSystem()
         fake.grants = [.calendar: .blocked]

@@ -35,7 +35,7 @@ struct NotchScreenshotButton: View {
                     .scaleEffect(showsSaved && !reduceMotion ? 1.12 : 1)
                 if showsSaved {
                     Text("Saved").hud(.meta, Hud.Ink.ok).fixedSize()
-                        .transition(.opacity)
+                        .transition(.hudFade)
                 } else if ear.count > 0 {
                     Text(verbatim: "\(ear.count)").hud(.meta, Hud.Ink.ink3).fixedSize()
                 }
@@ -46,7 +46,7 @@ struct NotchScreenshotButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6), value: showsSaved)
+        .animation(reduceMotion ? nil : Hud.Motion.move, value: showsSaved)
         .help(ear.failed ? "Allow Crenel in Screen Recording to take screenshots" : "Screenshot every screen into the transcript")
         .accessibilityLabel("Take screenshot")
         .anchorPreference(key: NotchPassThroughKey.self, value: .bounds) { [$0] }
@@ -111,6 +111,12 @@ struct NotchStripActions {
     var showReleaseNotes: (AppUpdateVersion) -> Void = { _ in }
     /// The screenshot glyph in the recording ear.
     var takeScreenshot: () -> Void = {}
+    /// Cancel esc while dictating.
+    var cancelDictation: () -> Void = {}
+    /// Write ↩ while dictating: stop listening and type.
+    var finishDictation: () -> Void = {}
+    /// Try again ↩ on "No speech detected".
+    var retryDictation: () -> Void = {}
 
     func joinStartingMeeting(_ meeting: Meeting) {
         guard let url = meeting.meetingURL, joinMeeting(url) else { return }
@@ -148,23 +154,21 @@ struct NotchClosedView: View {
             } else if state.isStrip {
                 VStack(spacing: 0) {
                     ears(totalWidth: Hud.Notch.stripWidth)
-                    Group {
-                        if let liveText {
-                            NotchLiveDictation(text: liveText, level: level)
-                        } else {
-                            NotchStripLine(scanning: isWorking) { strip }
-                        }
+                    if let liveText {
+                        NotchLiveDictation(text: liveText) { dictationButtons }
+                    } else {
+                        NotchStripLine(scanning: isWorking) { strip }
                     }
-                    .padding(.horizontal, Hud.Notch.stripInset)
-                    .padding(.bottom, Hud.Notch.stripBottom)
                 }
                 .frame(width: Hud.Notch.stripWidth)
-                .animation(reduceMotion ? nil : Hud.Motion.shape, value: liveText != nil)
+                .animation(reduceMotion ? nil : Hud.Motion.move, value: liveText != nil)
             } else {
-                ears(totalWidth: nil)
+                ears(totalWidth: metrics.hasPhysicalNotch ? Hud.Notch.earsWidth : Hud.Notch.flatEarsWidth)
             }
         }
         .crenelNotchClosedTraits(state.traits(now: now))
+        .environment(\.hudRelief, true)
+        .notchSurface(showsEars && state.isStrip || state.surface.tone.signals ? state.surface : nil)
     }
 
     private func ears(totalWidth: CGFloat?) -> some View {
@@ -192,77 +196,94 @@ struct NotchClosedView: View {
         switch state {
         case .idle:
             EmptyView()
-        case .standby, .tasks, .updatePending:
-            HudMark().accessibilityHidden(true)
+        case .standby(.nextEvent(let meeting)):
+            icon(meeting.notchGlyph).help(meeting.title)
+            title(meeting.title)
+        case .standby, .updatePending:
+            HudMark(width: 21).accessibilityHidden(true)
+        case .tasks:
+            icon(.queue)
+            word(String(localized: "Tasks"))
         case .updating(let progress):
-            HudIcon(.download, size: 14)
-                .foregroundStyle(progress == nil ? Hud.Ink.ok : Hud.Ink.ink2)
-                .hudLoop(progress == nil ? .breathe : .steady)
-            word(progress == nil ? String(localized: "Preparing") : String(localized: "Update"), lit: false)
+            icon(.download)
+            word(progress == nil ? String(localized: "Preparing") : String(localized: "Update"))
         case .updateReady:
-            HudLamp(.teal, form: .dot)
-            word(String(localized: "Update ready"), lit: true)
+            icon(.download)
+            word(String(localized: "Crenel"))
         case .restarting:
-            HudMark().accessibilityHidden(true)
-            word(String(localized: "Restarting"), lit: true)
+            HudMark(width: 21).accessibilityHidden(true)
+            word(String(localized: "Restarting"))
         case .updated:
-            HudMark().accessibilityHidden(true)
-            word(String(localized: "Updated"), lit: true)
+            HudMark(width: 21).accessibilityHidden(true)
         case .meeting(let agenda):
-            let ear = NotchMeetingEar(agenda, now: now)
-            switch ear.kind {
-            case .urgent:
-                HudTelltale(agenda.item.notchGlyph, .amber, size: 14)
-                title(agenda.item.title, lit: true)
-            case .live:
-                HudLamp(.amber, form: .dot)
-                title(agenda.item.title, lit: true)
-            case .later, .hour, .otherDay:
-                HudIcon(agenda.item.notchGlyph, size: 14).foregroundStyle(Hud.Ink.ink3)
-                title(agenda.item.title, lit: false)
-            }
+            icon(NotchMeetingEar(agenda, now: now).kind == .live ? .clock : agenda.item.notchGlyph)
+                .help(agenda.item.title)
+            title(agenda.item.title)
         case .meetingStarting(let meeting):
-            HudTelltale(meeting.notchGlyph, .amber, size: 14)
-            title(meeting.title, lit: true)
+            icon(meeting.notchGlyph)
+            title(meeting.title)
         case .callDetected(let clientID, _):
-            HudTelltale(.video, .amber, size: 14)
-            title(NotchClosedText.clientName(clientID), lit: true)
-        case .recording(let recording, _):
-            if isPaused {
-                HudIcon(.pause, size: 14).foregroundStyle(Hud.Ink.signal)
-            } else {
-                HudLamp(inputWarning ? .amber : .red, form: .dot, loop: .pulse)
+            icon(.video)
+            word(NotchClosedText.clientName(clientID))
+        case .recording(let recording, let prompt):
+            switch prompt {
+            case .ended, .autoStop:
+                icon(.video)
+                word(prompt == .ended ? String(localized: "Call") : String(localized: "Call ended"))
+            case .updateWaiting:
+                icon(.download)
+                word(String(localized: "Update"))
+            case nil:
+                if isPaused {
+                    icon(.pause)
+                    word(String(localized: "Paused"))
+                } else if inputWarning {
+                    HudStatusShape(.err, size: HudStatusShape.ear)
+                    word(String(localized: "Recording"))
+                } else {
+                    HudLamp(.red, loop: .pulse)
+                    clock(since: recording.startedAt)
+                }
             }
-            HudSegmentDigits(HudFormat.elapsed(now.timeIntervalSince(recording.startedAt)), height: 13)
-        case .processing(let stage):
-            HudIcon(.transcript, size: 14).foregroundStyle(Hud.Ink.ink2).hudLoop(.breathe)
-            word(stage.shortTitle, lit: false)
+        case .processing:
+            HudBusy()
+            word(String(localized: "Processing"))
         case .focus(let task):
-            HudStateMark(state: .inProgress, size: 14)
-            title(task.title, lit: true)
-        case .dictationListening:
-            HudTelltale(.mic, .white, size: 14)
-            word(String(localized: "Listening"), lit: true)
-        case .dictationWorking:
-            HudIcon(.mic, size: 14).foregroundStyle(Hud.Ink.ink2).hudLoop(.breathe)
-            word(String(localized: "Writing"), lit: false)
-        case .dictationInserted(let summary):
-            HudIcon(.mic, size: 14).foregroundStyle(Hud.Ink.ink2)
-            word(summary.earWord, lit: false)
-        case .dictationFailed(let failure):
-            let words = NotchClosedText.dictationFailure(failure)
-            if words.accessWord != nil || failure == .microphoneUnavailable {
-                HudTelltale(.mic, .red, paren: true)
+            icon(.queue)
+            title(task.title)
+        case .dictationListening, .dictationWorking, .dictationInserted, .dictationFailed:
+            if case .dictationInserted(let summary) = state, summary.delivery == .taskCreated {
+                icon(.queue)
+                word(String(localized: "Task added"))
             } else {
-                HudIcon(.mic, size: 14).foregroundStyle(Hud.Ink.ink2)
+                icon(.mic)
+                word(String(localized: "Dictation"))
             }
-            word(words.reason, lit: true)
-        case .ready(let meeting, _):
-            HudIcon(.transcript, size: 14).foregroundStyle(Hud.Ink.ink1)
-            title(meeting?.title ?? String(localized: "Meeting"), lit: true)
+        case .ready:
+            icon(.transcript)
+            word(String(localized: "Finished"))
+        case .readyQuiet:
+            HudLamp(.teal)
+            word(String(localized: "Note ready"))
+        case .agentReading:
+            icon(.transcript)
+            word(String(localized: "Reading"))
+        case .waiting(_, let since):
+            if let since {
+                HudLamp(.red, loop: .pulse)
+                clock(since: since)
+            } else {
+                HudMark(width: 21).accessibilityHidden(true)
+                word(verbatim: "Crenel")
+            }
+        case .setupReady:
+            HudMark(width: 21).accessibilityHidden(true)
+        case .notice(let notice):
+            if let glyph = notice.glyph { icon(glyph) } else { HudMark(width: 21).accessibilityHidden(true) }
+            title(notice.title)
         case .failed(let failure, let meetingTitle, _):
-            HudStatusShape(.err, size: HudStatusShape.ear)
-            title(meetingTitle ?? failure.title, lit: true)
+            icon(.transcript)
+            title(meetingTitle ?? failure.title)
         }
     }
 
@@ -274,86 +295,122 @@ struct NotchClosedView: View {
         case .idle:
             EmptyView()
         case .standby(.nextEvent(let meeting)):
-            Text(NotchClosedText.dayWord(meeting.startDate)).hud(.meta).fixedSize()
-            HudSegmentDigits(HudFormat.clock(meeting.startDate), height: 13, color: Hud.Ink.ink2)
+            timeLeft(until: meeting.startDate)
         case .updating(let progress):
             if let progress {
-                HudReadout("\(Int((progress * 100).rounded(.down)))", unit: "%", cells: 2)
+                number("\(Int((progress * 100).rounded(.down)))", "%")
             } else {
                 HudBusy()
             }
-        case .updateReady(let version), .updated(let version):
-            HudSegmentDigits(version.shortVersion, height: 13, color: Hud.Ink.ok)
+        case .updateReady(let version):
+            word(verbatim: version.shortVersion)
+        case .updated(let version):
+            word(String(localized: "Version \(version.shortVersion)"))
         case .updatePending:
-            HudLamp(.teal, form: .dot)
-            Text("Update").hud(.meta).fixedSize()
+            HudLamp(.teal)
+            word(String(localized: "Update"))
         case .restarting:
             HudBusy()
         case .standby(.dictationKey(let key)):
-            HudIcon(.mic, size: 14).foregroundStyle(Hud.Ink.ink3)
-            Text(verbatim: key).hud(.meta, Hud.Ink.ink2).fixedSize()
+            icon(.mic)
+            word(verbatim: key)
         case .meeting(let agenda):
             let ear = NotchMeetingEar(agenda, now: now)
             switch ear.kind {
-            case .later:
-                // Today: how long is left, not when it starts.
-                HudSegmentDigits(HudFormat.remaining(minutes: ear.minutes), height: 13)
-                    .accessibilityLabel("Starts in \(ear.minutes / 60) hours \(ear.minutes % 60) minutes")
-            case .otherDay:
-                Text(NotchClosedText.dayWord(agenda.item.startDate)).hud(.meta).fixedSize()
-                HudSegmentDigits(HudFormat.clock(agenda.item.startDate), height: 13, color: Hud.Ink.ink2)
-            case .hour:
-                HudReadout("\(ear.minutes)", unit: "min", cells: 2)
-            case .urgent:
-                HudReadout("\(ear.minutes)", unit: "min", cells: 2, color: Hud.Ink.signal)
+            case .later, .otherDay:
+                timeLeft(until: agenda.item.startDate)
+            case .hour, .urgent:
+                number(String(format: "%02d", ear.minutes), String(localized: "min"))
             case .live:
-                HudReadout("\(ear.minutes)", unit: "left", cells: 2, color: Hud.Ink.signal)
+                number(String(format: "%02d", ear.minutes), String(localized: "min left"))
             }
         case .meetingStarting(let meeting):
-            let minutes = max(0, Int((meeting.startDate.timeIntervalSince(now) / 60).rounded(.up)))
-            HudReadout("\(minutes)", unit: "min", cells: 2, color: Hud.Ink.signal)
-        case .callDetected:
-            HudLamp(.amber, loop: .blink)
-            word(String(localized: "On a call"), lit: true)
+            number(String(format: "%02d", max(0, Int((meeting.startDate.timeIntervalSince(now) / 60).rounded(.up)))),
+                   String(localized: "min"))
+        case .callDetected(_, let meetingTitle):
+            if let meetingTitle { title(meetingTitle) } else { word(String(localized: "On a call")) }
         case .recording(let recording, let prompt):
-            if let screenshot, prompt == nil, !isPaused {
-                NotchScreenshotButton(ear: screenshot, now: now, action: actions.takeScreenshot)
+            switch prompt {
+            case .autoStop(let deadline):
+                number(String(format: "%02d", max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))), String(localized: "s"))
+                    .accessibilityLabel("Recording stops soon")
+            case .ended, .updateWaiting:
+                clock(since: recording.startedAt)
+            case nil:
+                if isPaused {
+                    clock(since: recording.startedAt)
+                } else if inputWarning {
+                    icon(.mic)
+                    word(String(localized: "Check audio"))
+                } else {
+                    if recording.microphoneState == .closed {
+                        HudIcon(.micOff, size: 14).foregroundStyle(Hud.Ink.ink3)
+                    }
+                    NotchEarMeter(level: level)
+                }
+                if let screenshot {
+                    NotchScreenshotButton(ear: screenshot, now: now, action: actions.takeScreenshot)
+                        .disabled(isPaused)
+                }
             }
-            switch isPaused ? MeetingMicrophoneState.closed : recording.microphoneState {
-            case .open:
-                EmptyView()
-            case .closed:
-                HudIcon(.micOff, size: 14).foregroundStyle(Hud.Ink.ink3)
-            case .unknown:
-                HudTelltale(.mic, .amber, paren: true)
-                    .help("Mute state unknown")
-            }
-            HudLadder(level: level, quiet: prompt != nil)
-        case .processing(let stage):
-            HudCells(states: Self.cells(count: 4, current: stage.stepIndex))
+        case .processing(let stage, let uploads):
+            number("\(stage.percent(uploads: uploads))", "%")
         case .focus(let task):
             let value = NotchClosedText.focusValue(now.timeIntervalSince(task.startedAt ?? now))
-            HudReadout(value.digits, unit: LocalizedStringKey(value.unit), cells: 2)
+            number(value.digits, value.unit)
         case .tasks(let count):
-            HudReadout("\(count)", unit: count == 1 ? "task" : "tasks", cells: 2)
+            number(String(format: "%02d", count), String(localized: "open"))
         case .dictationListening:
-            HudLadder(level: level)
-        case .dictationWorking(let step, _):
-            HudCells(states: Self.cells(count: 3, current: step))
+            NotchEarMeter(level: level, width: 86)
+        case .dictationWorking:
+            HudBusy()
         case .dictationInserted(let summary):
-            if let destination = summary.destinationWord(fallback: targetAppName) {
-                HudLamp(.teal)
-                word(destination, lit: true)
-            }
+            word(summary.destinationWord(fallback: targetAppName) ?? summary.earWord)
         case .dictationFailed(let failure):
-            if let accessWord = NotchClosedText.dictationFailure(failure).accessWord {
-                HudStatusWord(.off(blocking: true), accessWord, color: Hud.Ink.ink1).fixedSize()
-            }
-        case .ready:
-            HudLamp(.teal)
-            word(String(localized: "Ready"), lit: true)
+            if let accessWord = NotchClosedText.dictationFailure(failure).accessWord { word(accessWord) }
+        case .ready(let meeting, _):
+            if let meeting { digits(HudFormat.elapsed(meeting.endedAt.timeIntervalSince(meeting.startedAt))) }
+        case .readyQuiet(let meeting):
+            digits(HudFormat.elapsed(meeting.endedAt.timeIntervalSince(meeting.startedAt)))
+        case .agentReading:
+            HudLamp(.white, loop: .breathe)
+            word(verbatim: "MCP")
+        case .waiting(let wait, _):
+            icon(.wait)
+            word(wait.inSettings ? String(localized: "Waiting for Settings") : String(localized: "Waiting for permission"))
+        case .setupReady:
+            HudLamp(.teal).notchSignalTarget()
+            word(String(localized: "Ready"))
+        case .notice(let notice):
+            if let detail = notice.detail { word(detail) }
         case .failed:
-            word(String(localized: "Failed"), lit: true)
+            word(String(localized: "Failed"))
+        }
+    }
+
+    private func icon(_ glyph: HudGlyph) -> some View {
+        HudIcon(glyph, size: 16, solid: glyph.hasSolid).foregroundStyle(isQuiet ? Hud.Ink.earDim : Hud.Ink.ink2)
+    }
+
+    private func digits(_ text: String) -> some View {
+        HudSegmentDigits(text, height: 13, color: isQuiet ? Hud.Ink.ear : Hud.Ink.signal, glows: !isQuiet)
+    }
+
+    private func clock(since start: Date) -> some View {
+        digits(HudFormat.stamp(now.timeIntervalSince(start)))
+    }
+
+    /// Every meeting ahead says how long is left, never its clock time: "42 min", "3 h 05 min", "2 d 4 h".
+    private func timeLeft(until start: Date) -> some View {
+        HStack(spacing: 6) {
+            ForEach(NotchClosedText.timeLeft(until: start, now: now), id: \.unit) { number($0.value, $0.unit) }
+        }
+    }
+
+    private func number(_ value: String, _ unit: String) -> some View {
+        HStack(spacing: 6) {
+            digits(value)
+            Text(verbatim: unit).font(.system(size: 11)).foregroundStyle(isQuiet ? Hud.Ink.earDim : Hud.Ink.ink2).fixedSize()
         }
     }
 
@@ -363,138 +420,135 @@ struct NotchClosedView: View {
     private var strip: some View {
         switch state {
         case .meetingStarting(let meeting):
+            HudStatusShape(.warn)
             sentence(String(localized: "Starting now"), meta: NotchClosedText.venue(meeting))
-            Spacer(minLength: 0)
-            NotchStripKey("Later", key: "esc", size: .small) { actions.dismissStartingMeeting(meeting) }
-                .keyboardShortcut(.cancelAction)
-            NotchStripKey("Join", key: "↩", kind: .primary, size: .small) {
-                actions.joinStartingMeeting(meeting)
-            }
-            .keyboardShortcut(.defaultAction)
+            key("Later", "esc") { actions.dismissStartingMeeting(meeting) }
+            key("Join", "↩", primary: true) { actions.joinStartingMeeting(meeting) }
 
-        case .callDetected(_, let title):
-            sentence(String(localized: "Record this call?"), meta: title)
-            Spacer(minLength: 0)
-            NotchStripKey("Not now", key: "esc", size: .small, action: actions.dismissPrompt)
-                .keyboardShortcut(.cancelAction)
-            NotchStripKey("Record", lamp: .red, key: "↩", kind: .primary, size: .small, action: actions.startRecording)
-                .keyboardShortcut(.defaultAction)
+        case .callDetected:
+            HudStatusShape(.warn)
+            sentence(String(localized: "Record this call?"))
+            key("Not now", "esc", run: actions.dismissPrompt)
+            key("Record", "⌘R", primary: true, run: actions.startRecording)
 
         case .recording(_, .updateWaiting):
-            sentence(String(localized: "Update installs after this call"), meta: nil)
-            Spacer(minLength: 0)
-            NotchStripKey("OK", key: "esc", size: .small, action: actions.acknowledgeUpdateDuringRecording)
-                .keyboardShortcut(.cancelAction)
+            HudStatusShape(.wait)
+            sentence(String(localized: "Update installs after this call"))
+            key("OK", "esc", run: actions.acknowledgeUpdateDuringRecording)
 
         case .updateReady(let version):
-            sentence(String(localized: "Crenel \(version.shortVersion) is ready"),
-                     meta: version.releaseNotesURL == nil ? nil : String(localized: "What’s new"))
-            Spacer(minLength: 0)
-            NotchStripKey("Later", key: "esc", size: .small, action: actions.dismissUpdateReady)
-                .keyboardShortcut(.cancelAction)
-            NotchStripKey("Restart", key: "↩", kind: .primary, size: .small, action: actions.restartToUpdate)
-                .keyboardShortcut(.defaultAction)
+            HudLamp(.teal)
+            sentence(String(localized: "Crenel \(version.shortVersion) is ready"))
+            key("Later", "esc", run: actions.dismissUpdateReady)
+            key("Restart", "↩", primary: true, run: actions.restartToUpdate)
 
         case .updated(let version):
-            HudLamp(.teal, fires: true)
-            sentence(String(localized: "You’re on Crenel \(version.shortVersion)"),
+            HudLamp(.teal).notchSignalTarget()
+            sentence(String(localized: "Crenel is up to date"),
                      meta: version.changeCount.map { $0 == 1 ? String(localized: "1 change") : String(localized: "\($0) changes") })
-            Spacer(minLength: 0)
             if version.releaseNotesURL != nil {
-                NotchStripKey("What’s new", key: "↩", kind: .primary, size: .small) { actions.showReleaseNotes(version) }
-                    .keyboardShortcut(.defaultAction)
+                key("What’s new", "↩") { actions.showReleaseNotes(version) }
             }
 
         case .recording(_, .ended):
-            sentence(String(localized: "The call seems to have ended"), meta: nil)
-            Spacer(minLength: 0)
+            HudStatusShape(.warn)
+            sentence(String(localized: "Stop recording?"))
             recordingEndButtons
 
-        case .recording(_, .autoStop(let deadline)):
-            let seconds = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
-            sentence(String(localized: "Call ended"), meta: String(localized: "stops in"))
-            HudReadout("\(seconds)", unit: "s", cells: 2, color: Hud.Ink.live)
-                .accessibilityLabel("Recording stops in \(seconds) seconds")
-            Spacer(minLength: 0)
+        case .recording(_, .autoStop):
+            HudStatusShape(.warn)
+            sentence(String(localized: "Recording will stop"))
             recordingEndButtons
 
         case .dictationListening(let text):
+            HudLamp(.white)
             NotchStreamText(text: text, showsCaret: true)
-            destination
+            dictationButtons
 
         case .dictationWorking(_, let text):
-            NotchStreamText(text: text, showsCaret: false, dimmed: true)
-            destination
+            HudBusy()
+            NotchStreamText(text: text.isEmpty ? String(localized: "Writing at the cursor") : text, showsCaret: false, dimmed: true)
+            key("Cancel", "esc", run: actions.cancelDictation)
 
         case .dictationInserted(let summary):
-            NotchStreamText(text: summary.text, showsCaret: false)
-                .padding(.trailing, summary.canUndo ? 0 : 8)
-            if summary.canUndo {
-                NotchStripKey("Undo", key: "⌘Z", size: .small, action: actions.undoDictation)
-                    .keyboardShortcut("z", modifiers: .command)
-            }
+            HudLamp(.teal).notchSignalTarget()
+            sentence(summary.text)
+            if summary.canUndo { key("Undo", "⌘Z", run: actions.undoDictation) }
 
         case .dictationFailed(let failure):
             let words = NotchClosedText.dictationFailure(failure)
-            sentence(words.sentence, meta: nil)
-            Spacer(minLength: 0)
+            HudStatusShape(words.accessWord != nil || failure == .secureTextField ? .off : .warn)
+            sentence(words.sentence)
             switch words.fix {
             case .settings:
-                NotchStripKey("Settings", glyph: .sliders, size: .small, action: actions.openSettings)
+                key("Close", "esc", run: actions.cancelDictation)
+                key("Settings", "↩", primary: true, run: actions.openSettings)
             case .allowAccess:
-                NotchStripKey("Allow", kind: .primary, size: .small) { actions.allowDictationAccess(failure) }
+                key("Close", "esc", run: actions.cancelDictation)
+                key("Allow", "↩", primary: true) { actions.allowDictationAccess(failure) }
             case .downloadModel:
-                NotchStripKey("Download", size: .small, action: actions.downloadSpeechModel)
+                key("Download", "↩", primary: true, run: actions.downloadSpeechModel)
             case .none:
-                EmptyView()
+                key("Close", "esc", run: actions.cancelDictation)
+                if failure == .noSpeechDetected || failure == .tooShort {
+                    key("Try again", "↩", primary: true, run: actions.retryDictation)
+                }
             }
 
-        case .ready(let meeting, let actionItems):
-            sentence(NotchClosedText.readySentence(actionItems: actionItems), meta: meeting.map(NotchClosedText.duration))
-            Spacer(minLength: 0)
-            NotchStripKey("Later", key: "esc", size: .small, action: actions.dismissResult)
-                .keyboardShortcut(.cancelAction)
+        case .ready(let meeting, _):
+            HudLamp(.teal).notchSignalTarget()
+            // Without a summary there is no note yet, only the words.
+            let word = meeting?.summaryNeedsAttention == true ? String(localized: "Transcript ready") : String(localized: "Note ready")
+            sentence(meeting.map { "\($0.title) · \(word)" } ?? word)
+            key("Later", "esc", run: actions.dismissResult)
             if let meeting {
-                NotchStripKey("Open", key: "↩", kind: .primary, size: .small) { actions.openStoredMeeting(meeting) }
-                    .keyboardShortcut(.defaultAction)
+                key("Open note", "↩", primary: true) { actions.openStoredMeeting(meeting) }
             }
 
         case .failed(let failure, let meetingTitle, let audioSaved):
+            HudStatusShape(.err).notchSignalTarget()
             // The ear already carries the failure's title when there is no meeting.
             sentence(meetingTitle == nil ? failure.message : failure.title,
                      meta: audioSaved ? String(localized: "audio is saved") : nil)
-            Spacer(minLength: 0)
-            if failure.recoveryAction == .openSystemSettings {
-                NotchStripKey("Settings", glyph: .sliders, size: .small) { actions.recoverFromFailure(failure) }
-            } else if failure.isRetryable {
-                NotchStripKey("Retry", key: "↩", kind: .primary, size: .small) { actions.recoverFromFailure(failure) }
-                    .keyboardShortcut(.defaultAction)
-            } else {
-                NotchStripKey(failure.recoveryButtonTitle, key: "↩", kind: .primary, size: .small) {
-                    actions.recoverFromFailure(failure)
-                }
-                .keyboardShortcut(.defaultAction)
+            key("Close", "esc", run: actions.dismissResult)
+            key(failure.recoveryAction == .openSystemSettings ? "Settings" : failure.isRetryable ? "Try again" : failure.recoveryButtonTitle,
+                "↩", primary: true) { actions.recoverFromFailure(failure) }
+
+        case .notice(let notice):
+            if let status = notice.status { HudStatusShape(status) } else { HudLamp(.teal).notchSignalTarget() }
+            sentence(notice.sentence)
+            ForEach(Array(notice.answers.enumerated()), id: \.offset) { _, answer in
+                key(answer.title, answer.key, primary: answer.isPrimary, run: answer.run)
             }
 
-        case .idle, .standby, .meeting, .recording(_, nil), .processing, .focus, .tasks,
-             .updating, .updatePending, .restarting:
+        case .idle, .standby, .meeting, .recording(_, nil), .processing, .focus, .tasks, .updating, .updatePending,
+             .restarting, .readyQuiet, .agentReading, .waiting, .setupReady:
             EmptyView()
         }
     }
 
     @ViewBuilder
     private var recordingEndButtons: some View {
-        NotchStripKey("Keep", key: "esc", size: .small, action: actions.continueRecording)
-            .keyboardShortcut(.cancelAction)
-        NotchStripKey("Stop", glyph: .stop, key: "↩", kind: .primary, size: .small, action: actions.confirmMeetingEnded)
-            .keyboardShortcut(.defaultAction)
+        key("Keep recording", "esc", run: actions.continueRecording)
+        key("Stop", "⌘.", primary: true, run: actions.confirmMeetingEnded)
     }
 
-    /// Where the dictated words are going.
     @ViewBuilder
-    private var destination: some View {
-        if let targetAppName, !targetAppName.isEmpty {
-            Text(targetAppName).hud(.meta).lineLimit(1).fixedSize().padding(.trailing, 8)
+    private var dictationButtons: some View {
+        key("Cancel", "esc", run: actions.cancelDictation)
+        key("Write", "↩", primary: true, run: actions.finishDictation)
+    }
+
+    /// One key of the strip, with the shortcut it prints.
+    @ViewBuilder
+    private func key(_ title: String, _ shortcut: String?, primary: Bool = false, run: @escaping () -> Void) -> some View {
+        let button = NotchStripKey(title, key: shortcut, kind: primary ? .primary : .secondary, size: .small, action: run)
+        switch shortcut {
+        case "esc": button.keyboardShortcut(.cancelAction)
+        case "↩": button.keyboardShortcut(.defaultAction)
+        case let shortcut? where shortcut.hasPrefix("⌘"):
+            button.keyboardShortcut(KeyEquivalent(Character(shortcut.dropFirst().lowercased())), modifiers: .command)
+        default: button
         }
     }
 
@@ -503,7 +557,7 @@ struct NotchClosedView: View {
     /// Listening with more words than one line holds: the strip grows into the live size.
     private var liveText: String? {
         guard case .dictationListening(let text) = state,
-              NotchLiveDictation.needsLiveSize(text) else { return nil }
+              NotchLiveText.needsLiveSize(text) else { return nil }
         return text
     }
 
@@ -512,27 +566,49 @@ struct NotchClosedView: View {
         return false
     }
 
-    /// A title in the left ear: at most 118 pt, truncated.
-    private func title(_ text: String, lit: Bool) -> some View {
-        Text(text)
-            .hud(.label, lit ? Hud.Ink.ink1 : Hud.Ink.ink2)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: Hud.Notch.earTitleMax, alignment: .leading)
-            .layoutPriority(-1)
+    /// Only a strip asks for something and gets colour and bright ink.
+    private var isQuiet: Bool { !state.isStrip }
+
+    /// A title in the left ear. A long one has no dots: it runs on to the camera and fades
+    /// as if it went under it.
+    private func title(_ text: String) -> some View {
+        let line = Text(verbatim: text)
+            .font(.system(size: 12)).foregroundStyle(isQuiet ? Hud.Ink.ear : Hud.Ink.ink1)
+            .lineLimit(1).fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            line.padding(.trailing, Hud.Notch.earInnerPadding)
+            Color.clear.frame(height: 16)
+                .overlay(alignment: .leading) { line }
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.62), location: 0.35),
+                                               .init(color: .black.opacity(0.18), location: 0.7), .init(color: .clear, location: 1)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 44)
+                    }
+                }
+        }
+        .padding(.trailing, -Hud.Notch.earInnerPadding)
+        .layoutPriority(-1)
     }
 
     /// A short fixed word in an ear.
-    private func word(_ text: String, lit: Bool) -> some View {
-        Text(text).hud(.label, lit ? Hud.Ink.ink1 : Hud.Ink.ink2).lineLimit(1).fixedSize()
+    private func word(_ text: String) -> some View {
+        Text(verbatim: text).font(.system(size: 12)).foregroundStyle(isQuiet ? Hud.Ink.earDim : Hud.Ink.ink2).lineLimit(1).fixedSize()
     }
 
-    @ViewBuilder
-    private func sentence(_ text: String, meta: String?) -> some View {
-        Text(text).hud(.body, Hud.Ink.ink1).lineLimit(1).layoutPriority(1)
-        if let meta, !meta.isEmpty {
-            Text(meta).hud(.meta).lineLimit(1).layoutPriority(-1)
+    private func word(verbatim text: String) -> some View { word(text) }
+
+    /// The strip's sentence; it gives way before the buttons do.
+    private func sentence(_ text: String, meta: String? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: text).font(.system(size: 13, weight: .medium)).foregroundStyle(Hud.Ink.ink1).lineLimit(1)
+            if let meta, !meta.isEmpty {
+                Text(verbatim: meta).hud(.meta).lineLimit(1).layoutPriority(-1)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Station cells: passed ones dim, the live one blinks, the rest ghosts.
@@ -544,7 +620,8 @@ struct NotchClosedView: View {
         switch state {
         case .idle: ""
         case .standby(.nextEvent(let meeting)):
-            "Next: \(meeting.title), \(NotchClosedText.dayWord(meeting.startDate)) \(HudFormat.clock(meeting.startDate))"
+            "Next: \(meeting.title), \(NotchClosedText.dayWord(meeting.startDate)) \(HudFormat.clock(meeting.startDate)), in "
+                + NotchClosedText.timeLeft(until: meeting.startDate, now: now).map { "\($0.value) \($0.unit)" }.joined(separator: " ")
         case .standby(.dictationKey(let key)): "Hold \(key) to dictate"
         case .updating(let progress):
             progress.map { "Downloading update, \(Int($0 * 100)) percent" } ?? "Preparing update"
@@ -558,7 +635,7 @@ struct NotchClosedView: View {
         case .recording(let recording, _):
             isPaused ? "Recording paused" : NotchAccessibilityContract.recordingDurationLabel(HudFormat.elapsed(now.timeIntervalSince(recording.startedAt)))
                 + ". " + NotchAccessibilityContract.microphoneGateLabel(recording.microphoneState)
-        case .processing(let stage): "Processing: \(stage.shortTitle)"
+        case .processing(let stage, _): "Processing: \(stage.shortTitle)"
         case .focus(let task): "Working on \(task.title)"
         case .tasks(let count): "\(count) open tasks"
         case .dictationListening: "Dictation listening"
@@ -566,7 +643,13 @@ struct NotchClosedView: View {
         case .dictationInserted(let summary): summary.message
         case .dictationFailed(let failure): failure.message
         case .ready(let meeting, let actionItems):
-            "\(meeting?.title ?? "Meeting"), \(NotchClosedText.readySentence(actionItems: actionItems).lowercased())"
+            meeting?.summaryNeedsAttention == true ? "\(meeting?.title ?? "Meeting"), transcript ready"
+                : "\(meeting?.title ?? "Meeting"), \(NotchClosedText.readySentence(actionItems: actionItems).lowercased())"
+        case .readyQuiet(let meeting): "\(meeting.title), note ready"
+        case .agentReading: "An agent is reading your meetings"
+        case .waiting(let wait, _): wait.inSettings ? "Waiting for System Settings" : "Waiting for permission"
+        case .setupReady: "Crenel is ready"
+        case .notice(let notice): notice.sentence
         case .failed(let failure, let title, _): "\(title ?? failure.title), failed"
         }
     }
@@ -596,55 +679,56 @@ struct NotchStripKey: View {
     }
 }
 
-/// The one line under the ears (`.strip`): 38 pt, radius 12, a sentence on the left and
-/// the buttons at the trailing edge.
+/// The one line under the ears: a status shape, a sentence, and the buttons at the
+/// trailing edge. It sits straight on the notch, without a field behind it.
 struct NotchStripLine<Content: View>: View {
     /// A scanner sweeps the line while its text is being worked on.
     var scanning = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(spacing: 10) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .hudStrip()
+        HStack(spacing: 6) { content }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
+            .frame(height: Hud.Notch.stripHeight)
             .hudScanner(scanning, radius: Hud.Notch.stripRadius)
     }
 }
 
-/// The live size of dictation: between the strip and the open panel. The orb breathes
-/// with the voice on the left; the transcript runs up to three lines, newest at the
-/// bottom, the oldest words leaving at the top.
-struct NotchLiveDictation: View {
+/// Dictation with more words than one line holds: up to three lines, newest at the bottom,
+/// the oldest words leaving at the top.
+struct NotchLiveDictation<Buttons: View>: View {
     let text: String
-    var level: Double = 0
+    @ViewBuilder var buttons: Buttons
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 9) {
+                HudLamp(.white).padding(.top, 6)
+                Text("\(NotchLiveText.tail(text)) \(Text(verbatim: "▏").foregroundStyle(Hud.Ink.ink2))")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(Hud.Ink.ink1)
+                    .lineLimit(NotchLiveText.maxLines)
+                    .truncationMode(.head)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .bottomLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 6) { Spacer(minLength: 0); buttons }
+        }
+        .padding(.horizontal, 14).padding(.top, 5).padding(.bottom, 10)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(text)
+    }
+}
+
+enum NotchLiveText {
     static let maxLines = 3
     /// About what one strip line holds beside the destination app.
     static let oneLineCharacters = 46
 
     static func needsLiveSize(_ text: String) -> Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).count > oneLineCharacters
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            CrenelOrb(top: .white, bottom: Hud.Ink.ink3, level: level, density: 12)
-                .frame(width: 30, height: 30)
-                .clipShape(Circle())
-                .background(Circle().fill(Hud.Ink.field))
-            Text("\(Self.tail(text)) \(Text(verbatim: "▏").foregroundStyle(Hud.Ink.ink2))")
-                .hud(.body, Hud.Ink.ink1)
-                .lineLimit(Self.maxLines)
-                .truncationMode(.head)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .bottomLeading)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.leading, 10).padding(.trailing, 10).padding(.vertical, 9)
-        .frame(minHeight: Hud.Notch.stripHeight)
-        .background(RoundedRectangle(cornerRadius: Hud.Notch.stripRadius, style: .continuous).fill(Hud.Ink.field))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
     }
 
     /// The last words that fit in three lines: whole words, so the head never starts mid-word.
@@ -669,25 +753,36 @@ struct NotchStreamText: View {
         // The row keeps its width; the words overflow to the left and are clipped there.
         Color.clear
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .trailing) {
-                HStack(alignment: .center, spacing: 3) {
-                    Text(text)
-                        .hud(.body, dimmed ? Hud.Ink.ink3 : Hud.Ink.ink1)
-                        .lineLimit(1)
-                        .fixedSize()
-                    if showsCaret { HudCaret() }
+            .overlay {
+                // Short text starts at the left; once it is longer than the line the
+                // newest words stay in view and the oldest fade out.
+                ViewThatFits(in: .horizontal) {
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear
+                        .overlay(alignment: .trailing) { words }
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
                 }
             }
-            .clipped()
-            .mask(
-                LinearGradient(
-                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
+    }
+
+    private var words: some View {
+        HStack(alignment: .center, spacing: 3) {
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(dimmed ? Hud.Ink.ink3 : Hud.Ink.ink1)
+                .lineLimit(1)
+                .fixedSize()
+            if showsCaret { HudCaret() }
+        }
     }
 }
 

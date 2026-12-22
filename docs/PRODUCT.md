@@ -1,0 +1,169 @@
+# Crenel ürün tanımı
+
+Bu dosya Crenel'in bugün ne olduğunu ve hangi kurallarla çalıştığını anlatır. Yapılacak işler [ROADMAP.md](ROADMAP.md) dosyasında, teknik sınırlar [ARCHITECTURE.md](../ARCHITECTURE.md) dosyasında, görsel dil [DESIGN.md](DESIGN.md) ve [design/MAC-DIRECTION.md](design/MAC-DIRECTION.md) dosyalarındadır. Bir davranış değişince bu dosya da güncellenir.
+
+## Crenel nedir
+
+Crenel, MacBook notch'unda çalışan açık kaynak bir macOS asistanıdır. Takvim, dikte, toplantı kaydı, transkript, özet ve görevler aynı yüzeyde durur. Adı, sur dişleri arasındaki çentikten gelir.
+
+Kimin için: gün içinde çok toplantıya giren, çok yazan ve işini Apple uygulamalarıyla (Takvim, Hatırlatıcılar) yürüten Mac kullanıcıları için. Türkçe ve İngilizce kullanım birlikte düşünülür.
+
+Sistem gereksinimi macOS 26 ve üstüdür. Apple silicon ve Intel desteklenir.
+
+## İlkeler
+
+- Veri Mac'te kalır. Kayıtlar, transkriptler, notlar, ekran görüntüleri, Agent sohbetleri ve görevler yereldedir.
+- Hesap yok, analytics yok, takip SDK'sı yok.
+- Model seçimi kullanıcınındır: yerel model, kendi API anahtarı ya da bilgisayardaki Claude Code / Codex oturumu. Uzak bir sağlayıcıya veri yalnız kullanıcı onu seçtiğinde gider. Anahtarlar Keychain'de tutulur.
+- MIT lisanslı ve ücretsizdir. Abonelik yoktur. İleride tek seferlik satış olabilir, şu an paywall yoktur.
+- Dağıtım imzalı ve noter onaylı DMG ile yapılır, güncellemeler Sparkle ile gelir. Mac App Store'a çıkılmaz. Sandbox, Erişilebilirlik ile imlece yazmayı, Claude Code / Codex çalıştırmayı, fn tuşu ayarını ve Sparkle'ı bozar.
+- Notch ve masaüstü uygulaması iki ayrı, tek başına kullanılabilen deneyimdir. Kullanıcı ikisinden birini ya da ikisini birden kullanabilir. Ayrıntılı ayarlar masaüstündedir.
+- Gizli otomasyon yoktur. Crenel kaydı kullanıcıdan habersiz başlatmaz.
+- Kayıt güvenilirliği görsel efektten ve yeni özellikten önce gelir.
+
+## Yüzeyler
+
+### Notch
+
+Görsel kaynak [Drive v2 prototipidir](design/crenel-next.html). Onaylandı ve Swift uygulamasına geçirildi.
+
+Notch'un üç hali vardır. Kapalıyken kameranın iki yanında birer bilgi durur: sıradaki etkinlik ve kalan süre, kayıt sırasında süre ve ses. Bir şey kullanıcıyı beklediğinde notch'un altına tek satır iner. Üstüne gelince panel açılır.
+
+Açık panelde üç sekme vardır: Today, Meetings, Tasks. Dikte sekme değil, doğrudan çalışır. Ayrıntılı ayarlar ana penceredir. Esc notch'u kapatır. Kayıt iptali ve durdurma Esc'ten ayrıdır (`⌘.`). Notch kapanınca klavye odağı ön plandaki uygulamaya geri döner.
+
+Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan not, hazır olan transkript, not klasörüne yazılamayan dosya. Dış bir agent toplantı okurken okuma işareti görünür.
+
+### İlk kurulum
+
+İlk kurulum notch'un içindedir, ayrı pencere yoktur. Karşılamada “Connect calendar” ve “Skip” vardır, ikisi de Today'i açar. Transkripsiyon, özet modeli, not klasörü ve dikte denemesi “Customize” altında isteğe bağlıdır. Varsayılan Apple'ın yerel modelleri ve Crenel klasörüdür. Kurulum Settings → General → View setup ile yeniden açılır.
+
+İzinler gerektiği anda istenir:
+
+- Mikrofon, giriş izleme ve erişilebilirlik dikte ilk denendiğinde.
+- Hatırlatıcılar ilk görevde. Verilmezse görev bu Mac'te kalır.
+- Sistem sesi ilk kayıtta ya da toplantıdan önce “Prepare to record” ile. Kapalı notch bu hazırlığı bir kez kendisi önerir.
+- Ekran kaydı ilk ekran görüntüsünde.
+
+Reddedilmiş izinde notch nedenini yazar ve Sistem Ayarları'nın ilgili sayfasını açar. İzin açılınca bekleyen iş kendiliğinden sürer. Bütün izinlerin durumu Settings → General sayfasındadır.
+
+Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, tekrar ve öncelik sayfanın üzerinde seçilir. Durum halkası, satırın altında dört durumu açar. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
+
+### Masaüstü penceresi
+
+Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
+
+Meetings sayfasındaki “Ask your meetings” alanı bütün toplantılara soru sorar. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
+
+### Takvim
+
+Etkinlikler Apple Takvim'den (EventKit) okunur. iCloud, Google ve Exchange hesapları macOS İnternet Hesapları üzerinden gelir, ayrı Google girişi yoktur. Kapalı notch'ta sıradaki etkinliğe kalan süre, başlamışsa bitişe kalan süre görünür. Etkinlik saatler ya da günler sonra olsa da saat yerine kalan süre yazar ("3 h 48 min", "2 d 4 h"). Çağrı başlayınca Join düğmesi çıkar. Yanıt bekleyen davetler işaretlenir. İsteğe bağlı olarak toplantıdan önce macOS bildirimi gelir.
+
+### Dikte
+
+fn basılı tutulur, konuşulur, metin imlecin olduğu yere yazılır. Sağ ⌥ ve sağ ⌘ de seçilebilir. Basılı tutma ya da aç/kapa çalışır.
+
+- Ses Mac'te Apple SpeechAnalyzer ile yazıya çevrilir ve diske yazılmaz. Türkçeyi yalnız `DictationTranscriber` destekler, motor seçimi buna göre yapılır.
+- Dikte dili bu Mac'te yoksa dikte bunu söyler ve Download düğmesi gösterir. Kendiliğinden indirmez.
+- Metin, sonucu doğrulanabiliyorsa Erişilebilirlik ile doğrudan yazılır. Değilse pano ile ⌘V yapılır ve pano geri yüklenir. Şifre alanına yazılmaz.
+- fn dikte tuşuyken macOS'un 🌐 ayarı geçici olarak "Hiçbir şey yapma"ya alınır. Dikte kapanınca, tuş değişince ya da uygulama kapanınca eski değer geri gelir.
+- Metin temizliği: dolgu sözcükleri, noktalama, kendini düzeltme ve uygulamaya göre üslup (Mail, mesajlaşma, kod editörü). Model yoksa ya da hata verirse ham metin yazılır. Claude Code ve Codex diktede kullanılmaz.
+- Komut modu seçili metni sesle dönüştürür ("daha kısa yap").
+- "Görev ekle ..." diye başlayan dikte görev olur.
+- Kişisel sözlük, yerel dikte geçmişi ve Undo vardır.
+- Toplantı kaydı sırasında dikte kullanılabilir. Dikte sesi kayda girmez.
+
+### Toplantı kaydı
+
+Crenel Zoom ve Google Meet çağrılarını algılar ve kayıt teklif eder. Kayıt her zaman elle de başlatılabilir. Algılama kaydı hiçbir zaman engellemez. Eşleşen bir istemci yoksa kayıt sistem sesinin tamamıyla başlar.
+
+- İki iz kaydedilir: Mac'in tüm ses çıkışı (Core Audio tap) ve mikrofon. Başka uygulamaların sesi de kayda girer. Kaydı kimin bildiği kullanıcının sorumluluğudur.
+- Toplantı mikrofonu her kayıtta açık başlar. Zoom ya da Meet'te mute algılanırsa mikrofon kayda yazılmadan önce sıfırlanır. Belirsizlik durumu değiştirmez. Kullanıcı mikrofonu elle kapatabilir ve bu tercih korunur.
+- Kayıt sırasında ekran görüntüsü alınabilir (ScreenCaptureKit, Crenel pencereleri hariç). Görüntü, o anda konuşulan bölümün altına bağlanır.
+- Duraklatma iki izi birlikte susturur, saat devam eder. Devam edince mikrofon tercihi korunur.
+- Mikrofon izni varsa kayıt hemen başlar. Sistem sesi izni sonradan gelirse ikinci iz o andan itibaren eklenir. İzin bir kez reddedilmişse her kayıtta soru sormadan yeniden bakılır, sonradan açılmışsa sistem sesi kayda katılır. Kayıt bitince ona ait açık izin sorusu kapanır.
+- Kayıt sırasında mikrofon değiştirilebilir.
+- Canlı transkript konuşulanı Mac'te yazar. Notch son satırları, masaüstünde Today tamamını gösterir. Taslaktır ve kaydedilmez, asıl transkript kayıttan sonra yazılır. Settings → Recording'den kapatılır. Dil bu Mac'te yoksa canlı satır çıkmaz, indirme aynı sayfada önerilir.
+- Canlı ölçerler ses düzeyini gösterir. Ayrı bir akış kontrolü, izlerden biri veri vermeyi bırakınca uyarır.
+- Kayıt ayrıntısındaki Timeline duraklatmaları ve algılanan kesintileri gösterir.
+- Kayıt düzenleme: yeniden adlandırma, sonradan takvim etkinliğine bağlama, kayıtları zaman sırasıyla birleştirme. Birleştirme orijinalleri korur ve yeni bir kayıt üretir.
+- Uygulama çökerse ya da kapanırsa yarım kayıt kurtarılır. İşleme kuyruğu çıkışta korunur, açılışta devam eder.
+- Sorun raporu: uygulama ve macOS sürümü, çip, izinler ve son olay kodları. Kullanıcı önce görür, paylaşmayı kendisi seçer. Toplantı içeriği, cihaz adları ve ham loglar rapora girmez.
+
+Bitiş kuralları:
+- Takvim saati tek başına başlangıç ya da bitiş sayılmaz. Sessizlik bitiş sayılmaz.
+- Güçlü bitiş sinyalinde iptal edilebilir kısa bir geri sayım sonra kayıt durur.
+- Meet ve serbest kayıtta dolaylı bitiş sinyalleri yalnız onay sorar.
+- Ekran karardığında kayıt sürer. Sistem uykusu ve oturum kaybında kayıt korunarak durur.
+
+### Transkripsiyon
+
+Toplantı sesi kayıt bittikten sonra toplu olarak yazıya çevrilir.
+
+Hiçbir dil ya da ses modeli kendiliğinden inmez. Her indirme isteğe bağlıdır ve kullanıcı düğmeye basınca başlar. Settings → AI'daki “Transcribe on this Mac” bölümü, seçili sağlayıcı ne olursa olsun yerel seçenekleri gösterir: Apple Speech, Whisper ve konuşmacı ayırma. İnmiş motor “Use” ile seçilir. Seçili yerel motor inmemişse kayıt saklanır ve bekler, notch bunu söyler ve ayarı açmayı önerir.
+
+Dört seçenek vardır:
+
+- Apple SpeechAnalyzer: yerel, anahtarsız. Dil paketi bu Mac'te yoksa isteğe bağlı iner. Türkçe toplantıda zayıftır.
+- Whisper large-v3-turbo: yerel, anahtarsız, Türkçede Apple'dan güçlü. 1,6 GB model bir kez iner. İndirme duraklatılır ve kaldığı yerden sürer. Model gelene kadar kayıtlar bekler, başka sağlayıcıya geçilmez. Notch kaydın saklandığını ve Whisper'ı beklediğini yazar. Kullanıcı başka bir motor seçerse bekleyen kayıtlar o motorla hemen işlenir.
+- ElevenLabs Scribe v2: kullanıcının anahtarıyla, ses ElevenLabs'e gider.
+- Deepgram Nova-3: kullanıcının anahtarıyla, ses Deepgram'a gider.
+
+Uzak sağlayıcılar konuşmacıları kendileri ayırır. Yerel transkriptte sistem sesindeki kişiler Mac'te ayrılır, bunun için 33 MB'lık isteğe bağlı bir model gerekir. Model yoksa ya da ayrım başarısız olursa transkript konuşmacısız kalır.
+
+İsimler takvim davetinden önerilir ve kullanıcı onaylamadan yazılmaz. Geriye tek isimsiz ses ve tek davetli kaldıysa o isim doğrudan önerilir. Bir ad düzenlenince bütün satırlar güncellenir.
+ İsteğe bağlı "Transkriptten sonra sesi sil" ayarı vardır, varsayılan kapalıdır ve eski kayıtlara dokunmaz.
+
+### Özet ve aksiyonlar
+
+Transkriptten özet, kararlar ve aksiyon maddeleri çıkarılır. Sağlayıcılar:
+
+- Apple Foundation Models (yerel, varsayılan)
+- OpenAI ya da Anthropic, kullanıcının anahtarıyla (Anthropic varsayılan modeli `claude-haiku-5-5`)
+- Claude Code ya da Codex, kullanıcının yerel oturumuyla
+
+Aksiyon maddeleri yalnız kaydı yapan kişiye ait işleri listeler. Başkalarının işleri kişisel listeye eklenmez.
+
+### Agent
+
+Hazır bir toplantı Agent penceresinde Claude Code ya da Codex ile konuşulur. Agent toplantı klasörünü yalnız okur: Claude Code `Read/Glob/Grep` araçlarıyla, Codex `read-only` sandbox ile çalışır. Kullanıcı ayarları ve MCP kapalıdır. Codex yalnız araç kapıları kapalı doğrulanırsa çalışır.
+
+- Sohbetler toplantı klasöründe saklanır, toplantıyla birlikte silinir.
+- Transkript paneli ekran görüntülerini konuşmanın içinde gösterir. Görüntüler mesaja eklenebilir.
+- Model seçimi sağlayıcı başına yapılır. Özetler de aynı modeli kullanır.
+- Notu açmak modele istek göndermez. Oturum, kullanıcı mesaj gönderince başlar.
+
+### Dış agent erişimi (MCP)
+
+Settings → AI → Agent access altındadır ve varsayılan olarak kapalıdır. Açılınca kullanıcının bağladığı agent'lar toplantıları listeler, arar, not ve transkript okur. Hiçbir şeyi değiştiremez. Sunucu yalnız bu Mac'ten erişilir ve her istekte erişim anahtarı ister. Claude Code için bağlantı komutu tek düğmeyle kopyalanır. Anahtar yenilenince eski bağlantılar kesilir.
+
+Agent'ın okuduğu metin, o agent'ın kullandığı modele gidebilir.
+
+### Görevler
+
+Tek satırlık giriş: "yarın 15'te annemi ara", "her pazartesi", "acil". Tarih, tekrar ve öncelik yazarken önerilir. Tab kabul eder, Enter düz kaydeder.
+
+Görevler Apple Hatırlatıcılar'da Crenel listesinde durur, iPhone ve Watch'a da gider. Mac'e özel bilgiler (üzerinde çalışılıyor, sıralama) yerel yan dosyadadır. İzin yoksa görevler yerel dosyada kalır. Tamamlanan görev listede kalır. Arşivleme ve geri yükleme sağ tık menüsünden ve görev detayından yapılır.
+
+### Dosyalar ve dışa aktarma
+
+Her toplantı kendi klasöründedir: `meeting.md`, `transcript.json`, ses, `screenshots/` ve `chats/`. Notlar Markdown, PDF ya da düz metin olarak dışa aktarılır. Not klasörü seçilirse her notun Markdown kopyası okunur bir adla oraya da yazılır (Settings → Data). Obsidian vault'u olabilir. Kullanıcının düzenlediği kopya ezilmez, silinmez. Saklama süresi kısaltılırsa silmeden önce onay istenir.
+
+### Güncellemeler
+
+Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurulmaz. Debug build `gad.Crenel.dev` kimliğiyle ayrı çalışır, yayın sürümünün izinlerini ezmez.
+
+## Bilerek yapılmayanlar
+
+- Mac App Store sürümü
+- Hesap, bulut senkronu, cihazlar arası senkron
+- Abonelik ve paywall
+- Analytics ve telemetri
+- Toplantıya katılan bot ya da sanal katılımcı
+- Kullanıcıdan habersiz kayıt başlatma
+- Takım, workspace, yönetici özellikleri, transkripti ortak düzenleme
+- Chrome uzantısı ya da sekme bazlı ses ayırma
+- Görevlerde proje ve etiket düzeni
+
+## Crenel Pocket
+
+Crenel Pocket, iPhone için ayrı ve kapalı kaynak bir uygulamadır. Transkripsiyon odaklıdır, abonelikle çalışır ve kendi sunucusunu kullanır. Mac uygulamasıyla senkron yoktur, kod paylaşmaz. Bu repoda Pocket geliştirilmez. Yalnız web sitesinde Pocket sayfası yer alabilir.

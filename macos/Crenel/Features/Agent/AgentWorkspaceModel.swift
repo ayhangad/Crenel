@@ -82,17 +82,49 @@ final class AgentWorkspaceModel: ObservableObject {
 
     func select(meeting meetingID: UUID) async {
         selectedMeetingID = meetingID
+        await loadChats(for: meetingID)
+    }
+
+    private func loadChats(for meetingID: UUID) async {
         if chats[meetingID] == nil {
-            chats[meetingID] = await dependencies.store.chats(for: meetingID)
+            let saved = await dependencies.store.chats(for: meetingID)
+            if chats[meetingID] == nil { chats[meetingID] = saved }
         }
         if selectedChats[meetingID] == nil { selectedChats[meetingID] = chats[meetingID]?.last?.id }
+    }
+
+    func currentChat(for meetingID: UUID) -> AgentChat? {
+        chats[meetingID]?.first { $0.id == selectedChats[meetingID] }
+    }
+
+    func choose(_ chat: AgentChat) {
+        selectedChats[chat.meetingID] = chat.id
+    }
+
+    /// Opening notes may prepare a local draft. A turn only starts on explicit send.
+    func prepareComposer(for meetingID: UUID, fresh: Bool = false) async {
+        if !isLoaded { await load() }
+        await loadChats(for: meetingID)
+        guard let tool = defaultTool, fresh || currentChat(for: meetingID) == nil else { return }
+        if let empty = chats[meetingID]?.last(where: {
+            $0.messages.isEmpty && (drafts[$0.id] ?? "").isEmpty &&
+                (draftAttachments[$0.id] ?? []).isEmpty && !running.contains($0.id)
+        }) {
+            choose(empty)
+            return
+        }
+        let chat = AgentChat(meetingID: meetingID, tool: tool, model: defaultModel(for: tool))
+        chats[meetingID, default: []].append(chat)
+        choose(chat)
     }
 
     /// "Continue in Agent": the meeting's latest chat, or a new one that starts reading.
     func open(meeting meetingID: UUID) async {
         if !isLoaded { await load() }
         await select(meeting: meetingID)
-        if chats(of: meetingID).isEmpty { await newChat(for: meetingID) }
+        if let draft = currentChat(for: meetingID), draft.messages.isEmpty {
+            startTurn(chatID: draft.id, meetingID: meetingID, prompt: AgentChatTurn.opening(screenshotCount: (await screenshots(of: meetingID)).count))
+        } else if chats(of: meetingID).isEmpty { await newChat(for: meetingID) }
     }
 
     // MARK: Chats
@@ -110,7 +142,7 @@ final class AgentWorkspaceModel: ObservableObject {
 
     func newChat(for meetingID: UUID) async {
         guard let tool = defaultTool else { return }
-        if chats[meetingID] == nil { chats[meetingID] = await dependencies.store.chats(for: meetingID) }
+        await loadChats(for: meetingID)
         var chat = AgentChat(meetingID: meetingID, tool: tool, model: defaultModel(for: tool))
         let folder = await dependencies.meetingFolder(meetingID)
         let count = MeetingScreenshotStore.load(from: folder).count
@@ -144,6 +176,8 @@ final class AgentWorkspaceModel: ObservableObject {
 
     func delete(_ chat: AgentChat) {
         stop(chat.id)
+        drafts[chat.id] = nil
+        draftAttachments[chat.id] = nil
         chats[chat.meetingID]?.removeAll { $0.id == chat.id }
         if selectedChats[chat.meetingID] == chat.id { selectedChats[chat.meetingID] = chats[chat.meetingID]?.last?.id }
         let store = dependencies.store

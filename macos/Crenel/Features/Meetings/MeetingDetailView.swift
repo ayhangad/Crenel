@@ -190,7 +190,11 @@ struct MeetingDetailToolbar: View {
     /// visible `MeetingDetailView` registered are used.
     var menuActions: MeetingDetailMenuActions?
     /// The word beside the back arrow: where it leads.
-    var backTitle: LocalizedStringKey = "Recordings"
+    var backTitle: LocalizedStringKey = "Meetings"
+    /// The page shown under the band; nil hides the controls that change it.
+    private var brief: Binding<MeetingBriefState>?
+    private var section: MeetingSection { brief?.wrappedValue.section ?? .notes }
+    private var isChatting: Bool { brief?.wrappedValue.isChatting ?? false }
 
     @ObservedObject private var relay = MeetingDetailActionRelay.shared
     @State private var copied = false
@@ -201,49 +205,71 @@ struct MeetingDetailToolbar: View {
         onBack: @escaping () -> Void,
         onCopyText: @escaping (String) -> Void,
         menuActions: MeetingDetailMenuActions? = nil,
-        backTitle: LocalizedStringKey = "Recordings"
+        backTitle: LocalizedStringKey = "Meetings",
+        brief: Binding<MeetingBriefState>? = nil
     ) {
         self.content = content
         self.onBack = onBack
         self.onCopyText = onCopyText
         self.menuActions = menuActions
         self.backTitle = backTitle
+        self.brief = brief
     }
+
+    private var tool: MeetingBriefTool? { brief?.wrappedValue.tool }
+
+    private var title: String {
+        if let tool { return tool.title }
+        return isChatting ? String(localized: "Chat") : section == .notes ? content.meeting.title : section.title
+    }
+
+    private var meta: String {
+        guard !isChatting, tool == nil, section == .notes else { return content.meeting.title }
+        return DesktopFormat.dayGroup(content.meeting.startedAt, now: Date()) + " · " + HudFormat.stamp(content.meeting.duration)
+    }
+
+    private var hasAudio: Bool { FileManager.default.fileExists(atPath: content.audioURL.path) }
 
     var body: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 0) {
-                HudIconButton(.chevronLeft, help: "Back to recordings", action: onBack)
-                Text(backTitle).hud(.label, Hud.Ink.ink3).lineLimit(1)
+            HStack(spacing: 8) {
+                HudIconButton(.chevronLeft, help: "Back to meetings", action: onBack)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: title).hud(.hero).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: meta).hud(.meta).lineLimit(1)
+                }
             }
-            .padding(.leading, -6)
+            .padding(.leading, -8)
 
             Spacer(minLength: 8)
 
-            if content.storedTranscription != nil {
-                Button {
-                    onCopyText(copyText)
-                    copied = true
-                    copyRevision += 1
-                } label: {
-                    HStack(spacing: 4) {
-                        HudIcon(.copy, size: 12).foregroundStyle(copied ? Hud.Ink.ok : Hud.Ink.ink2)
-                        if copied {
-                            Text("Copied").foregroundStyle(Hud.Ink.ok)
-                        } else {
-                            Text("Copy")
-                        }
+            if copied { NotchWord(.good, String(localized: "Copied")).transition(.hudFade) }
+            if !isChatting, tool == nil {
+                if let brief, content.storedTranscription != nil {
+                    let next: MeetingSection = section == .notes ? .transcript : .notes
+                    HudButton(next == .notes ? "Summary" : "Transcript", glyph: next == .notes ? .queue : .transcript,
+                              kind: .ghost, size: .small) { brief.wrappedValue.section = next }
+                }
+                if let brief, hasAudio {
+                    let playing = brief.wrappedValue.isPlaying
+                    HudIconButton(playing ? .pause : .play, small: true, help: playing ? "Pause" : "Play audio") {
+                        brief.wrappedValue.isPlaying.toggle()
                     }
                 }
-                .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
-                .help("Copy the notes and transcript")
-                .accessibilityLabel("Copy the notes and transcript")
+                MeetingDetailMoreMenu(content: content, onCopyText: { text in
+                    onCopyText(text)
+                    copied = true
+                    copyRevision += 1
+                }, actions: menuActions ?? relay.actions[content.id], onShowDetails: brief.map { brief in
+                    { brief.wrappedValue.section = .details }
+                }, notes: copyText)
+                // The dots end on the page's edge, not the button's box.
+                .padding(.trailing, -(6 + Hud.Layout.glyphInset))
             }
-
-            MeetingDetailMoreMenu(content: content, onCopyText: onCopyText, actions: menuActions ?? relay.actions[content.id])
         }
-        .frame(height: Hud.Notch.bandHeight)
-        .animation(Hud.Motion.hover, value: copied)
+        .frame(height: 53)
+        .driveRule()
+        .animation(Hud.Motion.touch, value: copied)
         .task(id: copyRevision) {
             guard copied else { return }
             do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
@@ -253,6 +279,7 @@ struct MeetingDetailToolbar: View {
 
     /// Notes and transcript as Markdown when there are any, the plain transcript otherwise.
     private var copyText: String {
+        if section == .transcript, let stored = content.storedTranscription { return TranscriptTextFormatter.plainText(stored.transcript) }
         if let markdown = content.markdown { return markdown }
         return content.storedTranscription.map { TranscriptTextFormatter.plainText($0.transcript) } ?? ""
     }
@@ -267,9 +294,18 @@ struct MeetingDetailMoreMenu: View {
     let onCopyText: (String) -> Void
     let actions: MeetingDetailMenuActions?
     var framed = false
+    /// Recording details: speakers, audio, screenshots.
+    var onShowDetails: (() -> Void)?
+    /// Notes and transcript together, for Copy.
+    var notes: String?
 
     var body: some View {
         Menu {
+            if let onShowDetails {
+                Button("Details", action: onShowDetails)
+                Divider()
+            }
+            if let notes, !notes.isEmpty { Button("Copy notes") { onCopyText(notes) } }
             if let transcription = content.storedTranscription {
                 Button("Copy as text") { onCopyText(TranscriptTextFormatter.plainText(transcription.transcript)) }
             }
@@ -300,6 +336,135 @@ struct MeetingDetailMoreMenu: View {
     }
 }
 
+/// A task on a meeting that takes the page while it lasts.
+enum MeetingBriefTool: Equatable {
+    case edit, timeline, speaker
+    case screenshot(URL)
+
+    var id: String {
+        switch self {
+        case .edit: "edit"
+        case .timeline: "timeline"
+        case .speaker: "speaker"
+        case .screenshot(let url): "screenshot.\(url.lastPathComponent)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .edit: String(localized: "Edit recording")
+        case .timeline: String(localized: "Pauses and interruptions")
+        case .speaker: String(localized: "Rename speaker")
+        case .screenshot: String(localized: "Screenshot")
+        }
+    }
+}
+
+/// Which page of a meeting the notch shows. The band and the page share it.
+struct MeetingBriefState: Equatable {
+    var section = MeetingSection.notes
+    var isPlaying = false
+    var isChatting = false
+    var tool: MeetingBriefTool?
+}
+
+/// A meeting in the notch: what it came to and what is left to do. Decisions, speakers and
+/// audio have their own pages.
+struct MeetingBrief: View {
+    let summary: MeetingSummary
+    let linkedTasks: [TaskItem]
+    var importedIDs: Set<UUID> = []
+    var isRewriting = false
+    let onAdd: (ActionItem) async -> Void
+    @State private var adding = Set<UUID>()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isRewriting {
+                NotchWord(.busy, String(localized: "Writing new notes…")).padding(.bottom, 10)
+            }
+            let overview = summary.overview.trimmingCharacters(in: .whitespacesAndNewlines)
+            Text(verbatim: overview.isEmpty
+                 ? String(localized: "The transcript doesn’t have enough content to summarize.") : overview)
+                .hud(.read, overview.isEmpty ? Hud.Ink.ink3 : Hud.Ink.ink1)
+                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !summary.actionItems.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Tasks").hud(.label, Hud.Ink.ink1).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                    ForEach(summary.actionItems) { item in
+                        row(item).driveRule(item.id != summary.actionItems.last?.id)
+                    }
+                }
+                .padding(.top, 22)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ item: ActionItem) -> some View {
+        if let task = linkedTasks.first(where: { $0.sourceActionID == item.id }) {
+            TaskRowView(task: task, now: Date(), compact: true, showSource: false)
+        } else {
+            HStack(spacing: 10) {
+                Text(verbatim: item.title).hud(.body).lineLimit(2)
+                Spacer(minLength: 0)
+                if importedIDs.contains(item.id) {
+                    NotchWord(.good, String(localized: "In Tasks"))
+                } else {
+                    HudButton("Task", glyph: .plus, kind: .ghost, size: .small) {
+                        guard adding.insert(item.id).inserted else { return }
+                        Task { await onAdd(item); adding.remove(item.id) }
+                    }
+                    .disabled(adding.contains(item.id)).help("Add to Tasks").padding(.trailing, -8)
+                }
+            }
+            .frame(minHeight: 43)
+        }
+    }
+}
+
+/// The question at the foot of a meeting in the notch. Sending opens the chat with the
+/// answer on its way.
+struct MeetingQuestionField: View {
+    let meetingID: UUID
+    let model: AgentWorkspaceModel
+    let onOpenChat: () -> Void
+    @State private var question = ""
+    @FocusState private var focused: Bool
+
+    private var isEmpty: Bool { question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: onOpenChat) { HudIcon(.agent, size: 16).foregroundStyle(Hud.Ink.signal).frame(width: 32, height: 32) }
+                .buttonStyle(.plain).help("Open the chat").accessibilityLabel("Open the chat")
+            TextField("", text: $question, prompt: Text("Ask about this meeting…").foregroundStyle(Hud.Ink.ink3))
+                .textFieldStyle(.plain).hud(.body).focused($focused).onSubmit(send)
+                .accessibilityLabel("Ask about this meeting")
+            Button(action: send) {
+                HudIcon(.arrowUp, size: 16).foregroundStyle(Color(hud: 0x131415)).frame(width: 32, height: 32)
+                    .background(Color(hud: 0xF5F5F6), in: Circle())
+            }
+            .buttonStyle(.plain).help("Ask").accessibilityLabel("Ask")
+        }
+        .padding(.leading, 6).padding(.trailing, 4).frame(height: 40)
+        .background(focused ? Hud.Ink.hover : Hud.Ink.field, in: Capsule())
+    }
+
+    private func send() {
+        guard !isEmpty else { return focused = true }
+        let text = question
+        question = ""
+        onOpenChat()
+        Task {
+            await model.prepareComposer(for: meetingID)
+            guard let chat = model.currentChat(for: meetingID) else { return }
+            model.drafts[chat.id] = text
+            model.send(in: chat.id)
+        }
+    }
+}
+
 // MARK: - Detail
 
 /// The meeting detail inside the open notch (`tpl-detail` + `tpl-detail-body`): title and
@@ -317,24 +482,33 @@ struct MeetingDetailView: View {
     let analysisActions: MeetingAnalysisActions
     let isProcessing: Bool
     let importedActionIDs: Set<UUID>
+    let linkedTasks: [TaskItem]
     /// Title and meta above the player. The desktop prints its own header.
     let showsHeader: Bool
 
+    @State private var savedCombined = false
     @State private var editingSpeakerID: String?
     @State private var editingSpeakerName = ""
     @State private var analysisFailure: String?
     @State private var savingSpeaker = false
-    @State private var appeared = false
     @State private var hoveredSegment: AnyHashable?
     @Namespace private var segmentGlide
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // StateObject ensures AVPlayer is created once per view identity, never on parent redraws.
+    @Environment(\.crenelActions) private var controls
+    private var externalState: Binding<MeetingBriefState>?
+    @State private var localState = MeetingBriefState()
+    private var state: Binding<MeetingBriefState> { externalState ?? $localState }
+    private var section: MeetingSection { state.wrappedValue.section }
+    private var showChat: Bool { state.wrappedValue.isChatting }
+    @State private var showPlayer = false
     @StateObject private var player: MeetingAudioPlayer
     @State private var hasAudio: Bool
 
     init(
         content: MeetingDetailContent,
+        brief: Binding<MeetingBriefState>? = nil,
         onCopyText: @escaping (String) -> Void,
         onExportMarkdown: @escaping (String) -> Void,
         onExport: @escaping (MeetingExportFormat) -> Void = { _ in },
@@ -344,6 +518,7 @@ struct MeetingDetailView: View {
         analysisActions: MeetingAnalysisActions = MeetingAnalysisActions(),
         isProcessing: Bool = false,
         importedActionIDs: Set<UUID> = [],
+        linkedTasks: [TaskItem] = [],
         showsHeader: Bool = true,
         startAt: TimeInterval = 0
     ) {
@@ -357,7 +532,9 @@ struct MeetingDetailView: View {
         self.analysisActions = analysisActions
         self.isProcessing = isProcessing
         self.importedActionIDs = importedActionIDs
+        self.linkedTasks = linkedTasks
         self.showsHeader = showsHeader
+        self.externalState = brief
         let audioURL = content.audioURL
         let duration = content.meeting.duration
         _player = StateObject(wrappedValue: {
@@ -373,109 +550,156 @@ struct MeetingDetailView: View {
         // Rows stay direct children of the scroll view's LazyVStack: a nested stack
         // would turn the whole transcript into one eager child.
         LazyVStack(alignment: .leading, spacing: 0) {
-            if showsHeader {
-                MeetingDetailHeader(meeting: content.meeting, transcript: content.storedTranscription?.transcript)
-                    .padding(.bottom, Hud.Layout.section)
-                    .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-            }
-
-            if hasAudio {
-                MeetingPlayerView(player: player, audioURL: content.audioURL)
-                    .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
+            if let tool = state.wrappedValue.tool {
+                toolPage(tool).padding(.horizontal, Hud.Layout.rowPad).padding(.top, 6)
+            } else if showChat, let model = controls.meetingChat {
+                DriveChat(model: model, meeting: content.meeting)
+                    .frame(height: 365).clipShape(.rect(cornerRadius: 14))
             } else {
-                HStack(spacing: 10) {
-                    HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
-                    Text("Audio deleted after the transcript was saved")
-                        .hudTrimmed(.meta, Hud.Ink.ink3)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, Hud.Layout.rowPad)
-                .padding(.vertical, 8)
-                .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
-            }
-
-            RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
-                           hasAudio: hasAudio,
-                           onSeek: player.play(from:))
-                .padding(.horizontal, Hud.Layout.rowPad)
-                .padding(.top, Hud.Layout.block)
-
-            if let stored = content.storedTranscription {
-                let transcript = stored.transcript
-                if !transcript.segments.isEmpty {
-                    MeetingTalkTimeBar(talk: MeetingTalkTime(transcript: transcript), isDisabled: isProcessing || savingSpeaker) { speaker in
-                        editingSpeakerID = speaker.id
-                        editingSpeakerName = speaker.storedName ?? ""
-                        analysisFailure = nil
-                    }
-                    .padding(.top, Hud.Layout.block)
-                    .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
-                }
-
-                if let analysisFailure, editingSpeakerID == nil {
-                    HStack(spacing: 12) {
-                        HudStatusShape(.err).frame(width: 13)
-                        Text(analysisFailure).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                if hasAudio && showPlayer {
+                    MeetingPlayerView(player: player, audioURL: content.audioURL)
+                } else if !hasAudio {
+                    HStack(spacing: 10) {
+                        HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
+                        Text("Audio deleted after the transcript was saved")
+                            .hudTrimmed(.meta, Hud.Ink.ink3)
+                        Spacer(minLength: 0)
                     }
                     .padding(.horizontal, Hud.Layout.rowPad)
+                    .padding(.vertical, 8)
+                }
+
+                if section == .details {
+                    MeetingDetailHeader(meeting: content.meeting, transcript: content.storedTranscription?.transcript)
+                        .padding(.top, 16)
+                    RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
+                               hasAudio: hasAudio,
+                               onSeek: play, onOpen: { savedCombined = false; state.wrappedValue.tool = $0 }, savedCombined: savedCombined)
+                    .padding(.horizontal, Hud.Layout.rowPad)
                     .padding(.top, Hud.Layout.block)
-                    .transition(.opacity)
+
+                    screenshots(content.meeting.screenshots ?? [])
                 }
-
-                notes(stored)
-                    .hudStagger(3, shown: appeared, reduceMotion: reduceMotion)
-
-                HudGroupHeader(title: "Transcript", rows: transcript.segments.isEmpty ? .plain : .icon)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.top, Self.sectionGap(after: stored))
-                    .hudStagger(4, shown: appeared, reduceMotion: reduceMotion)
-
-                if transcript.segments.isEmpty {
-                    Text(transcript.text)
-                        .hud(.read)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .hudTrim(.read)
-                        .padding(.horizontal, Hud.Layout.rowPad)
-                } else {
-                    let selectable = TranscriptPresentationPolicy.allowsInlineTextSelection(segmentCount: transcript.segments.count)
-                    ForEach(transcript.segments) { segment in
-                        MeetingTranscriptRow(
-                            segment: segment,
-                            allowsInlineTextSelection: selectable,
-                            onPlay: { player.play(from: segment.startTime) },
-                            onCopy: { onCopyText(segment.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                        )
-                        .equatable()
-                        .hudGlide(segment.id, hovered: $hoveredSegment, in: segmentGlide)
+                if let stored = content.storedTranscription {
+                    let transcript = stored.transcript
+                    if section == .details && !transcript.segments.isEmpty {
+                        MeetingTalkTimeBar(talk: MeetingTalkTime(transcript: transcript), isDisabled: isProcessing || savingSpeaker) { speaker in
+                            editingSpeakerID = speaker.id
+                            editingSpeakerName = speaker.storedName ?? ""
+                            analysisFailure = nil
+                            state.wrappedValue.tool = .speaker
+                        }
+                        .padding(.top, Hud.Layout.block)
                     }
+
+                    if let analysisFailure, editingSpeakerID == nil {
+                        HStack(spacing: 12) {
+                            HudStatusShape(.err).frame(width: 13)
+                            Text(analysisFailure).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, Hud.Layout.rowPad)
+                        .padding(.top, Hud.Layout.block)
+                        .transition(.hudFade)
+                    }
+
+                    if section == .notes {
+                        notes(stored)
+                    } else if section == .transcript {
+                        if transcript.segments.isEmpty {
+                            screenshots(content.meeting.screenshots ?? [])
+                            Text(transcript.text)
+                                .hud(.read)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .hudTrim(.read)
+                                .padding(.horizontal, Hud.Layout.rowPad)
+                        } else {
+                            let selectable = TranscriptPresentationPolicy.allowsInlineTextSelection(segmentCount: transcript.segments.count)
+                            let placed = MeetingMarkdownFormatter.placement(of: content.meeting.screenshots ?? [], in: transcript.segments)
+                            ForEach(Array(transcript.segments.enumerated()), id: \.element.id) { index, segment in
+                                MeetingTranscriptRow(
+                                    segment: segment,
+                                    allowsInlineTextSelection: selectable,
+                                    onPlay: { play(segment.startTime) },
+                                    onCopy: { onCopyText(segment.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                                )
+                                .equatable()
+                                .hudGlide(segment.id, hovered: $hoveredSegment, in: segmentGlide)
+                                if let shots = placed[index] { screenshots(shots) }
+                            }
+                        }
+                    }
+                } else {
+                    MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus)) {
+                        onRetry(content.meeting)
+                    }
+                    .padding(.top, Hud.Layout.section)
                 }
-            } else {
-                MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus)) {
-                    onRetry(content.meeting)
-                }
-                .padding(.top, Hud.Layout.section)
-                .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
             }
         }
         .onAppear {
-            appeared = true
             MeetingDetailActionRelay.shared.register(menuActions, for: content.id)
         }
         .onDisappear {
             player.pause()
             MeetingDetailActionRelay.shared.unregister(content.id)
         }
+        // The band's play button and the player keep each other's state.
+        .onChange(of: state.wrappedValue.isPlaying) { _, playing in
+            guard hasAudio, playing != player.isPlaying else { return }
+            if playing { showPlayer = true }
+            player.togglePlayback()
+        }
+        .onChange(of: player.isPlaying) { _, playing in state.wrappedValue.isPlaying = playing }
         .onReceive(NotificationCenter.default.publisher(for: .desktopDidClose)) { _ in player.pause() }
-        .sheet(isPresented: Binding(get: { editingSpeakerID != nil }, set: { if !$0 { editingSpeakerID = nil } })) {
+        .hudMove(showPlayer)
+        .hudMove(hasAudio)
+        .onChange(of: state.wrappedValue.tool) { _, tool in
+            if tool != .speaker { editingSpeakerID = nil }
+        }
+    }
+
+    @ViewBuilder private func toolPage(_ tool: MeetingBriefTool) -> some View {
+        switch tool {
+        case .edit:
+            RecordingEditor(meeting: content.meeting, actions: analysisActions, hasAudio: hasAudio,
+                            onCancel: { state.wrappedValue.tool = nil }, saved: { savedCombined = $0; state.wrappedValue.tool = nil })
+        case .timeline:
+            RecordingIntervalList(intervals: content.meeting.intervals ?? [], hasAudio: hasAudio) { start in
+                state.wrappedValue.tool = nil
+                play(start)
+            }
+        case .speaker:
             MeetingRenameSpeakerSheet(
                 name: $editingSpeakerName,
                 isSaving: savingSpeaker,
                 message: analysisFailure,
                 isDisabled: isProcessing,
-                onCancel: { editingSpeakerID = nil },
+                suggestions: guests,
+                onCancel: { state.wrappedValue.tool = nil },
                 onSave: saveSpeakerName
             )
+        case .screenshot(let url):
+            NotchScreenshot(url: url)
+        }
+    }
+
+    private var guests: [String] {
+        guard let transcript = content.storedTranscription?.transcript else { return [] }
+        let invited = content.meeting.sourceMeeting?.attendees ?? []
+        return MeetingSpeakers.unusedGuests(MeetingSpeakers.list(in: transcript, invited: invited), invited: invited)
+    }
+
+    private func play(_ offset: TimeInterval) {
+        guard hasAudio else { return }
+        showPlayer = true
+        player.play(from: offset)
+    }
+
+    private func screenshots(_ shots: [MeetingScreenshot]) -> some View {
+        DriveScreenshots(shots: shots, meetingID: content.id, folder: content.audioURL.deletingLastPathComponent(),
+                         onPreview: { state.wrappedValue.tool = .screenshot($0) }) {
+            state.wrappedValue.isChatting = true
         }
     }
 
@@ -501,31 +725,9 @@ struct MeetingDetailView: View {
     @ViewBuilder
     private func notes(_ stored: StoredTranscription) -> some View {
         if let summary = stored.summary, stored.summaryFailure == nil {
-            VStack(alignment: .leading, spacing: 0) {
-                MeetingSummarySection(
-                    overview: summary.overview,
-                    isRewriting: isProcessing,
-                    isDisabled: savingSpeaker,
-                    onRewrite: { onRetry(content.meeting) }
-                )
-                .padding(.top, Hud.Layout.section)
-
-                if !summary.decisions.isEmpty {
-                    MeetingDecidedSection(decisions: summary.decisions)
-                        .padding(.top, Hud.Layout.section)
-                }
-
-                if !summary.actionItems.isEmpty {
-                    MeetingForYouSection(
-                        items: summary.actionItems,
-                        importedIDs: importedActionIDs,
-                        isDisabled: isProcessing,
-                        onPlay: { player.play(from: $0) },
-                        onAdd: addToTasks
-                    )
-                    .padding(.top, Hud.Layout.section)
-                }
-            }
+            MeetingBrief(summary: summary, linkedTasks: linkedTasks, importedIDs: importedActionIDs,
+                         isRewriting: isProcessing, onAdd: addToTasks)
+                .padding(.horizontal, Hud.Layout.rowPad).padding(.top, 14)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 MeetingNotesMissingConsole(
@@ -557,19 +759,39 @@ struct MeetingDetailView: View {
             let result = await analysisActions.renameSpeaker(content.id, speakerID, editingSpeakerName)
             record(result)
             savingSpeaker = false
-            if case .succeeded = result { editingSpeakerID = nil }
+            if case .succeeded = result { state.wrappedValue.tool = nil }
         }
     }
 
     /// Success is visible where it happened (the lamp, the new name); only failures
     /// are spelled out.
     private func record(_ result: SettingsActionResult) {
-        withAnimation(Hud.Motion.hover) {
+        withAnimation(Hud.Motion.touch) {
             switch result {
             case .succeeded: analysisFailure = nil
             case .failed(let message): analysisFailure = message
             }
         }
+    }
+}
+
+/// One screenshot across the page.
+private struct NotchScreenshot: View {
+    let url: URL
+    @State private var image: NSImage?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            if let image = image ?? AgentImageCache.cached(url) {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: Hud.Layout.slabRadius))
+            } else {
+                HudSpinner().frame(maxWidth: .infinity, minHeight: 200)
+            }
+            HudButton("Show in Finder", kind: .ghost) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                .padding(.trailing, -12)
+        }
+        .task(id: url) { image = await AgentImageCache.thumbnail(url, maxPixels: 1_600) }
     }
 }
 

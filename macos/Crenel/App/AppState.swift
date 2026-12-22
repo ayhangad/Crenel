@@ -1,9 +1,11 @@
+import AppKit
 import Foundation
 
 @MainActor
 @Observable
 final class PanelNavigation {
     var tab: AppState.PanelTab = .meetings
+    var route: NotchRoute?
 }
 
 /// High-frequency live meters and partial dictation text live in an `@Observable` container
@@ -34,6 +36,11 @@ final class AppState: ObservableObject {
     /// the band and the panel's tab host, not every view that watches AppState.
     let panelNavigation = PanelNavigation()
     let liveTelemetry = LiveTelemetry()
+    /// The page over the tabs; nil shows the selected tab.
+    var notchRoute: NotchRoute? {
+        get { panelNavigation.route }
+        set { panelNavigation.route = newValue }
+    }
     var selectedTab: PanelTab {
         get { panelNavigation.tab }
         set { panelNavigation.tab = newValue }
@@ -89,8 +96,56 @@ final class AppState: ObservableObject {
     @Published private(set) var recordingScreenshotNote: String?
     /// When the last screenshot saved: the notch says "Saved" for a moment.
     @Published private(set) var recordingScreenshotSavedAt: Date?
+    /// The newest one, small, and where it sits on the recording's clock.
+    @Published private(set) var recordingScreenshotThumbnail: NSImage?
+    @Published private(set) var recordingScreenshotOffset: TimeInterval?
+    /// The words heard so far; only its readers redraw.
+    let liveTranscript = LiveTranscriptFeed()
     /// The coding agent "Continue in …" opens; nil when neither Claude Code nor Codex is installed.
     @Published private(set) var meetingAgentTool: CLIAgentTool?
+
+    /// The Whisper model on this Mac.
+    @Published var speechModelStatus: SpeechModelStatus = .notInstalled
+    /// The optional downloads that let Crenel work without a service.
+    @Published var localModels: [LocalModel: LocalModelStatus] = [:]
+    /// Recordings wait because the chosen on-device engine isn't downloaded.
+    @Published var transcriptionNeedsModel = false
+    /// The running job sends its audio to a service; false when it is transcribed here.
+    @Published var processingUploadsAudio = false
+
+    /// The question open in the notch: why a permission is needed.
+    @Published var accessRequest: NotchAccessRequest?
+    /// The first run, or "Run setup again": the notch shows it instead of its tabs.
+    @Published var setup: SetupModel?
+    /// macOS is asking for a permission, or System Settings is open for one.
+    @Published var permissionWait: NotchPermissionWait?
+    /// The strip the app put under the closed notch.
+    @Published private(set) var notchNotice: NotchNotice?
+    /// An outside agent read a meeting in the last few seconds.
+    @Published var isAgentReading = false
+    /// Setup has just finished: the mark and a green lamp, for a moment.
+    @Published var isSetupReady = false
+    /// A note that finished and has not been opened yet.
+    @Published var quietReadyMeeting: StoredMeeting?
+    private var noticeExpiry: Task<Void, Never>?
+
+    func show(_ notice: NotchNotice) {
+        noticeExpiry?.cancel()
+        notchNotice = notice
+        guard let lifetime = notice.lifetime else { return }
+        noticeExpiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(lifetime))
+            guard !Task.isCancelled else { return }
+            self?.dismissNotice(notice.id)
+        }
+    }
+
+    /// Clears the strip, or only the named one.
+    func dismissNotice(_ id: String? = nil) {
+        guard id == nil || notchNotice?.id == id else { return }
+        noticeExpiry?.cancel()
+        notchNotice = nil
+    }
 
     private var flowMachine: MeetingFlowMachine
     private var suppressedReminderKey: String?
@@ -149,10 +204,15 @@ final class AppState: ObservableObject {
         recordingScreenshotCount = 0
         recordingScreenshotNote = nil
         recordingScreenshotSavedAt = nil
+        recordingScreenshotThumbnail = nil
+        recordingScreenshotOffset = nil
+        quietReadyMeeting = nil
         send(.recordingStarted(at: session.startedAt))
     }
 
-    func screenshotSaved(at date: Date = Date()) {
+    func screenshotSaved(at date: Date = Date(), thumbnail: NSImage? = nil, offset: TimeInterval? = nil) {
+        recordingScreenshotThumbnail = thumbnail
+        recordingScreenshotOffset = offset
         recordingScreenshotCount += 1
         recordingScreenshotNote = nil
         recordingScreenshotSavedAt = date
@@ -180,6 +240,7 @@ final class AppState: ObservableObject {
 
     func replaceStoredMeetings(_ meetings: [StoredMeeting]) {
         storedMeetings = meetings.sorted { $0.startedAt > $1.startedAt }
+        if let quiet = quietReadyMeeting, !meetings.contains(where: { $0.id == quiet.id }) { quietReadyMeeting = nil }
         applyProcessingStatuses()
     }
 
@@ -187,6 +248,7 @@ final class AppState: ObservableObject {
         storedMeetings.removeAll { $0.id == id }
         processingJobs.removeAll { $0.meetingID == id }
         actionItemCounts.removeValue(forKey: id)
+        if quietReadyMeeting?.id == id { quietReadyMeeting = nil }
         if lastStoredMeeting?.id == id {
             lastStoredMeeting = nil
         }
@@ -196,7 +258,6 @@ final class AppState: ObservableObject {
     }
 
     func presentMeetingDetail(_ content: MeetingDetailContent) {
-        selectedTab = .meetings
         presentedMeetingDetail = content
     }
 
@@ -214,6 +275,15 @@ final class AppState: ObservableObject {
         processingJobs.append(job)
         processingJobs.sort { $0.createdAt < $1.createdAt }
         applyProcessingStatuses()
+    }
+
+    /// The recording is saved, but its transcript waits for the Whisper model. Returns the
+    /// meeting when the notch was about to call its notes ready.
+    func processingHeld() -> StoredMeeting? {
+        guard let meeting = completedMeeting,
+              processingJobs.contains(where: { $0.meetingID == meeting.id && $0.state == .queued }) else { return nil }
+        resetFlow()
+        return meeting
     }
 
     func processingStarted(_ job: ProcessingJob) {
@@ -423,6 +493,7 @@ final class AppState: ObservableObject {
         updateDictationPartialTranscript("")
         updateDictationLevel(0)
         storedMeetings = []
+        quietReadyMeeting = nil
         lastStoredMeeting = nil
         lastRecordingResult = nil
         processingJobs = []

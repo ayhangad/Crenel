@@ -193,7 +193,7 @@ struct AgentCopyChip: View {
                 copied = false
             }
         } label: {
-            HudIcon(copied ? .check : .copy, size: 11)
+            HudIcon(copied ? .check : .copy, size: 12)
                 .foregroundStyle(copied ? Hud.Ink.ok : Hud.Ink.ink3)
                 .frame(width: 24, height: 24)
                 .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: 1, opacity: 0.06)))

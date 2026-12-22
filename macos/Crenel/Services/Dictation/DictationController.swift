@@ -29,7 +29,6 @@ final class DictationController: ObservableObject {
     /// Words per day, kept across launches when a store is attached.
     @Published private(set) var dailyWords = DictationDailyWords()
     private var dailyWordsStore: DictationDailyWordsStore?
-    @Published private(set) var assetPreparationLocale: String?
 
     var signalAudioOverrun: () -> Void = { NSSound.beep() }
     var refiner: any DictationTextRefining
@@ -37,13 +36,15 @@ final class DictationController: ObservableObject {
     var onCreateTask: ((String) -> UUID?)?
     /// Deletes a task dictation created; false when it is already gone.
     var onUndoCreatedTask: ((UUID) -> Bool)?
+    /// While set, the words go here instead of the cursor: setup's trial. Nothing is
+    /// inserted, refined or kept in the history.
+    var onPractice: ((String) -> Void)?
     var language: DictationLanguage = .automatic
     var vocabulary: [String] = []
     var microphoneDeviceID: String?
 
     private let capture: any DictationAudioCapturing
     private let transcriber: any DictationTranscribing
-    private let assets: (any DictationSpeechAssetManaging)?
     private let inserter: any DictationTextInserting
     private let triggerMonitor: (any DictationTriggerMonitoring)?
     private let configuration: Configuration
@@ -55,14 +56,12 @@ final class DictationController: ObservableObject {
     private var resetTask: Task<Void, Never>?
     /// What Undo takes back while `state` shows that result.
     private var pendingUndo: PendingUndo?
-    private var assetTask: Task<Void, Never>?
     /// Serializes use of the shared capture/transcriber across back-to-back sessions.
     private var pipelineBarrier: Task<Void, Never>?
 
     init(
         capture: any DictationAudioCapturing,
         transcriber: any DictationTranscribing,
-        assets: (any DictationSpeechAssetManaging)? = nil,
         inserter: any DictationTextInserting,
         refiner: any DictationTextRefining = PassthroughDictationRefiner(),
         triggerMonitor: (any DictationTriggerMonitoring)? = nil,
@@ -76,7 +75,6 @@ final class DictationController: ObservableObject {
     ) {
         self.capture = capture
         self.transcriber = transcriber
-        self.assets = assets
         self.inserter = inserter
         self.refiner = refiner
         self.triggerMonitor = triggerMonitor
@@ -112,7 +110,6 @@ final class DictationController: ObservableObject {
         let controller = DictationController(
             capture: DictationAudioCapture(),
             transcriber: transcriber,
-            assets: transcriber,
             inserter: TextInsertionService(),
             refiner: refiner,
             triggerMonitor: DictationHotKeyMonitor(settings: triggerSettings),
@@ -282,11 +279,6 @@ final class DictationController: ObservableObject {
         return undone
     }
 
-    /// Downloads the on-device speech model for the current language.
-    func prepareSpeechAssets() {
-        startAssetPreparation(localeIdentifier: resolvedLocaleIdentifier)
-    }
-
     /// Await the in-flight session (startup and finish); intended for tests and integration.
     func waitForCurrentSession() async {
         guard let session else { return }
@@ -359,9 +351,6 @@ final class DictationController: ObservableObject {
             guard isCurrent(session) else { return false }
             capture.stop()
             let failure = Self.failure(from: error, fallback: .transcriptionFailed)
-            if case .speechAssetsMissing(let localeIdentifier) = failure {
-                startAssetPreparation(localeIdentifier: localeIdentifier)
-            }
             fail(session, with: failure)
             return false
         }
@@ -404,6 +393,12 @@ final class DictationController: ObservableObject {
         let cleaned = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.containsSpeech(cleaned) else {
             fail(session, with: .noSpeechDetected)
+            return
+        }
+        if let onPractice {
+            finalize(session)
+            state = .idle
+            onPractice(cleaned)
             return
         }
         state = .refining
@@ -582,21 +577,6 @@ final class DictationController: ObservableObject {
             history.removeLast(history.count - configuration.historyLimit)
         }
         return entry.id
-    }
-
-    private func startAssetPreparation(localeIdentifier: String) {
-        guard let assets, assetTask == nil else { return }
-        assetPreparationLocale = localeIdentifier
-        assetTask = Task { [weak self] in
-            do {
-                try await assets.prepareAssets(localeIdentifier: localeIdentifier)
-                AppLogger.speechAssetsReady(localeIdentifier: localeIdentifier)
-            } catch {
-                AppLogger.speechAssetsFailed(localeIdentifier: localeIdentifier, step: "download", error: error)
-            }
-            self?.assetTask = nil
-            self?.assetPreparationLocale = nil
-        }
     }
 
     // MARK: - Helpers

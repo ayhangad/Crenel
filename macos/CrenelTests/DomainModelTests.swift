@@ -87,8 +87,8 @@ final class DomainModelTests: XCTestCase {
 
         task.archive(at: completionDate)
         task.restore()
-        XCTAssertEqual(task.status, .open)
-        XCTAssertNil(task.completedAt)
+        XCTAssertEqual(task.status, .completed)
+        XCTAssertEqual(task.completedAt, completionDate)
         XCTAssertFalse(task.isArchived)
     }
 }

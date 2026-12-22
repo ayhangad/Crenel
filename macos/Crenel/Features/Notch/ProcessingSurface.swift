@@ -1,11 +1,56 @@
 import SwiftUI
 
-/// After the recording stops: four stations on one rail — Saved, Uploaded,
-/// Transcribing, Notes. The live station blinks; under the rail stands its detail: a
-/// number when progress is known, a scanner when it is not.
+/// The total one processing run counts to. The ear and the panel read the same number.
+enum ProcessingShare {
+    static func steps(uploads: Bool) -> [ProcessingSurface.Station] {
+        uploads ? [.saving, .uploading, .transcribing, .summarizing] : [.saving, .transcribing, .summarizing]
+    }
+
+    /// Finished steps count whole. A step that reports progress counts that much; one that
+    /// doesn't counts half while it runs.
+    static func fraction(_ station: ProcessingSurface.Station, stepProgress: Double?, uploads: Bool) -> Double {
+        let steps = steps(uploads: uploads || station == .uploading)
+        let index = steps.firstIndex(of: station) ?? 0
+        let part = min(1, max(0, stepProgress ?? 0.5))
+        return min(0.99, (Double(index) + part) / Double(steps.count))
+    }
+
+    static func percent(_ station: ProcessingSurface.Station, stepProgress: Double?, uploads: Bool) -> Int {
+        Int((fraction(station, stepProgress: stepProgress, uploads: uploads) * 100).rounded(.down))
+    }
+}
+
+/// A recording on its way to notes: how far along, and where each step stands.
 struct ProcessingSurface: View {
     enum Station: Int, CaseIterable, Sendable {
         case saving, uploading, transcribing, summarizing
+
+        var glyph: HudGlyph {
+            switch self {
+            case .saving: .people
+            case .uploading: .share
+            case .transcribing: .waveform
+            case .summarizing: .transcript
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .saving: String(localized: "Recording")
+            case .uploading: String(localized: "Upload")
+            case .transcribing: String(localized: "Transcript")
+            case .summarizing: String(localized: "Summary")
+            }
+        }
+
+        var sentence: String {
+            switch self {
+            case .saving: String(localized: "Joining the audio tracks")
+            case .uploading: String(localized: "Uploading the audio")
+            case .transcribing: String(localized: "Turning speech into text")
+            case .summarizing: String(localized: "Writing the summary")
+            }
+        }
     }
 
     let station: Station
@@ -15,100 +60,90 @@ struct ProcessingSurface: View {
     var recorded: TimeInterval?
     /// 0…1 while uploading.
     var uploadProgress: Double?
+    /// The transcriber is a service, so the audio is uploaded first.
+    var uploads = false
+    /// Jobs waiting behind this one; the queue control appears with it.
+    var onQueue: (() -> Void)?
     /// nil hides Stop (saving cannot be stopped).
     var onStop: (() -> Void)?
-    /// A fixed scanner position, for renders and tests.
-    var scannerPhase: Double?
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: headline).hudTrimmed(.title)
-                if let recorded {
-                    Text("\(HudFormat.elapsed(recorded)) recorded").hudTrimmed(.meta).fixedSize()
-                }
+        let steps = ProcessingShare.steps(uploads: uploads || station == .uploading)
+        let fraction = ProcessingShare.fraction(station, stepProgress: uploadProgress, uploads: uploads)
+        NotchPage {
+            HStack(alignment: .center, spacing: 12) {
+                NotchHeading(headline, station.sentence)
                 Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-
-            HudStations(titles: stationTitles, current: station.rawValue)
-                .padding(.horizontal, Hud.Layout.rowPad)
-                .padding(.top, Hud.Layout.block)
-                .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
+                HStack(spacing: 10) {
+                    HudSegmentDigits("\(Int((fraction * 100).rounded(.down)))", height: 30, color: Hud.Ink.signal)
+                    Text(verbatim: "%").hud(.body)
+                }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: stationTitles[station.rawValue]))
-                .accessibilityValue("Step \(station.rawValue + 1) of 4")
-
-            detail
-                .padding(.top, Hud.Layout.section)
-                .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
-
-            HudActions {
-                HudIcon(.shield, size: 12).foregroundStyle(Hud.Ink.ink4)
-                Text("The audio is already safe on this Mac")
-            } buttons: {
-                if let onStop {
-                    HudButton("Stop", key: "⌘.", size: .small, action: onStop)
-                        .hudShortcut(".")
-                        .accessibilityLabel("Stop processing")
+                .accessibilityLabel("\(Int((fraction * 100).rounded(.down))) percent")
+            }
+            NotchTrack(fraction: fraction)
+            VStack(spacing: 5) {
+                ForEach(steps, id: \.self) { step in
+                    NotchLine(step.glyph, step.title, size: .single) {
+                        if step.rawValue < station.rawValue {
+                            NotchWord(.good, String(localized: "Ready"))
+                        } else if step == station {
+                            NotchWord(.busy, String(localized: "Working"))
+                        } else {
+                            NotchWord(.wait, String(localized: "Queued"))
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .padding(.top, Hud.Layout.section)
-            .hudStagger(3, shown: appeared, reduceMotion: reduceMotion)
+            if onQueue != nil || onStop != nil {
+                NotchControls {
+                    if let onQueue { HudButton("Queue", kind: .ghost, action: onQueue) }
+                } buttons: {
+                    if let onStop {
+                        HudButton("Stop processing", key: "⌘.", action: onStop).hudShortcut(".")
+                    }
+                }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { appeared = true }
     }
 
     private var headline: String {
         if let title, !title.isEmpty { return title }
         return String(localized: "Recording")
     }
+}
 
-    /// Each station's word in its current tense.
-    private var stationTitles: [String] {
-        switch station {
-        case .saving: ["Saving", "Upload", "Transcript", "Notes"]
-        case .uploading: ["Saved", "Uploading", "Transcript", "Notes"]
-        case .transcribing: ["Saved", "Uploaded", "Transcribing", "Notes"]
-        case .summarizing: ["Saved", "Uploaded", "Transcribed", "Writing notes"]
-        }
+/// What is being processed and what waits.
+struct ProcessingQueueSurface: View {
+    struct Item: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let state: ProcessingJob.State
     }
 
-    private var detailText: String {
-        switch station {
-        case .saving:
-            if let recorded, recorded >= 60 {
-                return "Writing \(Int((recorded / 60).rounded())) min of audio to disk"
-            }
-            return String(localized: "Writing the audio to disk")
-        case .uploading: return String(localized: "Sending the audio for transcription")
-        case .transcribing: return String(localized: "Telling the speakers apart")
-        case .summarizing: return String(localized: "Writing the summary and what to do")
-        }
-    }
+    let items: [Item]
+    var onRetry: (UUID) -> Void = { _ in }
+    let onClose: () -> Void
 
-    private var detail: some View {
-        HStack(spacing: 12) {
-            Text(verbatim: detailText).hudTrimmed(.meta, Hud.Ink.ink2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if station == .uploading, let uploadProgress {
-                let percent = Int((min(1, max(0, uploadProgress)) * 100).rounded())
-                HudReadout("\(percent)", unit: "%", height: 13, cells: 3)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(percent) percent uploaded")
+    var body: some View {
+        NotchPage {
+            NotchHeading(String(localized: "Processing queue"), String(localized: "It continues when Crenel opens again."))
+            VStack(spacing: 5) {
+                ForEach(items) { item in
+                    NotchLine(.people, item.title) {
+                        switch item.state {
+                        case .running: NotchWord(.busy, String(localized: "Working"))
+                        case .queued: NotchWord(.wait, String(localized: "Queued"))
+                        case .failed:
+                            NotchWord(.err, String(localized: "Failed"))
+                            HudButton("Try again", size: .small) { onRetry(item.id) }
+                        }
+                    }
+                }
+                if items.isEmpty { Text("Nothing is waiting.").hud(.meta).frame(maxWidth: .infinity, alignment: .leading) }
             }
+            NotchControls { HudButton("Close", key: "esc", action: onClose).hudShortcut(.cancelAction) }
         }
-        // A lit band: its text sits on the content edge, the band 10 out like a slab.
-        .padding(.horizontal, Hud.Layout.rowPad)
-        .frame(height: Hud.Layout.field)
-        .background(RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous).fill(Color(white: 1, opacity: 0.04)))
-        .hudScanner(!(station == .uploading && uploadProgress != nil), radius: Hud.Layout.hitRadius, fixedPhase: scannerPhase)
     }
 }
 
@@ -117,15 +152,14 @@ struct PreparingSurface: View {
     var onCancel: () -> Void = {}
 
     var body: some View {
-        HudActions {
-            HudBusy()
-            Text("Starting the recording")
-        } buttons: {
-            HudButton("Cancel", key: "⌘.", size: .small, action: onCancel)
-                .hudShortcut(".")
+        NotchPage {
+            HudActions {
+                HudBusy()
+                Text("Starting the recording")
+            } buttons: {
+                HudButton("Cancel", key: "⌘.", action: onCancel).hudShortcut(".")
+            }
         }
-        .padding(.horizontal, Hud.Layout.rowPad)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -151,84 +185,83 @@ struct MeetingResultStats: Equatable, Sendable {
     }
 }
 
-/// Ready: three readouts in one well and one way in.
 struct ReadySurface: View {
     var title: String?
     var recorded: TimeInterval?
     var stats: MeetingResultStats?
+    /// The first lines of the transcript, shown when the summary failed.
+    var transcript: [Quote] = []
     var onDone: () -> Void = {}
     /// nil when the meeting is no longer stored.
     var onOpen: (() -> Void)?
+    /// Writes the summary again from the kept transcript.
+    var onRetrySummary: (() -> Void)?
     /// "Claude Code" or "Codex"; nil when neither is installed.
     var agentName: String?
     var onContinueInAgent: (() -> Void)?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Hud.Layout.block) {
-            HStack(spacing: 12) {
-                HudLamp(.teal).frame(width: 13)
-                Text(stats?.hasNotes == false ? "Transcript is ready" : "Notes are ready").hudTrimmed(.title)
-                if let title, !title.isEmpty {
-                    Text(verbatim: title).hudTrimmed(.meta)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-
-            HStack(spacing: 0) {
-                readout(recorded.map { HudFormat.elapsed($0) } ?? "-", "recorded")
-                HudWellDivider()
-                readout(stats?.speakers.map { String($0) } ?? "-", "speakers")
-                HudWellDivider()
-                readout(stats?.actionItems.map { String($0) } ?? "-", "action items",
-                        color: (stats?.actionItems ?? 0) > 0 ? Hud.Ink.signal : Hud.Ink.ink1)
-            }
-            .padding(.vertical, Hud.Layout.edge - Hud.Layout.rowPad)
-            .hudWell(radius: Hud.Layout.hitRadius + 2)
-            .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
-
-            HudActions {
-                if agentName == nil || onContinueInAgent == nil { Text("Kept in Recordings") }
-            } buttons: {
-                HudButton("Done", key: "esc", action: onDone)
-                    .hudShortcut(.cancelAction)
-                if let agentName, let onContinueInAgent {
-                    HudButton("\(agentName)", glyph: .agent, action: onContinueInAgent)
-                        .help("Continue in \(agentName): ask about this meeting, its transcript and screenshots")
-                        .accessibilityLabel("Continue in \(agentName)")
-                }
-                if let onOpen {
-                    HudButton("Open notes", key: "↩", kind: .primary, action: onOpen)
-                        .hudShortcut(.defaultAction)
-                }
-            }
-            .padding(.horizontal, Hud.Layout.rowPad)
-            .padding(.top, Hud.Layout.section - Hud.Layout.block)
-            .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { appeared = true }
+    struct Quote: Identifiable, Equatable {
+        let id: Int
+        var speaker: String
+        var time: String
+        var text: String
     }
 
-    private func readout(_ value: String, _ label: LocalizedStringKey, color: Color = Hud.Ink.ink1) -> some View {
-        VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-            HudSegmentDigits(value, height: 20, color: color)
-            Text(label).hudTrimmed(.meta)
+    var body: some View {
+        if stats?.hasNotes == false { transcriptOnly } else { ready }
+    }
+
+    private var ready: some View {
+        NotchPage {
+            HStack(alignment: .top) {
+                NotchHeading(name, facts)
+                Spacer(minLength: 0)
+                HudIconButton(.close, help: "Done", action: onDone).hudShortcut(.cancelAction)
+            }
+            HStack(spacing: 8) {
+                NotchWord(.good, String(localized: "Notes ready"))
+                Spacer(minLength: 0)
+                if let agentName, let onContinueInAgent {
+                    HudButton("Ask", glyph: .agent, action: onContinueInAgent).help("Continue in \(agentName)")
+                }
+                if let onOpen {
+                    HudButton("Open note", key: "↩", kind: .primary, action: onOpen).hudShortcut(.defaultAction)
+                }
+            }
         }
-        .padding(.vertical, Hud.Layout.rowPad)
-        .padding(.horizontal, Hud.Layout.rowPad)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: value) + Text(verbatim: " ") + Text(label))
+    }
+
+    private var transcriptOnly: some View {
+        NotchPage {
+            NotchVerdict(status: .warn, title: String(localized: "Transcript ready"),
+                         detail: String(localized: "The summary couldn’t be written. The whole transcript is kept."))
+            if !transcript.isEmpty {
+                NotchWell {
+                    ForEach(transcript) { NotchQuote(speaker: $0.speaker, time: $0.time, text: $0.text) }
+                }
+            }
+            NotchControls {
+                HudButton("Close", key: "esc", action: onDone).hudShortcut(.cancelAction)
+                if let onOpen { HudButton("Transcript", action: onOpen) }
+                if let onRetrySummary {
+                    HudButton("Retry summary", key: "↩", kind: .primary, action: onRetrySummary).hudShortcut(.defaultAction)
+                }
+            }
+        }
+    }
+
+    private var name: String { title.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Meeting") }
+
+    private var facts: String? {
+        var parts: [String] = []
+        if let recorded { parts.append(String(localized: "\(HudFormat.elapsed(recorded)) recorded")) }
+        if let count = stats?.speakers { parts.append(count == 1 ? String(localized: "1 speaker") : String(localized: "\(count) speakers")) }
+        if let count = stats?.actionItems { parts.append(count == 1 ? String(localized: "1 action item") : String(localized: "\(count) action items")) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
 
-/// Failed or stopped: the big status shape in a lit well, what happened in two lines,
-/// and the way out at the trailing edge.
+/// Failed, stopped or asking: the shape in its well, what happened, and the way out.
 struct FlowOutcomeSurface: View {
     struct Action {
         let title: String
@@ -244,37 +277,16 @@ struct FlowOutcomeSurface: View {
     /// Carries ↩.
     var primary: Action?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: Hud.Layout.section) {
-            HStack(alignment: .top, spacing: 12) {
-                HudStatusWell(status, tint: tint)
-                VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                    Text(verbatim: title).hudTrimmed(.title)
-                    if let message, !message.isEmpty {
-                        Text(verbatim: message).hud(.meta).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .accessibilityElement(children: .combine)
-            .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-
-            HudActions {
-                if let secondary {
-                    HudButton(secondary.title, glyph: secondary.glyph, action: secondary.run)
-                }
+        NotchPage(spacing: 20) {
+            NotchVerdict(status: status, tint: tint, title: title, detail: message)
+            NotchControls {
+                if let secondary { HudButton(secondary.title, glyph: secondary.glyph, action: secondary.run) }
                 if let primary {
                     HudButton(primary.title, glyph: primary.glyph, key: "↩", kind: .primary, action: primary.run)
                         .hudShortcut(.defaultAction)
                 }
             }
-            .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
         }
-        .padding(.horizontal, Hud.Layout.rowPad)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear { appeared = true }
     }
 }

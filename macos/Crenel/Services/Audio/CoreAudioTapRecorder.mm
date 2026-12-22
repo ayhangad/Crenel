@@ -19,6 +19,17 @@ constexpr AudioObjectPropertyAddress PropertyAddress(
     return { selector, scope, element };
 }
 
+// One writer (the audio thread), one reader. The array is part of the recorder's own
+// allocation, so the audio thread only copies into it. When the reader falls behind, new
+// samples are skipped; the file is written from Core Audio's buffers and never from here.
+struct MonitorRing {
+    static constexpr UInt64 capacity = 1 << 18;
+    std::atomic<bool> isOn{false};
+    std::atomic<UInt64> written{0};
+    std::atomic<UInt64> read{0};
+    float samples[capacity] = {};
+};
+
 struct RecorderState {
     AudioObjectID tapID = kAudioObjectUnknown;
     AudioObjectID aggregateDeviceID = kAudioObjectUnknown;
@@ -33,6 +44,7 @@ struct RecorderState {
     std::atomic<UInt64> capturedFrameCount;
     std::atomic<bool> hasWriteError;
     bool isRunning = false;
+    MonitorRing monitor;
     __strong NSURL *outputURL = nil;
 
     RecorderState()
@@ -112,6 +124,30 @@ void UpdateLevel(RecorderState *state, const AudioBufferList *inputData) noexcep
     );
 }
 
+void CopyToMonitor(RecorderState *state, const AudioBufferList *input, UInt32 frames, bool planar) noexcept {
+    auto &ring = state->monitor;
+    if (!ring.isOn.load(std::memory_order_acquire) ||
+        (state->clientFormat.mFormatFlags & kAudioFormatFlagIsFloat) == 0 ||
+        state->clientFormat.mBitsPerChannel != 32) {
+        return;
+    }
+    const auto written = ring.written.load(std::memory_order_relaxed);
+    if (written - ring.read.load(std::memory_order_acquire) + frames > MonitorRing::capacity) {
+        return;
+    }
+    const UInt32 channels = state->clientFormat.mChannelsPerFrame;
+    for (UInt32 frame = 0; frame < frames; ++frame) {
+        float sum = 0;
+        for (UInt32 channel = 0; channel < channels; ++channel) {
+            sum += planar
+                ? static_cast<const float *>(input->mBuffers[channel].mData)[frame]
+                : static_cast<const float *>(input->mBuffers[0].mData)[frame * channels + channel];
+        }
+        ring.samples[(written + frame) & (MonitorRing::capacity - 1)] = sum / static_cast<float>(channels);
+    }
+    ring.written.store(written + frames, std::memory_order_release);
+}
+
 OSStatus AudioInputCallback(
     AudioObjectID,
     const AudioTimeStamp *,
@@ -186,6 +222,7 @@ OSStatus AudioInputCallback(
     } else {
         UpdateLevel(state, inputData);
         status = ExtAudioFileWriteAsync(state->audioFile, frameCount, inputData);
+        CopyToMonitor(state, inputData, frameCount, planar);
     }
     if (status != kAudioHardwareNoError) {
         state->hasWriteError.store(true, std::memory_order_relaxed);
@@ -243,6 +280,25 @@ OSStatus DestroyCaptureResources(RecorderState *state, bool removeOutput) {
 - (void)setCapturePaused:(BOOL)paused {
     // Reject callbacks captured before resume even if delivered afterwards.
     _state->resumeAfter.store(paused ? UINT64_MAX : AudioGetCurrentHostTime(), std::memory_order_release);
+}
+
+- (double)sampleRate {
+    return _state->clientFormat.mSampleRate;
+}
+
+- (void)setMonitoring:(BOOL)monitoring {
+    _state->monitor.isOn.store(monitoring, std::memory_order_release);
+}
+
+- (NSUInteger)readMonitorInto:(float *)samples maximum:(NSUInteger)maximum {
+    auto &ring = _state->monitor;
+    const auto read = ring.read.load(std::memory_order_relaxed);
+    const auto count = std::min<UInt64>(ring.written.load(std::memory_order_acquire) - read, maximum);
+    for (UInt64 index = 0; index < count; ++index) {
+        samples[index] = ring.samples[(read + index) & (MonitorRing::capacity - 1)];
+    }
+    ring.read.store(read + count, std::memory_order_release);
+    return static_cast<NSUInteger>(count);
 }
 
 - (float)currentLevel {

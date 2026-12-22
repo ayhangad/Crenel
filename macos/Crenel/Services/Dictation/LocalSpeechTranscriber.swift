@@ -34,7 +34,7 @@ extension DictationSpeechAssetManaging {
 ///
 /// Uses `SpeechTranscriber` when the hardware supports it, otherwise falls back to
 /// `DictationTranscriber` (with punctuation). Audio never leaves the process.
-final class LocalSpeechTranscriber: DictationTranscribing, DictationSpeechAssetManaging, @unchecked Sendable {
+final class LocalSpeechTranscriber: LiveSpeechRecognizing, @unchecked Sendable {
     private let lock = NSLock()
     private var analyzer: SpeechAnalyzer?
     private var inputQueue: DictationPCMQueue?
@@ -44,7 +44,12 @@ final class LocalSpeechTranscriber: DictationTranscribing, DictationSpeechAssetM
     private var converter: AVAudioConverter?
     private var converterSourceFormat: AVAudioFormat?
 
-    init() {}
+    /// Set before `start`.
+    var onSegment: (@Sendable (String, Bool) -> Void)?
+    private let isLongForm: Bool
+
+    /// `isLongForm` is for a whole meeting; dictation is a few sentences at a time.
+    init(isLongForm: Bool = false) { self.isLongForm = isLongForm }
 
     // MARK: - Assets
 
@@ -131,11 +136,13 @@ final class LocalSpeechTranscriber: DictationTranscribing, DictationSpeechAssetM
             bufferingPolicy: .bufferingNewest(1)
         )
 
+        let onSegment = onSegment
         let resultsTask = Task<String, Error> {
             var accumulator = TranscriptAccumulator()
             do {
                 for try await update in module.results() {
                     accumulator.apply(text: update.text, isFinal: update.isFinal)
+                    onSegment?(update.text, update.isFinal)
                     partialContinuation.yield(accumulator.display)
                 }
             } catch {
@@ -314,7 +321,7 @@ final class LocalSpeechTranscriber: DictationTranscribing, DictationSpeechAssetM
         if let locale = await DictationTranscriber.supportedLocale(equivalentTo: requested) {
             let transcriber = DictationTranscriber(
                 locale: locale,
-                contentHints: [.shortForm],
+                contentHints: isLongForm ? [] : [.shortForm],
                 transcriptionOptions: [.punctuation],
                 reportingOptions: [.volatileResults, .frequentFinalization],
                 attributeOptions: []

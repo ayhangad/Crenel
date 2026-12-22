@@ -80,6 +80,10 @@ actor FileMeetingRepository: MeetingRepository {
     private let layout: AppStorageLayout
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
+    /// A note was written or changed: its readable copy follows.
+    private var onNoteWritten: (@Sendable (StoredMeeting, String) -> Void)?
+
+    func setOnNoteWritten(_ handler: (@Sendable (StoredMeeting, String) -> Void)?) { onNoteWritten = handler }
 
     init(
         fileManager: FileManager = .default,
@@ -253,6 +257,7 @@ actor FileMeetingRepository: MeetingRepository {
                     to: directory.appending(path: "meeting.md"),
                     fileManager: fileManager
                 )
+                onNoteWritten?(updated, markdown)
             } catch {
                 try? AppStorageLayout.writePrivateData(encoder.encode(previous), to: metadata, fileManager: fileManager)
                 throw error
@@ -361,6 +366,7 @@ actor FileMeetingRepository: MeetingRepository {
         )
         removeRawTrack(named: meeting.microphoneFileName, from: directory)
         removeRawTrack(named: meeting.systemAudioFileName, from: directory)
+        onNoteWritten?(updated, markdown)
         return updated
     }
 

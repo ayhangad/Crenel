@@ -47,6 +47,10 @@ struct RecordingTools: View {
     let hasAudio: Bool
     var onChanged: () -> Void = {}
     let onSeek: (TimeInterval) -> Void
+    /// The notch shows these as its own pages; nil opens a sheet or popover.
+    var onOpen: ((MeetingBriefTool) -> Void)?
+    /// The notch's editor page has just made a combined recording.
+    var savedCombined = false
 
     @State private var editing = false
     @State private var showingIntervals = false
@@ -56,48 +60,31 @@ struct RecordingTools: View {
         HStack(spacing: 12) {
             HudButton("Edit recording", glyph: .edit, size: .small) {
                 merged = false
-                editing = true
+                if let onOpen { onOpen(.edit) } else { editing = true }
             }
             .disabled(isProcessing)
             .help("Rename, link a calendar event or combine recordings")
-            if merged {
+            if merged || savedCombined {
                 Text("New recording saved").hudTrimmed(.meta, Hud.Ink.ok)
             }
             Spacer(minLength: 0)
             if let intervals = meeting.intervals, !intervals.isEmpty {
-                HudButton("Timeline (\(intervals.count))", glyph: .clock, size: .small) { showingIntervals = true }
+                HudButton("Timeline (\(intervals.count))", glyph: .clock, size: .small) {
+                    if let onOpen { onOpen(.timeline) } else { showingIntervals = true }
+                }
                     .popover(isPresented: $showingIntervals) {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Pauses and interruptions").hudTrimmed(.label)
-                            ScrollView {
-                                VStack(alignment: .leading, spacing: 12) {
-                                    ForEach(intervals.indices, id: \.self) { i in
-                                        let item = intervals[i]
-                                        Button {
-                                            showingIntervals = false
-                                            onSeek(max(0, item.start - 1))
-                                        } label: {
-                                            HStack {
-                                                HudStatusShape(item.kind == .pause ? .off : .warn)
-                                                Text(verbatim: item.kind.label).hud(.meta, Hud.Ink.ink1)
-                                                Spacer()
-                                                Text(verbatim: Self.timeRange(item)).monospacedDigit()
-                                            }.contentShape(Rectangle())
-                                        }
-                                        .buttonStyle(.plain)
-                                        .disabled(!hasAudio)
-                                    }
-                                }
+                            RecordingIntervalList(intervals: intervals, hasAudio: hasAudio) { start in
+                                showingIntervals = false
+                                onSeek(start)
                             }
-                            .frame(height: min(240, CGFloat(intervals.count) * 34))
-                            Text(hasAudio ? "Select a range to listen from just before it." : "Audio is no longer available.")
-                                .hud(.meta, Hud.Ink.ink2)
                         }.padding(18).frame(width: 370).preferredColorScheme(.dark)
                     }
             }
         }
         .sheet(isPresented: $editing) {
-            RecordingEditor(meeting: meeting, actions: actions, hasAudio: hasAudio) { combined in
+            RecordingEditor(meeting: meeting, actions: actions, hasAudio: hasAudio, onCancel: { editing = false }) { combined in
                 merged = combined
                 editing = false
                 onChanged()
@@ -112,12 +99,42 @@ struct RecordingTools: View {
     }
 }
 
-private struct RecordingEditor: View {
+/// Pauses and interruptions; a click listens from just before one.
+struct RecordingIntervalList: View {
+    let intervals: [RecordingInterval]
+    let hasAudio: Bool
+    let onSeek: (TimeInterval) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(intervals.indices, id: \.self) { index in
+                let item = intervals[index]
+                Button { onSeek(max(0, item.start - 1)) } label: {
+                    HStack(spacing: Hud.Layout.rowPad) {
+                        HudStatusShape(item.kind == .pause ? .off : .warn)
+                        Text(verbatim: item.kind.label).hud(.label, Hud.Ink.ink1)
+                        Spacer()
+                        Text(verbatim: RecordingTools.timeRange(item)).hud(.meta).monospacedDigit()
+                    }
+                    .frame(height: 34)
+                }
+                .buttonStyle(DriveRowStyle())
+                .disabled(!hasAudio)
+            }
+            Text(hasAudio ? "Select a range to listen from just before it." : "Audio is no longer available.")
+                .hud(.meta).padding(.top, 6)
+        }
+    }
+}
+
+/// A sheet on the desktop, a page of the meeting in the notch.
+struct RecordingEditor: View {
     let meeting: StoredMeeting
     let actions: MeetingAnalysisActions
     let hasAudio: Bool
+    let onCancel: () -> Void
     let saved: (Bool) -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.hudRelief) private var inNotch
     @State private var title: String
     @State private var day: Date
     @State private var event: Meeting?
@@ -130,10 +147,11 @@ private struct RecordingEditor: View {
     @State private var confirm = false
     @FocusState private var focused: Bool
 
-    init(meeting: StoredMeeting, actions: MeetingAnalysisActions, hasAudio: Bool, saved: @escaping (Bool) -> Void) {
+    init(meeting: StoredMeeting, actions: MeetingAnalysisActions, hasAudio: Bool, onCancel: @escaping () -> Void, saved: @escaping (Bool) -> Void) {
         self.meeting = meeting
         self.actions = actions
         self.hasAudio = hasAudio
+        self.onCancel = onCancel
         self.saved = saved
         _title = State(initialValue: meeting.title)
         _day = State(initialValue: meeting.sourceMeeting?.startDate ?? meeting.startedAt)
@@ -146,7 +164,7 @@ private struct RecordingEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Edit recording").hudTrimmed(.title)
+            if !inNotch { Text("Edit recording").hudTrimmed(.title) }
             TextField("Recording title", text: $title).textFieldStyle(.plain)
                 .focused($focused).hudField(isFocused: focused).accessibilityLabel("Recording title")
             calendar
@@ -154,29 +172,41 @@ private struct RecordingEditor: View {
             if let failure {
                 Text(verbatim: failure).hud(.meta, Hud.Ink.signal).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if saving { HudSpinner() }
-                HudButton(selected.isEmpty ? "Save changes" : "Combine \(selected.count + 1) recordings…",
-                          kind: .primary, size: .small) {
-                    if selected.isEmpty { save() } else { confirm = true }
-                }.disabled(!valid).keyboardShortcut(.defaultAction)
+            if confirm {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Create a combined recording?").hud(.label, Hud.Ink.ink1)
+                    Text("Audio and screenshots are joined in time order, without the wait between recordings. Originals stay unchanged. Crenel will use your transcription, notes and audio deletion settings. Cloud providers may receive the audio or text.")
+                        .hud(.meta).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        if saving { HudSpinner() }
+                        HudButton("Back", kind: .ghost) { confirm = false }
+                        HudButton("Combine and transcribe", kind: .primary, action: save)
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    if saving { HudSpinner() }
+                    HudButton("Cancel", kind: .ghost, action: onCancel).hudShortcut(.cancelAction)
+                    HudButton(selected.isEmpty ? "Save changes" : "Combine \(selected.count + 1) recordings…", kind: .primary) {
+                        if selected.isEmpty { save() } else { confirm = true }
+                    }.disabled(!valid).hudShortcut(.defaultAction)
+                }
             }
         }
+        .hudMove(confirm)
+        .hudMove(failure)
+        .hudMove(choices?.count)
+        .hudMove(candidates.count)
+        .holdsNotchOpen(saving || !selected.isEmpty || title != meeting.title || event?.id != meeting.sourceMeeting?.id)
         .disabled(saving)
         .interactiveDismissDisabled(saving)
-        .frame(width: 425)
-        .padding(24)
+        .frame(width: inNotch ? nil : 425)
+        .padding(inNotch ? 0 : 24)
         .preferredColorScheme(.dark)
         .task {
             if hasAudio { candidates = await actions.availableAudio().filter { $0.id != meeting.id } }
-        }
-        .alert("Create a combined recording?", isPresented: $confirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Combine and transcribe") { save() }
-        } message: {
-            Text("Audio and screenshots are joined in time order, without the wait between recordings. Originals stay unchanged. Crenel will use your transcription, notes and audio deletion settings. Cloud providers may receive the audio or text.")
         }
     }
 
@@ -185,20 +215,18 @@ private struct RecordingEditor: View {
             HStack {
                 Text("Calendar event").hudTrimmed(.label)
                 Spacer()
-                DatePicker("Event date", selection: $day, displayedComponents: .date).labelsHidden()
+                // The compact style opens a calendar popover; the notch types the date instead.
+                if inNotch {
+                    DatePicker("Event date", selection: $day, displayedComponents: .date).labelsHidden().datePickerStyle(.stepperField)
+                } else {
+                    DatePicker("Event date", selection: $day, displayedComponents: .date).labelsHidden()
+                }
             }
-            HStack {
+            if inNotch { eventChoices } else { HStack {
                 Menu {
                     Button("No linked event") { event = nil }
                     ForEach(choices ?? []) { item in
-                        Button {
-                            if title == event?.title || title == FileMeetingRepository.defaultTitle {
-                                title = item.title
-                            }
-                            event = item
-                        } label: {
-                            Text(verbatim: "\(item.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))  \(item.title)")
-                        }
+                        Button { link(item) } label: { Text(verbatim: name(of: item)) }
                     }
                 } label: {
                     Text(verbatim: event?.title ?? "No linked event").lineLimit(1)
@@ -207,7 +235,7 @@ private struct RecordingEditor: View {
                 if event != nil {
                     Button("Unlink") { event = nil }.buttonStyle(.link)
                 }
-            }
+            } }
             if let event {
                 Text(verbatim: event.startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.locale))).hud(.meta)
             }
@@ -224,6 +252,31 @@ private struct RecordingEditor: View {
             choices = items
             loading = false
         }
+    }
+
+    private func name(of item: Meeting) -> String {
+        "\(item.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))  \(item.title)"
+    }
+
+    private func link(_ item: Meeting) {
+        if title == event?.title || title == FileMeetingRepository.defaultTitle { title = item.title }
+        event = item
+    }
+
+    /// The day's events laid out on the page; the linked one stays when another day shows.
+    private var eventChoices: some View {
+        let day = choices ?? []
+        let all = (event.map { linked in day.contains { $0.id == linked.id } ? [] : [linked] } ?? []) + day
+        return DesktopFlow(spacing: 2) {
+            Button("No linked event") { event = nil }.buttonStyle(HudPillStyle(isOn: event == nil))
+            ForEach(all) { item in
+                Button { link(item) } label: { Text(verbatim: name(of: item)).lineLimit(1) }
+                    .buttonStyle(HudPillStyle(isOn: event?.id == item.id))
+                    .accessibilityAddTraits(event?.id == item.id ? .isSelected : [])
+            }
+            if loading { HudSpinner() }
+        }
+        .padding(.leading, -10)
     }
 
     private var recordings: some View {

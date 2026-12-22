@@ -115,3 +115,66 @@ namespace crenel {
     float glow = exp(-edge / (6.0 + level * 10.0)) * (0.35 + 0.65 * wave) * (0.4 + level);
     return half4(tint.rgb * half(glow), half(glow) * tint.a);
 }
+
+// MARK: Notch light (docs/design/crenel-next.html, "etch")
+
+namespace crenel {
+    float roundedBox(float2 p, float2 b, float r) {
+        float2 d = abs(p) - b + r;
+        return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - r;
+    }
+
+    /// Light over black: premultiplied, so it adds to whatever it covers.
+    half4 light(float3 ink, float f) {
+        float3 c = clamp(ink * f + float3(0.35) * f * f, 0.0, 1.0);
+        return half4(half3(c), half(max(c.r, max(c.g, c.b))));
+    }
+}
+
+/// One stepped scan front passing over a surface that just opened. `phase` runs 0…1.
+[[ stitchable ]] half4 crenelNotchScan(float2 position, half4 color, float2 size, float phase,
+                                       float reversed, half4 tint) {
+    float2 uv = position / size;
+    float width = 496.0;
+    float height = size.y * width / size.x;
+    float a = abs((uv.x - 0.5) * width);
+    float p = reversed > 0.5 ? 1.0 - phase : phase;
+    float stepY = 14.0 * smoothstep(0.0, 24.0, a) + 12.0 * smoothstep(35.0, 60.0, a) + 17.0 * smoothstep(73.0, 108.0, a);
+    float front = (uv.y - p * 1.45 + 0.18) * height + stepY;
+    float tooth = abs(fract((front + 2.0 * sin(a * 0.052)) * 0.19) - 0.5);
+    float f = (0.13 + 0.23 * exp(-tooth * tooth * 50.0)) * exp(-abs(front) * 0.045) + 0.39 * exp(-abs(front) * 0.55);
+    f *= sin(M_PI_F * p) * (0.38 + 0.62 * exp(-a * 0.01));
+    return crenel::light(float3(tint.rgb), max(f, 0.0));
+}
+
+/// Six fluted light guides cut into the camera's own rounded step: the setup hero.
+/// At `phase` 1 it is a still picture, so nothing has to keep drawing it.
+[[ stitchable ]] half4 crenelNotchHero(float2 position, half4 color, float2 size, float phase, half4 tint) {
+    float2 q = (position / size - 0.5) * float2(496.0, 172.0);
+    float a = abs(q.x);
+    float e = phase * phase * (3.0 - 2.0 * phase);
+    float z = a + sin(q.y * 0.046 - 7.0 * phase) * 4.0 * (1.0 - e);
+    float g = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float off = abs(q.y - 8.0);
+        float dx = z - (float(i) + 0.5) * (18.0 + 0.0017 * off * off);
+        float lens = exp(-0.013 * dx * dx);
+        g += lens * (0.5 + 0.5 * cos(dx * 2.1 + q.y * 0.04)) * 0.3 + lens * 0.22;
+    }
+    float x = z - 3.0 * g;
+    float y = q.y - 8.0 - 12.0 * (1.0 - e);
+    float d = crenel::roundedBox(float2(x, y + 98.0), float2(55.0, 120.0), 25.0);
+    d -= 12.0 * exp(-x * x * 0.00086);
+    float ref = d - 5.0 * g + sin(d * 0.12 - 9.0 * phase) * 4.0 * (1.0 - e);
+    float tooth = abs(fract(ref / 5.4 - 0.35 * phase) - 0.5) * 5.4;
+    float seam = exp(-tooth * tooth * 4.0);
+    float bright = exp(-abs(ref - 185.0 * phase + 32.0) * 0.07);
+    float edge = exp(-abs(d) * 0.016);
+    float falloff = (1.0 - smoothstep(120.0, 247.0, a)) * (1.0 - smoothstep(49.0, 86.0, abs(q.y)));
+    float silk = 0.5 + 0.5 * cos(0.051 * ref + 0.014 * a);
+    float f = falloff * (edge * (0.064 + seam * (0.18 + silk * 0.32) + 0.13 * silk)
+                         + bright * (0.36 + seam * 0.8) + g * max(0.0, -q.y * 0.016 + 0.18));
+    float hollow = smoothstep(34.0, 80.0, length(q * float2(0.86, 1.25)));
+    f = f * (0.065 + 0.83 * hollow) + 0.025 * exp(-dot(q, q) * 0.00038);
+    return crenel::light(float3(tint.rgb), max(f, 0.0));
+}

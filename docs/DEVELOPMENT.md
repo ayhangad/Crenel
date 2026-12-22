@@ -1,133 +1,48 @@
-# Crenel
+# Geliştirme, test ve yayın
 
-Crenel, notch içinden kontrol edilen, açık kaynak, minimal bir macOS Apple yardımcısıdır.
-Adı, sur dişleri arasındaki çentikten (*crenel*) gelir. Dört şeyi tek yüzeyde toplar:
+Bu belge Crenel'i derlemeyi, test etmeyi ve yayınlamayı anlatır. Ürün kapsamı için
+[`PRODUCT.md`](PRODUCT.md), katman sınırları için [`../ARCHITECTURE.md`](../ARCHITECTURE.md),
+tasarım dili için [`DESIGN.md`](DESIGN.md) okunur.
 
-- **Takvim:** Apple Takvim’deki (iCloud, Google, Exchange hesapları dahil) toplantı ve
-  etkinlikler notch’ta görünür. Notch kapalıyken sağ tarafta sıradaki etkinliğe kalan
-  süre ya da süren etkinliğin bitmesine kalan süre yazar. Mailden gelen davetler
-  “Yanıt bekliyor” olarak işaretlenir.
-- **Akıllı dikte:** Fn (🌐) tuşunu basılı tutup konuşun; metin imlecin olduğu uygulamaya
-  yazılır. Ses cihazda yazıya çevrilir ve diske yazılmaz. Agent (cihazdaki Apple modeli
-  ya da kendi OpenAI/Anthropic anahtarınız) metni temizler; seçili metni sesli komutla
-  düzenler; “görev ekle …” ile görev oluşturur.
-- **Görevler:** Tek satır yazıp Enter’a basın. “yarın 15te”, “next Monday”, “her pazartesi”,
-  “acil” gibi ifadeler yazarken öneri olarak çıkar, Tab ile eklenir. Görevler Apple
-  Hatırlatıcılar’daki “Crenel” listesinde saklanır ve iPhone/Watch’ta da görünür.
-- **Toplantı kaydı:** Zoom için sürece özel ses, Meet ve diğer görüşmeler için Mac'in
-  sistem sesi + mikrofon kaydedilir. Duraklatma/devam, ekran görüntüsü, kesinti geçmişi,
-  yeniden adlandırma/birleştirme desteklenir. Transkripsiyon (varsayılan cihazda Apple
-  Speech; isteğe bağlı ElevenLabs veya Deepgram) ile özet ve Agent sohbet penceresi
-  (varsayılan Apple Foundation Models; isteğe bağlı OpenAI, Anthropic, Claude Code veya
-  Codex) üretilir. Kayıtlar yerelde kalır.
-
-Güncel kapsam ve ilerleme [`PRODUCT_PLAN.md`](../PRODUCT_PLAN.md) içindeki
-“2026-11-16 — Crenel” bölümündedir.
+CI yoktur. Bütün testler yerelde çalıştırılır. Yayın yalnızca proje sahibinin onayıyla yapılır.
 
 ## Depo yapısı
 
-Bu depo bir monorepo'dur:
-
 | Klasör | İçerik |
 | --- | --- |
-| `macos/` | macOS uygulaması: `project.yml`, kaynak (`Crenel/`), testler, betikler, QA |
-| `docs/` | Tasarım dili ve prototip |
-| `website/` | Crenel web sitesi (Astro; ayrıntı `website/README.md`) |
-
-## Masaüstü çalışma alanı
-
-Uygulama ilk açıldığında notch çalışır. Notch’taki pencere düğmesi veya menü çubuğundaki
-**Crenel** menüsüyle masaüstünü açın. Pencere kapatıldığında notch ve varsa kayıt çalışmayı
-sürdürür. Ayarlar bu pencerenin içindedir: **Genel, Dikte, Görevler, Yapay zekâ, Takvim,
-Kayıt, Veri**.
-
-## İzinler
-
-Tüm izinler ilk açılışta tek bir kurulum ekranında listelenir; **Hepsini aç** sistem
-pencerelerini sırayla gösterir. Takvim veya Hatırlatıcılar izni geldiği anda ilgili özellik
-kendiliğinden bağlanır; modülleri ayrıca ayarlamak gerekmez. Daha önce reddedilen izin için
-satır doğrudan Sistem Ayarları’ndaki ilgili bölmeyi açar.
-
-| İzin | Neden | Vermezseniz |
-|---|---|---|
-| Takvim | Etkinlikleri ve geri sayımı göstermek | Takvim bölümü boş kalır |
-| Hatırlatıcılar | Görevleri senkronlamak | Görevler yalnız bu Mac’te tutulur |
-| Mikrofon | Dikte ve toplantı kaydı | Dikte ve kayıt çalışmaz |
-| Girdi İzleme | Dikte kısayolunu (Fn) dinlemek | Kısayol çalışmaz |
-| Erişilebilirlik | Metni imlece yazmak, toplantı mute durumunu okumak | Dikte metni panoya kopyalanır |
-| Ses yakalama | Toplantının sistem sesini kaydetmek | Toplantı sesi kaydedilmez |
-| Ekran Kaydı | Kayıt sırasında ekran görüntüsü almak | Ekran görüntüsü alınmaz |
-| Bildirimler | Yaklaşan toplantı bildirimlerini göstermek | macOS bildirimleri gelmez |
-
-## Belgeler
-
-- [Ürün geliştirme planı](../PRODUCT_PLAN.md)
-- [Mimari rehber](../ARCHITECTURE.md)
-- [Ortak geliştirme kuralları](../AGENTS.md)
-- [Katkı rehberi](../CONTRIBUTING.md)
-- [Hibrit sürüm kurulumu ve kabul kontrolleri](../macos/QA/HYBRID_SETUP.md)
-- [V1 release doğrulama runbook'u](../macos/QA/V1_RELEASE_RUNBOOK.md)
-- [İlk araştırma notları](../project-overview.md)
+| `macos/` | Mac uygulaması: `project.yml`, kaynak (`Crenel/`), testler, betikler, QA araçları |
+| `docs/` | Ürün, tasarım ve geliştirme belgeleri, sürüm notları (`releases/`), medya |
+| `website/` | Astro web sitesi (crenel.ayhan.fyi) |
+| `promo/` | Remotion tanıtım videosu ve görselleri |
 
 ## Gereksinimler
 
 - macOS 26+
 - Güncel Xcode
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.45.4+
 - Metal Toolchain (SwiftUI shader'ları için): `xcodebuild -downloadComponent MetalToolchain`
+- [XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.45.4+: `brew install xcodegen`
 
-Homebrew ile XcodeGen kurulumu:
-
-```sh
-brew install xcodegen
-```
-
-## Projeyi üretme
+## Projeyi üretme ve imza
 
 ```sh
+cp macos/Config/Signing.local.xcconfig.example macos/Config/Signing.local.xcconfig
+# DEVELOPMENT_TEAM değerini kendi takım kimliğinizle değiştirin
 cd macos
 xcodegen generate
-open Crenel.xcodeproj
 ```
 
-`macos/project.yml` Xcode projesinin tek yapılandırma kaynağıdır.
-`macos/Crenel.xcodeproj/project.pbxproj` elle düzenlenmemelidir.
-İmza takımı depoda tutulmaz: `macos/Config/Signing.local.xcconfig.example` dosyasını
-`macos/Config/Signing.local.xcconfig` olarak kopyalayıp kendi takım kimliğinizi yazın (ayrıntı:
-[CONTRIBUTING.md](../CONTRIBUTING.md)). Debug uygulaması bu takımın Apple Development
-sertifikasıyla kararlı biçimde imzalanır. Hardened Runtime açıktır; `macos/Crenel/Crenel.entitlements`
-içinde yalnızca gerekli iki entitlement tanımlıdır: `com.apple.security.device.audio-input`
-(mikrofon) ve `com.apple.security.personal-information.calendars` (Takvim/Hatırlatıcılar).
+- `macos/project.yml` Xcode projesinin tek kaynağıdır. `project.pbxproj` elle düzenlenmez;
+  `project.yml` değişince `macos/` içinde `xcodegen generate` çalıştırılır.
+- `Signing.local.xcconfig` git'e girmez. Takım kimliği depoya yazılmaz.
+- Debug yapılandırması `gad.Crenel.dev` ("Crenel Dev") kimliğiyle derlenir. Ayrı TCC izni,
+  ayrı `UserDefaults`, ayrı `Application Support/Crenel Dev` klasörü ve ayrı Keychain ön eki
+  kullanır. Böylece geliştirme koşuları yayın sürümünün izinlerini bozmaz.
+- Release kimliği `gad.Crenel`. Hardened Runtime açıktır. App Sandbox kapalıdır; dağıtım
+  Developer ID ile doğrudan yapılır, Mac App Store yoktur.
 
-Notch paneli fiziksel notch bulunan ekranı otomatik algılar. Menü çubuğundan açma ve
-toplantı hatırlatmaları imlecin bulunduğu ekranda gösterilir; notch olmayan ekranda aynı
-içerik floating panel olarak açılır. Genişletilmiş paneldeki pin düğmesi paneli hover
-sonrasında da açık tutar.
+## Build ve test
 
-## Takvim: Apple Takvim, Google ve mail davetleri
-
-Crenel takvimleri yalnızca Apple’ın EventKit altyapısıyla okur; ayrı Google girişi yoktur.
-Gmail gelen kutusunu da okumaz.
-
-1. Google, Exchange veya Outlook takvimleri için Sistem Ayarları › İnternet Hesapları’nda
-   hesabı ekleyip **Takvimler**’i açın. iCloud takvimleri kendiliğinden gelir.
-2. Crenel’de takvim iznini verin. Ayarlar › Takvim kaynak türlerini ve takvim sayısını gösterir;
-   Google kaynağı görünmüyorsa **Hesapları Aç** düğmesi İnternet Hesapları’nı açar.
-3. Mailden gelen davetler: Gmail davetleri Google Calendar’ın “Davetleri takvime ekle” ayarı
-   açıksa takvime düşer; iCloud/Exchange davetleri Takvim’e yanıt bekleyen davet olarak gelir.
-   Crenel bunları “Yanıt bekliyor” diye işaretler. Apple Mail’in bulduğu etkinlikler (Siri
-   önerileri) soluk ve “Mail’den öneri” olarak gösterilir.
-
-Linkli toplantılar (Zoom, Google Meet, Microsoft Teams), katılımcılı toplantılar ve kişisel
-etkinlikler ayrı simgelerle gösterilir. Kayıt teklifi ve “katıl” bildirimleri yalnız
-toplantılar içindir; kişisel etkinlikler ve tüm gün etkinlikleri yalnız listede ve geri
-sayımda görünür. Reddedilen ve iptal edilen etkinlikler gizlenir.
-
-İzlenecek takvimleri Ayarlar’da seçip kaydedebilirsiniz. Bildirim iznini ayrıca açınca
-seçtiğiniz süre ve bir dakika önce macOS bildirimi gelir; bildirimin katıl/ertele
-aksiyonları vardır. Uygulama yaklaşan etkinlikleri yenilemek için çalışıyor olmalıdır.
-
-## Doğrulama
+Depo kökünden:
 
 ```sh
 xcodebuild \
@@ -138,125 +53,155 @@ xcodebuild \
   build test
 ```
 
-Gerçek privacy canary çıktılarını 997 Hz, minimum süre ve yasaklı transcript cümlesi için
-denetlemek üzere `macos/Scripts/privacy-canary-audit.sh --help` kullanılabilir. Araç 65+ dakikalık
-dosyaları belleğe bütünüyle almadan parça parça okur ve JSON + Markdown kanıtı üretir.
+Beklenti: bütün birim testleri geçer, yalnızca opt-in donanım testleri atlanır.
 
-Gerçek Zoom/Meet session başlangıç–bitiş koşularından sonra privacy-safe OSLog kanıtını
-toplayıp beşli `ready/confirmed → ended/confirmed` zincirini doğrulamak için
-`macos/Scripts/session-acceptance-collect.sh --help` kullanılabilir.
+Arayüz görüntülerini almak için `touch /tmp/CrenelExportUIAudit` çalıştırıp testleri koşun.
+Görüntüler `artifacts/ui-audit/` altına yazılır. Arayüz değişikliklerinde ilgili galeri
+testleri (`*GalleryTests`) güncellenir.
 
-## Yerel kayıt prototipi
+### Opt-in testler ve betikler
 
-`Kaydı Başlat` ilk kullanımda mikrofon ile Ekran ve Sistem Sesi Kaydı izinlerini
-ister. Menü çubuğundaki `Ayarlar…` ekranı iki iznin güncel durumunu gösterir ve reddedilen
-izin için hem isteği yeniden çalıştırır hem ilgili Sistem Ayarları bölümünü açar. Sistem
-ayarından uygulamaya dönüldüğünde izin birkaç saniye yeniden kontrol edilir. macOS çalışan
-proseste eski TCC kararını tutarsa Ayarlar'daki yeniden başlat düğmesi yeni izni etkinleştirir.
-Önceki ad-hoc Debug build'inden geçerken macOS yeni kararlı imzayı farklı uygulama olarak
-görebilir; bu durumda sistem sesi iznini bir kez yeniden verip uygulamayı yeniden başlatın.
-Kayıt sürerken dosyalar `Temporary` altında tutulur. Başarıyla tamamlanan her toplantı,
-iki ayrı ham M4A kaynak dosyası, ortak timeline'a birleştirilmiş okunabilir adlı M4A ve
-sürümlü `metadata.json` ile kalıcı arşive atomik olarak taşınır:
+`macos/` içinden çalıştırılır:
 
-```text
-~/Library/Application Support/Crenel/Meetings/<session-id>/   (klasör adı geçiş sürecinde korunuyor)
+| Komut | Ne yapar |
+| --- | --- |
+| `Scripts/audio-integration-tests.sh` | Gerçek mikrofon ve sistem sesi yakalama testleri. `/tmp` işaretini her çıkışta kaldırır. |
+| `Scripts/recovery-matrix-tests.sh` | Disk, kurtarma, kuyruk, yeniden deneme, cihaz kesintisi, drift ve canary testlerini tek koşuda toplar. Çıktı `artifacts/qa/recovery-<UTC>/`. |
+| `Scripts/privacy-canary-audit.sh --help` | Kayıt çıktılarında 997 Hz ton, en kısa süre ve yasaklı transkript cümlesini denetler. JSON ve Markdown rapor üretir. |
+| `Scripts/session-acceptance-collect.sh --help` | Gerçek Zoom/Meet koşularından sonra `meeting-session` OSLog kayıtlarını toplar ve `ready/confirmed → ended/confirmed` zincirini doğrular. |
+| `Scripts/privacy-canary-audit-tests.sh`, `Scripts/session-acceptance-audit-tests.sh`, `Scripts/release-candidate-tests.zsh` | Denetim araçlarının ve yayın betiğinin kendi testleri. |
+
+### Çevrimdışı tekrar araçları
+
+`macos/QA/` altında izin ve donanım gerektirmeyen iki tekrar aracı vardır:
+
+- `RecordingPauseReplay.mm`: gerçek ses geri çağrısını duraklatma senaryolarıyla çalıştırır.
+  Derleme komutu dosyanın ilk satırlarındadır.
+- `MeetDetectionReplay.swift`: Meet algılamasını tarayıcı, takvim ve ses cihazı açmadan
+  çalıştırır.
+
+  ```sh
+  cd macos
+  out=$(mktemp -d)
+  xcrun swiftc -O Crenel/Domain/{Meeting,MeetingSession,MeetingLifecyclePrompt}.swift \
+    Crenel/Services/Meeting/{AudioProcessMonitor,MeetingClientAdapter,MeetingSessionCoordinator}.swift \
+    QA/MeetDetectionReplay.swift -o "$out/replay"
+  "$out/replay"
+  ```
+
+## Gerçek cihaz kabulü
+
+Otomatik testler izin, takvim hesabı, gerçek toplantı ve notarization kanıtının yerine
+geçmez. Kayıt, algılama veya yayın davranışını değiştiren işlerden sonra ilgili kabul elle
+yapılır. Gerçek kişi ve toplantı verisi kullanılmaz; her koşu için yeni, anlamsız bir test
+cümlesi ve 997 Hz ton kullanılır.
+
+### Kanıt klasörü
+
+Her koşu `macos/QA/Evidence/<YYYY-AA-GG>/<vaka>/` altında saklanır. Bu klasör `.gitignore` içinde değildir; kanıtı commit etmeden önce gerçek veri olmadığını kontrol edin:
+
+- `result.md`: vaka, `PASS | FAIL | BLOCKED`, tarih, cihaz, macOS, commit, istemci ve Crenel sürümü.
+- `timeline.md`: katılma, kayıt başlangıcı, mute/unmute, cihaz değişimi, kapanış, işleme sonucu.
+  Her satırda beklenen ve gözlenen.
+- `metadata-redacted.json`: olay zamanları ve kaynakları. İçerik ve anahtar yok.
+- `checksums.txt`: M4A, transkript ve Markdown için `shasum -a 256`.
+- Denetim araçlarının JSON/Markdown çıktıları, gerekirse karartılmış ekran görüntüsü.
+
+### Kabul listesi
+
+| Alan | Ne denenir |
+| --- | --- |
+| Algılama | Zoom ve Meet: erken/geç katılım, takvimsiz görüşme, 60 sn sessizlik, kapanış sonrası açık kalan istemci, art arda ikinci çağrı, Erişilebilirlik izni kapalı. Her biri beş kez. Dolaylı bitiş sinyali yalnızca onay ister. |
+| Uzun kayıt | 65+ dk görüşme; arada mute/unmute ve bir cihaz değişimi. Final M4A okunur, süre farkı en çok 2 sn, drift düzeltilmiş, clipping yok. Yeniden açılışta toplantı, transkript ve oynatma çalışır. |
+| Gizlilik | Crenel'de mikrofon kapalıyken söylenen cümle ham mikrofon, final ses ve transkriptte yoktur. Toplantı dışı 997 Hz ton Zoom kaydında yoktur. Kontrol `privacy-canary-audit.sh` ile yapılır. |
+| Kurtarma | Ağ kesintisi, 401, 429/5xx, düşük disk (yalnız test birimiyle), kayıt ve yükleme sırasında `kill -9`, uyku/kilit, USB/Bluetooth mikrofon çıkarma, Zoom yeniden başlatma. Ses kaybolmaz, iş aynı idempotency anahtarıyla sürer. |
+| Kurulum | Temiz macOS hesabında ilk açılıştan ilk başarılı transkripte kadar. Fiziksel notch, notch'suz harici ekran, çoklu ekran, tam ekran, açık/koyu, Reduce Motion, Increase Contrast. |
+
+Sistem diskini doldurmayın. Disk hatası önce birim testlerle, fiziksel koşu yalnızca
+silinebilir bir test biriminde denenir.
+
+## Yayın
+
+Yayın imzalı DMG ve Sparkle 2 otomatik güncellemesiyle yapılır.
+
+| Konu | Çözüm |
+| --- | --- |
+| İmza | Developer ID Application + Apple notarization |
+| Güncelleme | Sparkle 2.10.1 (SPM). Appcast: `https://ayhangad.github.io/Crenel/appcast.xml` (`gh-pages`) |
+| Dosyalar | GitHub Releases: `Crenel-<sürüm>.dmg`, `.sha256` ve sabit `Crenel.dmg` |
+| Güncelleme davranışı | `SparkleAppUpdater` arka planda indirir, notch'ta ilerleme ve "Update ready · Restart" gösterir. Kayıt sürerken yeniden başlatmaz. |
+| Applications'a taşıma | Release sürümü `/Applications` dışından açılırsa taşımayı önerir. DMG'den çalışan uygulama güncellenemez. |
+| DMG | `macos/Scripts/dmg/background.swift` + `settings.py`, `dmgbuild==2.0.0` |
+| Sürüm notları | `docs/releases/<sürüm>.md`. Hem appcast'e hem sitedeki `/releases` sayfasına girer. |
+
+### Yayın makinesi kurulumu (bir kez)
+
+1. Developer ID Application sertifikası (Xcode › Settings › Accounts). Kontrol:
+   `security find-identity -v -p codesigning | grep 'Developer ID Application:'`
+2. Notarization profili:
+   `xcrun notarytool store-credentials Crenel-Notary --apple-id <apple id> --team-id <Team ID>`.
+   Profil adı `CRENEL_NOTARY_PROFILE` ile değiştirilebilir.
+3. Sparkle EdDSA anahtarı login Keychain'de (`https://sparkle-project.org` servisi, `gad.Crenel`
+   hesabı). Özel anahtarın yedeği şifre yöneticisinde durur. Kaybolursa mevcut kurulumlar
+   yeni güncellemeyi doğrulayamaz.
+4. `gh auth status` açık olmalı.
+5. Site yeniden dağıtımı için `CRENEL_DOKPLOY_URL`, `CRENEL_DOKPLOY_API_KEY`,
+   `CRENEL_DOKPLOY_APP_ID` ortam değişkenleri ya da `~/.config/crenel/release.env`
+   (yol `CRENEL_RELEASE_ENV` ile değişir). Bu değerler depoya yazılmaz.
+
+### Yayın hattı
+
+```sh
+macos/Scripts/release-candidate.sh <sürüm> --unsigned   # imzasız yerel DMG, yalnız görsel kontrol
+macos/Scripts/release-candidate.sh <sürüm>              # imzalı, notarize edilmiş aday + yerel appcast
+macos/Scripts/release-candidate.sh <sürüm> --publish    # GitHub Release + appcast + Dokploy
 ```
 
-Yarım kalan yazımlar ve bozuk metadata kayıtları veri kaybını önlemek için `Recovery`
-klasörüne alınır. Uygulama dışından arşiv dosyalarını değiştirmek desteklenmez; değişen
-veya eksilen toplantılar güvenli biçimde arşiv listesinden çıkarılıp kurtarmaya taşınır.
-Uygulama yeniden açıldığında yarım kalan kayıtlar otomatik taranır: geçerli ham sesler
-yeniden finalize edilir, tamamlanmış kayıtlar arşive alınır ve okunamayan kaynaklar
-silinmeden `Recovery` altında korunur. Uzun kayıtlardaki clock drift, pitch'i koruyan sınırlı
-time-pitch düzeltmesiyle normalize edilir; sıcak miksler offline soft limiter'dan geçer.
+Betik sırasıyla şunları yapar:
 
-Görevler `Tasks/tasks.json` içinde aktif/arşiv durumu ve şema sürümüyle atomik olarak
-saklanır. Bozuk görev belgesi veri kaybını önlemek için silinmeden `Recovery` klasörüne
-taşınır; uygulama dışından bu dosyayı değiştirmek desteklenmez. Notch içinden görev
-ekleme, düzenleme, tamamlama, arşivden geri alma ve onaylı silme kullanılabilir. Aktif ve
-arşivlenmiş görevler tek belgede bulunduğu için durum geçişi tek atomik yazımdır; V1'de
-manuel sıralama yerine kararlı oluşturulma sırası kullanılır.
+1. Ön kontroller: `xcodegen`, tam git geçmişi, Developer ID kimliği, notary profili, EdDSA
+   anahtarı, `--publish` için temiz çalışma ağacı ve `docs/releases/<sürüm>.md`.
+2. `xcodebuild test`, archive ve export. `ExportOptions.plist` geçici üretilir, Team ID
+   dinamik yazılır (`macos/QA/ExportOptions.plist` şablondur). `CFBundleVersion`
+   `git rev-list --count HEAD` ile artar.
+3. Uygulama notarize edilir, staple ve `spctl --assess` ile doğrulanır.
+4. DMG üretilir, imzalanır, notarize edilir, damgalanır, SHA-256 alınır.
+5. Sparkle `generate_appcast` yalnız en yeni sürümü içeren `appcast.xml` üretir.
+6. `--publish`: GitHub Release yayınlanır, appcast `gh-pages`'e itilir, eski DMG'ler
+   silinir (notlar kalır), Dokploy ile site yeniden dağıtılır.
 
-Hassas olmayan uygulama tercihleri sürümlü bir belge olarak UserDefaults'ta tutulur.
-ElevenLabs, Deepgram, OpenAI ve Anthropic API anahtarları tercih modelinin parçası değildir;
-ayrı Keychain service'lerinde saklanır. Eski provider-scoped `elevenLabs` hesabı ilk
-erişimde save-first olarak tek `elevenlabs-api-key` hesabına kayıpsız migrate edilir.
-Claude Code ve Codex sağlayıcıları API anahtarı saklamadan bu Mac'teki mevcut CLI oturumunu
-kullanır. Keychain öğesi `ThisDeviceOnly` erişilebilirlik
-sınıfını kullanır ve Mac kilitliyken okunamaz. Anahtar değeri hata metinlerine eklenmez.
-Ham `localizedDescription`, uzak servis response metni,
-toplantı başlığı ve transkript tanılama kayıtlarına gönderilmez; loglar yalnızca sabit
-operasyon kodu, hata tipi, akış fazı ve hassas olmayan sayaçları içerir. Uygulamada şu an
-bir analytics SDK'sı bulunmaz.
+Yayın sonrası salt okunur kontrol:
 
-Toplantı saklama politikası varsayılan olarak süresizdir. Pozitif bir gün sayısı seçilmişse
-uygulama açılışta ve ardından 24 saatte bir toplantı bitiş zamanlarını kontrol eder; süresi
-dolan toplantı klasörünü tüm bağlı dosyalarıyla siler. Tek bir kaydın silinememesi diğer
-süresi dolmuş kayıtların temizlenmesini engellemez. Saklama süresi Ayarlar'dan 7/30/90 gün
-veya süresiz olarak seçilebilir.
+```sh
+python3 macos/Scripts/release-availability-test.py <sürüm>
+```
 
-## Transkripsiyon, özet ve işleme kuyruğu
+Dosyaları, `/releases/latest` yönlendirmesini, `Crenel.dmg` indirmesini ve appcast'teki
+imzalı kaydı doğrular.
 
-Crenel toplantılar için canlı transkript üretmez (dikte ise canlı ve cihaz üzerindedir).
-Kayıt durdurulduktan ve birleşik M4A güvenle saklandıktan sonra arka plan kuyruğu sesi
-seçili transkripsiyon sağlayıcısına iletir:
+Yayın sırası: sürüm notunu yaz, testleri yerelde koştur, imzalı adayı üret ve dene,
+onay al, sonra `--publish`.
 
-- **Apple Speech (varsayılan):** Cihaz üzerinde yerel `SpeechAnalyzer` ile transkripsiyon;
-  ses Mac'ten çıkmaz.
-- **ElevenLabs:** `scribe_v2`, konuşmacı ayrımı ve kelime zaman damgaları. API anahtarı ses
-  yüklemeyen `/v1/single-use-token/realtime_scribe` isteğiyle doğrulanır.
-- **Deepgram:** `nova-3` ve konuşmacı ayrımı; ayrı Keychain anahtarıyla doğrulanır.
+## Web sitesi
 
-Kayıt sırasında ağ gerekmez; upload/transkripsiyon hatasında ses korunur ve toplantı tekrar
-işlenebilir. Duraklatma iki ses kanalını birlikte sessize alır; kesinti ve duraklatma
-aralıkları zaman çizelgesine (`Timeline`) kaydedilir.
+```sh
+cd website
+npm install
+npm run dev      # yerel geliştirme
+npm run build    # üretim derlemesi
+```
 
-Finalize edilen toplantılar `ProcessingQueue/queue.json` dosyasına atomik olarak eklenir.
-Her toplantının idempotency anahtarı yeniden denemelerde korunur; aynı kayıt paralel iki
-kez claim edilemez. Uygulama yeniden açıldığında yarım kalan işler bekleme durumuna döner,
-bozuk kuyruk silinmeden Recovery alanına taşınır ve başarısız iş notch listesinden tekrar
-denenebilir. Arka plan worker'ı işi claim eder, aynı idempotency anahtarıyla sınırlı retry
-uygular ve başarılı normalize sonucu toplantı klasöründeki sürümlü `transcript.json`
-dosyasına atomik yazar. Sonuç güvenle yazıldıktan sonra ayrı mikrofon/sistem ham parçaları
-silinir; dinleme ve dışa aktarım için birleşik M4A korunur (Ayarlar › Recording › "Delete
-audio after transcript" açıksa birleşik ses de transkriptten sonra silinir). Multipart upload
-gövdesi istek sonunda silinir, force-quit artıkları sonraki uygulama açılışında temizlenir.
+Site crenel.ayhan.fyi adresinde, Dokploy (host.gad.works) üzerinde çalışır. `main`'e her
+push otomatik dağıtılır. Sürüm zaman çizelgesi `docs/releases` dosyalarından üretilir.
+Klavye testleri: `npm run test:keyboard`. Ayrıntı: [`../website/README.md`](../website/README.md).
 
-Transkript önce diske yazılır, ardından seçili özet sağlayıcısı çağrılır:
+## Tanıtım videosu
 
-- **Apple Foundation Models (varsayılan):** Cihaz üzerinde yerel özet.
-- **OpenAI API / Anthropic API:** Keychain'deki anahtarla bulut özeti (OpenAI'da `store:false`
-  kullanılır). Aynı anahtarlar isteğe bağlı olarak dikte temizliğinde de kullanılabilir.
-- **Claude Code / Codex:** Bu Mac'teki mevcut CLI oturumuyla, araç/hook/kullanıcı ayarları
-  kapalı yalıtılmış modda yalnızca toplantı özeti ve Agent sohbet penceresi için çalışır
-  (dikte temizliğinde kullanılmaz).
+```sh
+cd promo
+npm install
+npm run studio   # Remotion Studio
+npm run render   # MP4, GIF ve poster
+```
 
-Uzun transkriptin bütün parçaları işlenir ve bölüm özetleri birleştirilir. Aksiyon maddeleri
-yalnızca kaydı yapan kullanıcıya yöneltilenlerle sınırlandırılır ve yerel doğrulamadan geçer.
-Özet sağlayıcısı kullanılamazsa veya istek başarısızsa transkript ve ses korunur; yeniden
-deneme mevcut transkripti kullanır ve sesi yeniden yüklemez.
-
-## Toplantı sonucu ve Agent penceresi
-
-Notch içindeki bir geçmiş toplantıya tıklamak panel içinde genişleyen detay görünümünü açar
-(veya masaüstü penceresinde gösterir). Birleşik M4A oynatılabilir; konuşmacı ayrımlı
-transcript segmentleri `LazyVStack` ile gösterilir ve zaman damgası oynatıcıyı ilgili noktaya
-taşır. Kayıt sırasında alınan ekran görüntüleri `screenshots/` altında saklanır ve
-transkriptte ilgili anın altında görünür.
-
-Toplantı klasöründeki `meeting.md` kopyalanabilir veya Markdown, PDF ya da düz metin olarak
-dışa aktarılabilir. **Edit recording** ile başlık düzenlenebilir, sonradan takvim etkinliği
-bağlanabilir veya birden fazla kayıt orijinalleri korunarak zaman sırasıyla birleştirilebilir.
-**Agent** penceresi seçili toplantının transkripti ve paylaşılan ekran görüntüleri üzerinde
-Claude Code veya Codex ile salt-okunur sohbet (`chats/<id>.json`) açar. Ayarlar › Recording ›
-**Report a problem** toplantı içeriği ve ham günlük içermeyen tanılama özetini önizleyip
-kullanıcı onayıyla paylaşmaya olanak tanır.
-
-Konuşmacılar detay ekranından adlandırılabilir. Adlar transkripte, Markdown’a ve bağlı
-görevlere yansır. “Görevlere ekle” aynı aksiyonu ikinci kez oluşturmaz. AI çıktısı kullanıcı
-tarafından kontrol edilmelidir; kaynak bağlantısı doğrulama için sunulur.
-
-## Lisans
-
-MIT — ayrıntılar için [LICENSE](../LICENSE).
+Çıktılar `promo/out/` altına yazılır. README'deki görseller `docs/media/` altındadır.

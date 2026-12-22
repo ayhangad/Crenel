@@ -18,4 +18,6 @@ xcodebuild test \
   -scheme Crenel \
   -destination 'platform=macOS' \
   -only-testing:CrenelTests/MicrophoneCaptureIntegrationTests \
-  -only-testing:CrenelTests/SystemAudioCaptureIntegrationTests
+  -only-testing:CrenelTests/SystemAudioCaptureIntegrationTests \
+  -only-testing:CrenelTests/DriveFeatureTests/testDictationWorksBesideTheLiveTranscript \
+  -only-testing:CrenelTests/DriveFeatureTests/testSpeakerModelInstallsAndRuns

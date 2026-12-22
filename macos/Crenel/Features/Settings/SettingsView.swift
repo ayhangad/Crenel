@@ -43,6 +43,7 @@ struct SettingsView: View {
     @StateObject var crenel = CrenelSettingsModel()
     @State var screenRecordingGranted = CGPreflightScreenCaptureAccess()
 
+    @AppStorage("driveLight") var driveLight = false
     @State var category = SettingsCategory.general
     @State var query = ""
     @State var hoveredResult: AnyHashable?
@@ -182,7 +183,10 @@ struct SettingsView: View {
                             searchResults
                         }
                     }
+                    .hudPage("\(category)")
                     .frame(maxWidth: SettingsLayout.contentWidth, alignment: .leading)
+                    // The title's ascenders reach above its trimmed line.
+                    .padding(.top, 8)
                     .padding(.leading, Hud.Layout.edge)
                     .padding(.trailing, Hud.Layout.edge)
                     .padding(.bottom, Hud.Layout.edge)
@@ -192,13 +196,12 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Hud.Layer.window)
-        .hudSurface(Hud.Layer.window)
+        .background(Hud.Layer.sheet)
+        .hudSurface(Hud.Layer.sheet)
         .foregroundStyle(Hud.Ink.ink1)
         .font(Hud.Style.body.font)
         .tint(Hud.Ink.ink2)
-        .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
+
         .onAppear {
             screenRecordingGranted = CGPreflightScreenCaptureAccess()
             onRefreshPermissions()
@@ -248,7 +251,7 @@ struct SettingsView: View {
         // the search field ends on the window's 20 pt trailing edge. The band is the
         // app's toolbar height; the rail and the page both start right under it.
         HStack(spacing: 8) {
-            Text("Settings").hudTrimmed(.hero).accessibilityAddTraits(.isHeader)
+            Text("Settings").font(.system(size: 21, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             HudSearchField(text: $query, prompt: "Search settings")
                 .frame(width: 220)
@@ -266,6 +269,7 @@ struct SettingsView: View {
         case .ai:
             AgentSettingsView(actions: crenelSettings, openAI: openAISettings, model: crenel) {
                 voiceGroup
+                localVoiceGroup
             }
         case .calendar: calendarPage
         case .recording: recordingPage
@@ -391,7 +395,7 @@ struct SettingsView: View {
         switch provider {
         case .elevenLabs: hasStoredAPIKey
         case .deepgram: hasStoredDeepgramKey
-        case .onDevice, .openAI: false
+        case .onDevice, .whisper, .openAI: false
         }
     }
 
@@ -399,7 +403,7 @@ struct SettingsView: View {
         switch engine {
         case .elevenLabs: hasStoredAPIKey = stored
         case .deepgram: hasStoredDeepgramKey = stored
-        case .onDevice: break
+        case .onDevice, .whisper: break
         }
     }
 
@@ -618,18 +622,20 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     /// Row titles of the section, for search.
     var searchTitles: [String] {
         switch self {
-        case .general: ["Open at login", "Keep meetings"]
+        case .general: ["Appearance", "Light", "Dark", "Open at login", "First run", "View setup", "Permissions",
+                          "Calendar", "Reminders", "Microphone", "System audio", "Screen recording", "Accessibility", "Input monitoring"]
         case .dictation: ["Dictation", "Input Monitoring", "Shortcut", "Mode", "Double-tap for hands-free",
-                          "Language", "Speech model", "Words to know"]
+                          "Language", "Speech model", "Words to know", "Try dictation"]
         case .tasks: ["Keep tasks in", "Reminders"]
         case .ai: ["General AI", "Provider", "Model", "Clean up dictation", "Voice commands on selected text",
-                   "Anthropic", "OpenAI", "Voice", "ElevenLabs", "Deepgram", "Transcript language"]
+                   "Anthropic", "OpenAI", "Voice", "ElevenLabs", "Deepgram", "Whisper", "Transcript language",
+                   "Agent access", "MCP server"]
         case .calendar: ["Show meetings in the notch", "Heads-up", "Connection", "Accounts",
                          "Meeting notifications", "Calendars"]
         case .recording: ["Microphone", "Level", "Microphone permission", "System audio", "Mute tracking",
                           "Report a problem", "Automatic mute", "Mute in Crenel", "Delete audio after transcript",
-                          "Screenshots"]
-        case .data: ["Data folder", "Setup", "Report a problem", "Delete all data", "Version"]
+                          "Screenshots", "Live transcript"]
+        case .data: ["Data folder", "Notes folder", "Obsidian", "Keep meetings", "Report a problem", "Delete all data", "Version", "Check for Updates"]
         }
     }
 }

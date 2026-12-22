@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One icon family, ported from the prototype's sprite: 16-unit grid, 1.5 stroke, square
-/// ends, mitred joins, 45° chamfers instead of round corners. Every glyph has a line
+/// One icon family: square ends, mitred joins, 45° chamfers instead of round corners. The
+/// line is 1.75 on the 24 grid for every glyph and never thins below its 16 pt weight, so
+/// icons of different sizes sit together. Paths are in 16 units. Every glyph has a line
 /// form (`i-*`, at rest); the ones that can light also have a solid form (`f-*`) with
 /// their details cut out — like a dashboard telltale.
 enum HudGlyph: String, CaseIterable, Sendable {
@@ -10,7 +11,8 @@ enum HudGlyph: String, CaseIterable, Sendable {
     case link, bell, place, transcript, sliders, shield, warning, people, keyboard
     case edit, copy, trash, more, play, pause, waveform, search, archive, accessibility
     case sun, gauge, clock, globe, share, download, camera, screenshot
-    case agent, ai, check
+    case agent, ai, check, folder, expand, wait, arrowUp
+    case sidebar, moon
 
     /// True when the glyph has a lit, solid form (`f-*`).
     var hasSolid: Bool { HudGlyphArt.solid[self] != nil }
@@ -26,7 +28,8 @@ enum HudGlyphBadge: Sendable {
 struct HudGlyphLayer {
     enum Paint { case ink, surface }
     enum Draw {
-        case stroke(width: CGFloat, cap: CGLineCap)
+        /// No width: the family's own line.
+        case stroke(width: CGFloat?, cap: CGLineCap)
         case fill
     }
 
@@ -37,7 +40,13 @@ struct HudGlyphLayer {
 }
 
 enum HudGlyphArt {
-    private static func stroke(_ d: String, width: CGFloat = 1.5, cap: CGLineCap = .square, paint: HudGlyphLayer.Paint = .ink) -> HudGlyphLayer {
+    /// The one line weight, on the 24 grid.
+    static let weight: CGFloat = 1.75
+
+    /// The line in points for a glyph drawn at `size`.
+    static func lineWidth(at size: CGFloat) -> CGFloat { weight * max(size, 16) / 24 }
+
+    private static func stroke(_ d: String, width: CGFloat? = nil, cap: CGLineCap = .square, paint: HudGlyphLayer.Paint = .ink) -> HudGlyphLayer {
         HudGlyphLayer(path: HudSVGPath.path(d), draw: .stroke(width: width, cap: cap), paint: paint)
     }
 
@@ -55,7 +64,7 @@ enum HudGlyphArt {
     private static let micSolid = "M6 1H10L11.5 2.5V8.5L10 10H6L4.5 8.5V2.5ZM6.5 4H9.5V5H6.5ZM6.5 6H9.5V7H6.5Z"
     private static let speakerWaves = "M10.75 6L11.75 8L10.75 10M12.75 3.75L14.25 8L12.75 12.25"
     private static let slash: [HudGlyphLayer] = [
-        stroke("M2 2L14 14", width: 3.5, cap: .butt, paint: .surface),
+        stroke("M2 2L14 14", width: 3.4, cap: .butt, paint: .surface),
         stroke("M2.75 2.75L13.25 13.25")
     ]
 
@@ -73,7 +82,7 @@ enum HudGlyphArt {
         .video: [stroke("M3 4.25H9.25L10.25 5.25V10.75L9.25 11.75H3L2 10.75V5.25Z"), stroke("M10.25 7L14 4.75V11.25L10.25 9")],
         .window: [stroke("M1.75 2.75H14.25V13.25H1.75ZM1.75 6.25H14.25"), rect(3.5, 3.75, 1.5, 1.5)],
         .pin: [stroke("M5.75 2.25H10.25M6.75 2.25V5.75L4.5 8.75H11.5L9.25 5.75V2.25M8 8.75V13.75")],
-        .history: [stroke("M3 11L2.25 8L3 5L6 2.5H10L13 5L13.75 8L13 11L10 13.5H6.5"), stroke("M2.25 2.25V5H5M8 5.25V8.25L10.25 9.75")],
+        .history: [stroke("M2.75 5.5L5.75 2.5H10.25L13.75 6V10L10.25 13.5H5.75L2.25 10"), stroke("M2.25 2.25V5.75H5.75M8 5.25V8.25L10.25 9.75")],
         .tape: [
             stroke("M2.75 3.25H13.25L14.25 4.25V12.75H1.75V4.25Z"),
             stroke("M3.75 5.75H6.25V8.25H3.75ZM9.75 5.75H12.25V8.25H9.75ZM6.25 8.25H9.75M4.25 12.75L5.25 10.75H10.75L11.75 12.75")
@@ -108,7 +117,7 @@ enum HudGlyphArt {
         .waveform: [stroke("M2.75 7V9M5.25 5V11M7.75 2.75V13.25M10.25 5.5V10.5M12.75 7V9")],
         .search: [stroke("M4.75 2.25H8.25L10.75 4.75V8.25L8.25 10.75H4.75L2.25 8.25V4.75ZM10.5 10.5L13.75 13.75")],
         .archive: [stroke("M1.75 2.75H14.25V6.25H1.75ZM2.75 6.25V13.25H13.25V6.25M6.5 9H9.5")],
-        .accessibility: [rect(7.25, 1.5, 1.5, 1.5), stroke("M2.75 5.5H13.25M8 5.5V9.5M8 9.5L5.5 14.25M8 9.5L10.5 14.25")],
+        .accessibility: [rect(7, 1.25, 2, 2), stroke("M2.75 5.5H13.25M8 5.5V9.5M8 9.5L5.5 14.25M8 9.5L10.5 14.25")],
         .sun: [stroke("M5.75 5.75H10.25V10.25H5.75ZM8 1.75V3M8 13V14.25M1.75 8H3M13 8H14.25M3.6 3.6L4.3 4.3M11.7 11.7L12.4 12.4M3.6 12.4L4.3 11.7M11.7 4.3L12.4 3.6")],
         .gauge: [stroke("M3 12.5L2.25 9L3.5 5.25L6.25 3H9.75L12.5 5.25L13.75 9L13 12.5M8 9L10.75 6.25"), rect(7, 8, 2, 2)],
         .clock: [stroke("M5.5 1.75H10.5L14.25 5.5V10.5L10.5 14.25H5.5L1.75 10.5V5.5ZM8 4.75V8H10.5")],
@@ -140,7 +149,13 @@ enum HudGlyphArt {
         ],
         .check: [
             stroke("M3.25 8.5L6.5 11.75L12.75 4.75")
-        ]
+        ],
+        .folder: [stroke("M1.75 3.25H6L7.5 5.25H14.25V13.25H1.75Z")],
+        .expand: [stroke("M9.5 2.25H13.75V6.5M13.25 2.75L9.25 6.75M6.5 13.75H2.25V9.5M2.75 13.25L6.75 9.25")],
+        .wait: [stroke("M3.5 2H12.5M3.5 14H12.5M4.5 2.5V4.75L8 8L11.5 4.75V2.5M4.5 13.5V11.25L8 8L11.5 11.25V13.5")],
+        .arrowUp: [stroke("M8 13V3.5M4 7L8 3L12 7")],
+        .sidebar: [stroke("M3.25 2.75H12.75L14.25 4.25V11.75L12.75 13.25H3.25L1.75 11.75V4.25ZM6.25 2.75V13.25")],
+        .moon: [stroke("M6.5 2.25L4.25 3.5L2.5 6.5V9.75L5 12.75L8.25 13.75L11.5 12.75L13.5 10.25L10 10.5L7 8.75L5.75 5.5Z")]
     ]
 
     /// `f-*` — solid, lit forms with their details cut out.
@@ -149,7 +164,8 @@ enum HudGlyphArt {
             fill("M4 2.5H12L14 4.5V12L12 14H4L2 12V4.5ZM3.5 6H12.5V7.5H3.5ZM9 9H11.5V11.5H9Z"),
             rect(4.5, 0.75, 1.5, 2.5), rect(10, 0.75, 1.5, 2.5)
         ],
-        .queue: [rect(1.5, 2, 4.5, 4.5), rect(7.5, 3.5, 6.75, 2), rect(1.5, 7.5, 12.75, 2), rect(1.5, 11.5, 9, 2)],
+        .queue: [rect(1.5, 2, 4.5, 4.5), stroke("M8.25 4.25H13.75M2.25 8.75H13.75M2.25 12.75H10.25")],
+        .people: [fill("M4.5 1.75H7.5L9 3.25V6.25L7.5 7.75H4.5L3 6.25V3.25ZM1 14.25V11.5L3.5 9H8.5L11 11.5V14.25ZM10.5 1.75H12L13.5 3.25V6.25L12 7.75H10.5V6.5V3ZM11 9H12.5L15 11.5V14.25H12.5V10.75Z")],
         .mic: [fill(micSolid), stroke(micStand)],
         .micOff: [fill(micSolid), stroke(micStand)] + slash,
         .speaker: [fill("M1 5H4.25L8.75 1.5V14.5L4.25 11H1Z"), stroke(speakerWaves)],
@@ -157,9 +173,9 @@ enum HudGlyphArt {
         .tape: [fill("M2.5 2.5H13.5L15 4V13.5H1V4ZM3.5 5.5H6.5V8.5H3.5ZM9.5 5.5H12.5V8.5H9.5ZM5 13.5L5.75 11H10.25L11 13.5Z")],
         .transcript: [fill("M2.5 1H9.75L13.5 4.75V15H2.5ZM5 7.5H11V9H5ZM5 10.5H9V12H5Z")],
         .keyboard: [fill("M2 3H14L15 4V12L14 13H2L1 12V4ZM3.75 5.75H5.25V7.25H3.75ZM6.25 5.75H7.75V7.25H6.25ZM8.75 5.75H10.25V7.25H8.75ZM11.25 5.75H12.75V7.25H11.25ZM4.5 9H11.5V10.5H4.5Z")],
-        .accessibility: [rect(6.75, 0.75, 2.5, 2.5), stroke("M2.5 5.5H13.5M8 5.5V9.5M8 9.5L5.25 14.5M8 9.5L10.75 14.5", width: 2.25)],
+        .accessibility: [rect(6.75, 0.75, 2.5, 2.5), stroke("M2.5 5.5H13.5M8 5.5V9.5M8 9.5L5.25 14.5M8 9.5L10.75 14.5")],
         .gauge: [fill("M2.25 12.75L1.25 8.75L2.75 4.5L6 1.75H10L13.25 4.5L14.75 8.75L13.75 12.75ZM7.25 9.5L10.6 5.4L11.4 6L8.6 10.5Z")],
-        .waveform: [stroke("M2.75 7V9M5.25 5V11M7.75 2.75V13.25M10.25 5.5V10.5M12.75 7V9", width: 2.25)],
+        .waveform: [rect(2, 6.25, 1.75, 3.5), rect(4.5, 4.25, 1.75, 7.5), rect(7, 2, 1.75, 12), rect(9.5, 4.75, 1.75, 6.5), rect(12, 6.25, 1.75, 3.5)],
         .sliders: [stroke("M2 5H7M11.5 5H14M2 11H3.5M8 11H14"), rect(6.5, 2.75, 4.5, 4.5), rect(3.25, 8.75, 4.5, 4.5)],
         .sun: [rect(5, 5, 6, 6), stroke("M8 1.75V2.75M8 13.25V14.25M1.75 8H2.75M13.25 8H14.25M3.6 3.6L4.1 4.1M11.9 11.9L12.4 12.4M3.6 12.4L4.1 11.9M11.9 4.1L12.4 3.6")],
         .archive: [fill("M1 2H15V6H1ZM2 7H14V14H2ZM6 9H10V10.5H6Z")],
@@ -211,11 +227,23 @@ enum HudGlyphArt {
             switch layer.draw {
             case let .stroke(width, cap):
                 layerContext.stroke(path, with: shading,
-                                    style: StrokeStyle(lineWidth: width * scale, lineCap: cap, lineJoin: .miter, miterLimit: 4))
+                                    style: StrokeStyle(lineWidth: width.map { $0 * scale } ?? lineWidth(at: 16 * scale), lineCap: cap, lineJoin: .miter, miterLimit: 4))
             case .fill:
                 layerContext.fill(path, with: shading, style: FillStyle(eoFill: true))
             }
         }
+    }
+}
+
+private struct HudReliefKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set inside the notch: icons there light up when the pointer reaches their row.
+    var hudRelief: Bool {
+        get { self[HudReliefKey.self] }
+        set { self[HudReliefKey.self] = newValue }
     }
 }
 
@@ -231,6 +259,7 @@ struct HudIcon: View {
     var solid = false
     var badge: HudGlyphBadge?
     @Environment(\.hudSurface) private var surface
+    @Environment(\.hudRowFlash) private var flash
 
     init(_ glyph: HudGlyph, size: CGFloat = Hud.Size.icon, solid: Bool = false, badge: HudGlyphBadge? = nil) {
         self.glyph = glyph
@@ -240,6 +269,10 @@ struct HudIcon: View {
     }
 
     var body: some View {
+        if let flash { drawing.modifier(HudRowFlash(trigger: flash)) } else { drawing }
+    }
+
+    private var drawing: some View {
         Canvas { context, canvasSize in
             let scale = canvasSize.width / 16
             let layers = (solid ? HudGlyphArt.solid[glyph] : nil) ?? HudGlyphArt.line[glyph] ?? []
@@ -320,5 +353,42 @@ struct HudLogo: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Row flash
+
+extension EnvironmentValues {
+    /// Counts the times the pointer came onto a row of the notch; its glyph lights up once
+    /// for each. nil outside such rows, where icons stay plain drawings.
+    @Entry var hudRowFlash: Int?
+}
+
+/// One breath of dashboard amber (370 ms), gone before the pointer settles.
+private struct HudRowFlash: ViewModifier {
+    let trigger: Int
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, lit in
+            view.brightness(0.3 * lit).shadow(color: Color(hud: 0xFFBD78).opacity(0.4 * lit), radius: 4)
+        } keyframes: { _ in
+            CubicKeyframe(1, duration: 0.185)
+            CubicKeyframe(0, duration: 0.185)
+        }
+    }
+}
+
+/// Lights the glyphs inside once each time the pointer arrives. Only in the notch, and not
+/// with Reduce Motion.
+struct HudFlashesOnHover: ViewModifier {
+    let hovering: Bool
+    @State private var count = 0
+    @Environment(\.hudRelief) private var inNotch
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.hudRowFlash, inNotch && !reduceMotion ? count : nil)
+            .onChange(of: hovering) { _, now in if now { count += 1 } }
     }
 }

@@ -24,10 +24,10 @@ final class NotchShellGalleryTests: XCTestCase {
         XCTAssertEqual(CrenelNotchSize.strip.topRadius, 9)
         XCTAssertEqual(CrenelNotchSize.strip.bottomRadius, 18)
         XCTAssertEqual(CrenelNotchSize.open.topRadius, 14)
-        XCTAssertEqual(CrenelNotchSize.open.bottomRadius, 20)  // C13: panel edge 20, slab 10
+        XCTAssertEqual(CrenelNotchSize.open.bottomRadius, 24)
         XCTAssertEqual(Hud.Notch.stripWidth, 440)
-        XCTAssertEqual(Hud.Notch.openWidth, 560)
-        XCTAssertEqual(NotchPanelLayout.preferredWidth, 560)
+        XCTAssertEqual(Hud.Notch.openWidth, 496)
+        XCTAssertEqual(NotchPanelLayout.preferredWidth, 496)
         XCTAssertEqual(Hud.Notch.lean, CGSize(width: 14, height: 4))
     }
 
@@ -71,7 +71,7 @@ final class NotchShellGalleryTests: XCTestCase {
         let hour = ear(startsIn: 33 * 60)
         XCTAssertEqual(hour.kind, .hour)
         XCTAssertEqual(hour.minutes, 33)
-        XCTAssertEqual(hour.fuse, CrenelNotchFuse(fraction: 0.55, tone: .white))
+        XCTAssertEqual(hour.fuse, CrenelNotchFuse(fraction: 0.55, tone: .amber))
 
         // The fuse rescales to the last ten minutes.
         let urgent = ear(startsIn: 8 * 60)
@@ -192,10 +192,10 @@ final class NotchShellGalleryTests: XCTestCase {
         let shortHeight = NSHostingView(rootView: short).fittingSize.height
         let longHeight = NSHostingView(rootView: long).fittingSize.height
         XCTAssertGreaterThan(longHeight, shortHeight + 20)
-        XCTAssertFalse(NotchLiveDictation.needsLiveSize("Let’s move the review"))
-        let tail = NotchLiveDictation.tail(String(repeating: "word ", count: 80))
+        XCTAssertFalse(NotchLiveText.needsLiveSize("Let’s move the review"))
+        let tail = NotchLiveText.tail(String(repeating: "word ", count: 80))
         XCTAssertTrue(tail.hasPrefix("…word"))
-        XCTAssertLessThanOrEqual(tail.count, NotchLiveDictation.oneLineCharacters * NotchLiveDictation.maxLines + 1)
+        XCTAssertLessThanOrEqual(tail.count, NotchLiveText.oneLineCharacters * NotchLiveText.maxLines + 1)
     }
 
     func testEveryClosedStateRenders() throws {
@@ -208,6 +208,9 @@ final class NotchShellGalleryTests: XCTestCase {
             meeting.endDate = meeting.startDate.addingTimeInterval(3_600)
             return .meeting(NotchAgendaStatus(item: meeting, phase: .upcoming(startsIn: startsIn)))
         }
+        var long = review
+        long.title = "Edda Development weekly planning"
+        long.startDate = now.addingTimeInterval(160 * 60)
         var later = review
         later.startDate = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: now) ?? now
         later.endDate = later.startDate.addingTimeInterval(3_600)
@@ -235,6 +238,7 @@ final class NotchShellGalleryTests: XCTestCase {
             ("c-standby-dictation", .standby(.dictationKey("fn")), 0),
             ("c-meeting-later", .meeting(NotchAgendaStatus(item: later, phase: .upcoming(startsIn: later.startDate.timeIntervalSince(now)))), 0),
             ("c-meeting-hour", upcoming(33 * 60), 0),
+            ("c-meeting-long", .meeting(NotchAgendaStatus(item: long, phase: .upcoming(startsIn: 160 * 60))), 0),
             ("c-meeting-urgent", upcoming(8 * 60), 0),
             ("c-meeting-live", .meeting(NotchAgendaStatus(item: live, phase: .ongoing(remaining: 18 * 60))), 0),
             ("c-meeting-tomorrow", .meeting(NotchAgendaStatus(item: visit, phase: .upcoming(startsIn: tomorrowStart.timeIntervalSince(now)))), 0),

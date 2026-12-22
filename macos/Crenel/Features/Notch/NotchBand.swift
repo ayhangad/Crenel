@@ -9,48 +9,57 @@ struct NotchBand: View {
     @Environment(\.crenelActions) private var actions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onTogglePin: () -> Void
+    var meetingSection = MeetingSection.notes
+    /// Setup and permission questions: the name and the way out, nothing else.
+    var isPlain = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             NotchBandRow {
-                // On a housing too wide for the word, the lit mark stays.
-                ViewThatFits(in: .horizontal) {
-                    HudBrand()
-                    HudMark().accessibilityLabel(Text(verbatim: "Crenel"))
+                HStack(spacing: 8) {
+                    HudMark(width: 21).accessibilityLabel("Crenel")
+                    if isPlain {
+                        Text(verbatim: "Crenel").hud(.meta, Hud.Ink.ink2).accessibilityHidden(true)
+                    } else {
+                        HudIconButton(.search, isOn: appState.notchRoute == .search, help: "Search Crenel") {
+                            appState.notchRoute = appState.notchRoute == .search ? nil : .search
+                        }
+                        .hudShortcut("k", modifiers: .command)
+                    }
                 }
-                .padding(.leading, -2)
             } trailing: {
                 HStack(spacing: 2) {
-                    HudIconButton(.window, help: "Open in window") {
-                        NotificationCenter.default.post(name: .openDesktopWorkspace, object: nil)
-                    }
-
+                    if !isPlain {
                     Button(action: onTogglePin) {
                         HudIcon(.pin, size: 16)
                             .rotationEffect(.degrees(appState.isNotchPinned ? 0 : 30))
                     }
                     .buttonStyle(HudButtonStyle(kind: .icon, isOn: appState.isNotchPinned))
-                    .animation(reduceMotion ? nil : Hud.Motion.slab, value: appState.isNotchPinned)
+                    .animation(reduceMotion ? nil : Hud.Motion.touch, value: appState.isNotchPinned)
                     .help(appState.isNotchPinned ? "Unpin panel" : "Keep panel open")
                     .accessibilityLabel(appState.isNotchPinned ? "Unpin panel" : "Keep panel open")
                     .accessibilityValue(appState.isNotchPinned ? "Pinned" : "Not pinned")
+                    HudIconButton(.expand, help: "Open in window") { actions.openWorkspace(false, meetingSection) }
+                    }
+                    HudIconButton(.chevronDown, help: "Collapse panel", action: actions.collapsePanel)
+                        .rotationEffect(.degrees(isPlain ? 0 : 180))
                 }
             }
 
-            HStack(alignment: .center, spacing: 8) {
-                tabs
-                Spacer(minLength: 8)
-                // An update waiting to be installed: one click restarts into it.
-                if appState.updatePhase.isReady, !isRecording {
-                    HudButton("Restart to update", lamp: .teal, size: .mini, action: actions.restartToUpdate)
-                        .help("Crenel \(appState.updatePhase.version?.shortVersion ?? "") is ready")
-                        .transition(.opacity)
+            VStack(alignment: .leading, spacing: 0) {
+                if showsTabs {
+                    tabs.frame(height: Hud.Notch.tabRowHeight).padding(.horizontal, Hud.Layout.edge)
+                    if appState.updatePhase.isReady, !isRecording {
+                        HudButton("Restart to update", lamp: .teal, size: .mini, action: actions.restartToUpdate)
+                            .padding(.leading, Hud.Layout.edge)
+                    }
                 }
             }
-            .frame(height: Hud.Notch.tabRowHeight, alignment: .bottom)
-            .padding(.horizontal, Hud.Layout.edge)
+            .hudPage(showsTabs ? "tabs" : "")
         }
     }
+
+    private var showsTabs: Bool { appState.presentedMeetingDetail == nil && appState.notchRoute == nil && !isPlain }
 
     private var isRecording: Bool {
         if case .recording = appState.meetingFlow { return true }
@@ -58,13 +67,27 @@ struct NotchBand: View {
     }
 
     private var tabs: some View {
-        HudTabs<AppState.PanelTab>(
-            items: AppState.PanelTab.allCases.map { tab in
-                .init(tab: tab, title: tab.bandTitle,
-                      badge: tab == .tasks && appState.activeTaskCount > 0 ? appState.activeTaskCount : nil)
-            },
-            selection: $appState.selectedTab
-        )
+        let all = Array(AppState.PanelTab.allCases)
+        return HStack(spacing: 0) {
+            ForEach(all) { tab in
+                let selected = appState.selectedTab == tab
+                Button { appState.selectedTab = tab } label: {
+                    HStack(spacing: 7) {
+                        HudIcon(tab == .meetings ? .gauge : tab == .recordings ? .people : .queue, size: 16, solid: selected)
+                            .foregroundStyle(selected ? Hud.Ink.signal : Hud.Ink.ink2)
+                            .modifier(NotchTabGlow(isSelected: selected))
+                        Text(tab.bandTitle).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                            .foregroundStyle(selected ? Hud.Ink.ink1 : Hud.Ink.ink2).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(NotchTabStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .background { NotchTabSelection(index: all.firstIndex(of: appState.selectedTab) ?? 0, count: all.count) }
+        .padding(3).background(Color(hud: 0x161719), in: Capsule())
         .background {
             // ⌘1 / ⌘2 / ⌘3 switch surfaces.
             ForEach(AppState.PanelTab.allCases) { tab in
@@ -100,8 +123,8 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     }
 }
 
-private extension AppState.PanelTab {
-    var keyboardShortcut: KeyEquivalent {
+extension AppState.PanelTab {
+    fileprivate var keyboardShortcut: KeyEquivalent {
         switch self {
         case .meetings: "1"
         case .recordings: "2"
@@ -112,9 +135,81 @@ private extension AppState.PanelTab {
     var bandTitle: String {
         switch self {
         case .meetings: String(localized: "Today")
-        case .recordings: String(localized: "Recordings")
+        case .recordings: String(localized: "Meetings")
         case .tasks: String(localized: "Tasks")
         }
+    }
+}
+
+// MARK: - Tab selection
+
+/// The one selected plate of the rail. It slides to the new tab, stretches on the way and
+/// carries an amber edge on the side it is heading to.
+private struct NotchTabSelection: View {
+    let index: Int
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Slide { var glow = 0.0 }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width / CGFloat(max(1, count))
+            Capsule().fill(Color(hud: 0x303033))
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color(white: 1, opacity: 0.09), .clear],
+                                                               startPoint: .top, endPoint: .center), lineWidth: 1))
+                .shadow(color: .black.opacity(0.34), radius: 1.5, y: 1)
+                .keyframeAnimator(initialValue: Slide(), trigger: index) { plate, slide in
+                    plate
+                        .overlay {
+                            Capsule().strokeBorder(Hud.Ink.signal.opacity(0.45 * slide.glow), lineWidth: 5).blur(radius: 5)
+                                .clipShape(Capsule())
+                        }
+                } keyframes: { _ in
+                    KeyframeTrack(\.glow) {
+                        CubicKeyframe(reduceMotion ? 0 : 1, duration: 0.19)
+                        CubicKeyframe(0, duration: 0.19)
+                    }
+                }
+                .frame(width: width)
+                .offset(x: width * CGFloat(index))
+                .animation(reduceMotion ? nil : Hud.Motion.move, value: index)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// A tab brightens under the pointer and dims while pressed.
+private struct NotchTabStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .brightness(configuration.isPressed || hovering ? 0.16 : 0)
+                .onHover { hovering = $0 }
+                .hudTouch(hovering: hovering, pressed: configuration.isPressed, gives: true)
+        }
+    }
+}
+
+/// The chosen tab's icon flares, then settles into a faint amber light.
+private struct NotchTabGlow: ViewModifier {
+    let isSelected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: Hud.Ink.signal.opacity(isSelected ? 0.15 : 0), radius: 5)
+            .keyframeAnimator(initialValue: 0.0, trigger: isSelected) { icon, flare in
+                icon.brightness(0.3 * flare).shadow(color: Hud.Ink.signal.opacity(0.75 * flare), radius: 6)
+            } keyframes: { _ in
+                MoveKeyframe(isSelected && !reduceMotion ? 1 : 0)
+                CubicKeyframe(0, duration: 0.39)
+            }
     }
 }
 

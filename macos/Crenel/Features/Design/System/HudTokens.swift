@@ -2,7 +2,7 @@ import CoreText
 import SwiftUI
 
 /// Crenel's design language — "gece sürüşü" (night drive). Spec: `docs/DESIGN.md`;
-/// source of truth: `docs/design/crenel-prototype.html`. API reference: `README.md`
+/// source of truth: `docs/design/crenel-drive.html`. API reference: `README.md`
 /// next to this file.
 ///
 /// A modern macOS product skeleton — one typeface, sentence case, generous space, one
@@ -24,7 +24,7 @@ enum Hud {
         static let x8: CGFloat = 32
     }
 
-    /// The measure model (2026-11-22, C13; study: `docs/design/notch-refine-study.html`).
+    /// The measure model (2026-11-22, C13; spec: `docs/DESIGN.md` › Ölçü modeli).
     /// Every gap is a VISIBLE gap: text is measured cap height to baseline (`hudTrim`),
     /// icons by their ink (a 16 pt glyph is 13 pt of ink, 1.5 pt in from each side).
     /// The rhythm follows the reference: item to item, label to its group and section to
@@ -49,8 +49,10 @@ enum Hud {
         static let tilePad: CGFloat = 4
         /// Space between tile rows: tile to tile 12 = 4 + 4 + 4.
         static let tileGap: CGFloat = 4
-        /// Every hover slab: 10 (tile 6 + 4).
-        static let hitRadius: CGFloat = 10
+        /// The hover slab behind a list row: it reaches `rowPad` past the text on both sides.
+        static let slabRadius: CGFloat = 12
+        /// Fields and rail items are pills; the shape caps this at half its height.
+        static let hitRadius: CGFloat = 999
         /// A text field.
         static let field: CGFloat = 34
         /// The date/time tile of calendar and recording rows.
@@ -112,41 +114,47 @@ enum Hud {
         static let earGap: CGFloat = 7
         static let earTitleMax: CGFloat = 118
         static let stripWidth: CGFloat = 440
+        /// Ears with something to say: the same width as a strip, so the notch never jitters
+        /// with the length of a title. Screens without a notch need no camera gap.
+        static let earsWidth: CGFloat = 440
+        static let flatEarsWidth: CGFloat = 248
         static let stripHeight: CGFloat = 38
         static let stripRadius: CGFloat = 12
         static let stripInset: CGFloat = 8
         static let stripBottom: CGFloat = 10
-        static let openWidth: CGFloat = 560
+        static let openWidth: CGFloat = 496
         /// Content containers sit here; rows add `Layout.rowPad`, so text is at `Layout.edge`.
         static let openInset: CGFloat = Layout.edge - Layout.rowPad
         static let openBottom: CGFloat = Layout.edge - Layout.rowPad
         static let bandHeight: CGFloat = 32
         /// The open panel's tab row, under the camera band.
-        static let tabRowHeight: CGFloat = 30
+        static let tabRowHeight: CGFloat = 34
         static let consoleHeight: CGFloat = 44
         /// Top (outward flare) radius: compact, strip, open.
         static let topRadius: (compact: CGFloat, strip: CGFloat, open: CGFloat) = (6, 9, 14)
         /// Bottom radius: compact, strip, open.
-        static let bottomRadius: (compact: CGFloat, strip: CGFloat, open: CGFloat) = (10, 18, 20)
+        static let bottomRadius: (compact: CGFloat, strip: CGFloat, open: CGFloat) = (10, 18, 24)
         /// The compact notch leans in by this much when the pointer enters.
         static let lean = CGSize(width: 14, height: 4)
     }
 
     /// Desktop window geometry.
     enum Window {
-        static let size = CGSize(width: 1240, height: 760)
+        static let size = CGSize(width: 1060, height: 746)
         static let radius: CGFloat = 12
-        static let sidebarWidth: CGFloat = 224
+        static let sidebarWidth: CGFloat = 232
         static let toolbarHeight: CGFloat = 60
         static let settingsRailWidth: CGFloat = 200
         static let meetingListWidth: CGFloat = 300
         static let detailRailWidth: CGFloat = 232
-        static let railItem: CGFloat = 34
+        static let railItem: CGFloat = 38
     }
 
     // MARK: Radius
 
     enum Radius {
+        /// Buttons, fields, rows and tabs: half the control's height, whatever it is.
+        static let pill: CGFloat = 999
         /// Lamps, ruler blocks.
         static let lamp: CGFloat = 2
         /// Keycaps.
@@ -177,17 +185,20 @@ enum Hud {
         static let canvas = Color.black
 
         // Backlit ink: a hair warm, like a lit instrument face. Never pure grey.
-        static let ink1 = Color(hud: 0xF3F1EC)
-        static let ink2 = Color(hud: 0xB3B0A9)
-        static let ink3 = Color(hud: 0x85827C)
-        static let ink4 = Color(hud: 0x6B6863)
-        static let ink5 = Color(hud: 0x353432)
+        static let ink1 = Color(drive: 0xF5F5F5, light: 0x202124)
+        static let ink2 = Color(drive: 0xB2B3B6, light: 0x585C61)
+        static let ink3 = Color(drive: 0x999A9E, light: 0x656970)
+        static let ink4 = Color(drive: 0x909196, light: 0x656970)
+        static let ink5 = Color(drive: 0x393A3C, light: 0xCFD1D4)
+        /// The closed notch at rest: there when you look for it, never asking to be looked at.
+        static let ear = Color(hud: 0x85868B)
+        static let earDim = Color(hud: 0x66676C)
         /// Unlit annunciator words.
         static let ghostWord = Color(hud: 0x6E6B66)
         /// Text on the lit (primary) key.
-        static let onKey = Color(hud: 0x0B0B0A)
+        static let onKey = Color(drive: 0x16171A, light: 0xFFFFFF)
         /// Danger ink on a secondary key.
-        static let danger = Color(hud: 0xFF6B59)
+        static let danger = Color(drive: 0xFF7970, light: 0xBD3429)
 
         // Legacy names for the same scale.
         static let text1 = ink1
@@ -197,27 +208,27 @@ enum Hud {
 
         // Surfaces on black: white at low opacity.
         /// Hover slab under a row.
-        static let hover = Color(white: 1, opacity: 0.055)
+        static let hover = Color.driveOverlay.opacity(0.067)
         /// Field well (text field, select, strip).
-        static let field = Color(white: 1, opacity: 0.055)
+        static let field = Color.driveOverlay.opacity(0.051)
         /// Focused field.
-        static let fieldFocus = Color(white: 1, opacity: 0.09)
+        static let fieldFocus = Color.driveOverlay.opacity(0.09)
         /// Quiet button / chip.
-        static let quiet = Color(white: 1, opacity: 0.07)
+        static let quiet = Color.driveOverlay.opacity(0.07)
         /// Selected segment, pill, tray state.
-        static let selected = Color(white: 1, opacity: 0.10)
+        static let selected = Color.driveOverlay.opacity(0.10)
         static let press = Color(white: 1, opacity: 0.10)
         /// Unlit meter track.
-        static let track = Color(white: 1, opacity: 0.08)
+        static let track = Color.driveOverlay.opacity(0.08)
         /// Ghost for unlit instrument parts (6–13 % by instrument).
         static func ghost(_ opacity: Double = 0.09) -> Color { Color(white: 1, opacity: opacity) }
 
         /// Amber — waiting for you.
-        static let signal = Color(hud: 0xFFAD33)
+        static let signal = Color(drive: 0xFFB45C, light: 0x9C5103)
         /// Red — live capture, error, blocked.
-        static let live = Color(hud: 0xFF5A47)
+        static let live = Color(drive: 0xFF7970, light: 0xBD3429)
         /// Phosphor teal — ready, connected, inserted (the app icon's colour).
-        static let ok = Color(hud: 0x34E6CB)
+        static let ok = Color(drive: 0x88D9B3, light: 0x127351)
         /// The mark's own teal (`i-mark` in the band and the app tile).
         static let mark = Color(hud: 0x14F0D4)
     }
@@ -270,13 +281,13 @@ enum Hud {
 
     /// Window layers and raised surfaces.
     enum Layer {
-        static let sidebar = Color(hud: 0x080807)
-        static let window = Color(hud: 0x0E0E0D)
-        static let sheet = Color(hud: 0x121211)
-        static let wellTop = Color(hud: 0x050505)
-        static let wellBottom = Color(hud: 0x0A0A09)
+        static let sidebar = Color(drive: 0x212226, light: 0xEEF0F2)
+        static let window = Color(drive: 0x1B1C1E, light: 0xFBFBFB)
+        static let sheet = Color(drive: 0x252628, light: 0xFFFFFF)
+        static let wellTop = Color(drive: 0x161719, light: 0xEBEDEF)
+        static let wellBottom = Color(drive: 0x191A1C, light: 0xF1F3F5)
         /// 1 px hairline rings.
-        static let ring = Color(white: 1, opacity: 0.05)
+        static let ring = Color.driveOverlay.opacity(0.075)
     }
 
     // MARK: Type — Geist only, sentence case; large sizes tighten, never widen
@@ -317,12 +328,12 @@ enum Hud {
             switch self {
             case .hero: 18
             case .title: 15
-            case .body, .read, .value: 13
-            case .label: 12.5
-            case .meta, .section: 12
+            case .body, .read, .value: 14
+            case .label: 13
+            case .meta, .section: 13
             case .micro: 10.5
             case .unit: 11
-            case .page, .display: 22
+            case .page, .display: 30
             }
         }
 
@@ -344,7 +355,7 @@ enum Hud {
             switch self {
             case .hero: -0.014 * 18
             case .title: -0.006 * 15
-            case .page, .display: -0.02 * 22
+            case .page, .display: -0.039 * 30
             default: 0
             }
         }
@@ -364,38 +375,30 @@ enum Hud {
 
     enum Weight { case regular, medium, semibold }
 
-    /// Geist at any size, for the few places the named styles don't fit.
     static func font(_ size: CGFloat, _ weight: Weight = .regular) -> Font {
-        _ = fontsReady
-        let face = switch weight {
-        case .regular: Face.regular
-        case .medium: Face.medium
-        case .semibold: Face.semibold
-        }
-        return .custom(face, fixedSize: size)
+        .system(size: size, weight: weight == .semibold ? .semibold : weight == .medium ? .medium : .regular)
     }
 
     // MARK: Motion
 
+    /// The whole app moves in three ways. Pick by what happens, never by taste:
+    /// something already on screen changes place or size: `move`; something appears or
+    /// leaves: `.hudFade` (or `hudPage` for a page), where it stands; the pointer acts:
+    /// `touch`. Nothing slides in from a side. Lights, gauges and loops are not motion of
+    /// the interface and keep their own periods.
     enum Motion {
-        /// The notch changing shape: 0.52 s `cubic-bezier(.3,1.16,.4,1)`.
-        static let shape = Animation.timingCurve(0.3, 1.16, 0.4, 1, duration: 0.52)
-        /// Content appears after the shape: 0.18 s, delayed 0.11–0.12 s.
-        static let content = Animation.easeOut(duration: 0.18).delay(0.115)
-        /// The hover slab sliding between rows: 0.18 s `cubic-bezier(.2,.8,.2,1)`.
-        static let slab = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.18)
-        /// The tab lamp: 0.32 s `cubic-bezier(.3,1.25,.4,1)`.
-        static let tabLamp = Animation.timingCurve(0.3, 1.25, 0.4, 1, duration: 0.32)
-        /// The rail lamp: 0.34 s `cubic-bezier(.3,1.2,.4,1)`.
-        static let railLamp = Animation.timingCurve(0.3, 1.2, 0.4, 1, duration: 0.34)
-        /// A task row sliding to reveal its actions: 0.38 s `cubic-bezier(.3,1.08,.4,1)`.
-        static let rowSlide = Animation.timingCurve(0.3, 1.08, 0.4, 1, duration: 0.38)
-        /// Sections entering: 0.32 s `cubic-bezier(.2,.8,.2,1)`, 5 pt from above.
-        static let enter = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)
-        static let enterOffset: CGFloat = -5
-        /// Stagger: first section after 40 ms, each next one 28 ms later.
-        static let staggerBase: Double = 0.040
-        static let staggerStep: Double = 0.028
+        /// The one spring: the notch's shape, plates, lists, rows, knobs, progress. Parts
+        /// that move together share it, so they start and land together.
+        static let spring = Spring(response: 0.36, dampingRatio: 0.88)
+        static let move = Animation.spring(spring)
+        /// New content fades in at its place while the shape is already on its way.
+        static let appear = Animation.easeOut(duration: appearDuration).delay(0.05)
+        static let appearDuration: Double = 0.2
+        /// Leaving is twice as quick, so old and new are never read together.
+        static let vanish = Animation.easeOut(duration: 0.1)
+        /// Hover, press, focus, selection colour.
+        static let touch = Animation.easeOut(duration: 0.14)
+
         /// Ignition: gauges sweep to full (0.42 s) and settle to their value (0.52 s),
         /// both ease-out cubic.
         static let igniteUp = Animation.timingCurve(0.215, 0.61, 0.355, 1, duration: 0.42)
@@ -425,14 +428,6 @@ enum Hud {
         static let scanPeriod: Double = 1.6
         /// VU peak cell holds this long before it falls.
         static let peakHold: Double = 0.7
-
-        // Legacy names.
-        /// Highlights and indicators gliding between items.
-        static let glide = slab
-        /// Content swaps inside a surface.
-        static let change = Animation.smooth(duration: 0.28)
-        /// The notch changing shape.
-        static let morph = shape
     }
 
     // MARK: Fonts
@@ -452,7 +447,17 @@ enum Hud {
 }
 
 extension Color {
-    /// `Color(hud: 0xF3F1EC)` — an sRGB hex colour.
+    init(drive dark: UInt32, light: UInt32) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255,
+                           blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let driveOverlay = Color(drive: 0xFFFFFF, light: 0x151A24)
+
+    /// `Color(drive: 0xF5F5F5, light: 0x202124)` — an sRGB hex colour.
     init(hud hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
@@ -546,16 +551,72 @@ extension View {
         }
     }
 
-    /// Sections of a surface float in from 5 pt above, 28 ms apart. Give each section
-    /// its index; flip `shown` when the surface appears.
-    func hudStagger(_ index: Int, shown: Bool, reduceMotion: Bool = false) -> some View {
-        self
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown || reduceMotion ? 0 : Hud.Motion.enterOffset)
-            .animation(
-                reduceMotion ? .linear(duration: 0.01)
-                    : Hud.Motion.enter.delay(Hud.Motion.staggerBase + Double(index) * Hud.Motion.staggerStep),
-                value: shown
-            )
+    /// The page change of every window and of the notch: the old page is gone, the new one
+    /// fades in at its place. The first page just stands.
+    func hudPage(_ id: String) -> some View { modifier(HudPageChange(id: id)) }
+
+    /// What this value adds, removes or resizes moves with everything around it.
+    func hudMove(_ value: some Equatable) -> some View { modifier(HudMove(value: value)) }
+
+    /// How anything answers the pointer. Buttons, pills and tiles also give 3 % under a
+    /// press; full-width rows only light up.
+    func hudTouch(hovering: Bool, pressed: Bool = false, gives: Bool = false) -> some View {
+        modifier(HudTouch(hovering: hovering, pressed: pressed, gives: gives))
+    }
+}
+
+extension AnyTransition {
+    /// The only way things appear and leave.
+    static var hudFade: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(Hud.Motion.appear), removal: .opacity.animation(Hud.Motion.vanish))
+    }
+}
+
+private struct HudMove<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View { content.animation(reduceMotion ? nil : Hud.Motion.move, value: value) }
+}
+
+private struct HudTouch: ViewModifier {
+    let hovering: Bool
+    let pressed: Bool
+    let gives: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(gives && pressed && !reduceMotion ? 0.97 : 1)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: hovering)
+            .animation(reduceMotion ? nil : Hud.Motion.touch, value: pressed)
+    }
+}
+
+private struct HudPageChange: ViewModifier {
+    let id: String
+    @State private var last: String
+    @State private var changes = 0
+    /// Not from nothing: an empty frame between two pages reads as a blink.
+    private static let start = 0.3
+
+    init(id: String) {
+        self.id = id
+        _last = State(initialValue: id)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .keyframeAnimator(initialValue: 1.0, trigger: changes) { view, opacity in
+                view.opacity(opacity)
+            } keyframes: { _ in
+                MoveKeyframe(Self.start)
+                LinearKeyframe(1, duration: Hud.Motion.appearDuration, timingCurve: .easeOut)
+            }
+            // Never a bright frame of the new page before its fade begins.
+            .opacity(last == id ? 1 : Self.start)
+            .onChange(of: id) { _, new in
+                last = new
+                changes += 1
+            }
     }
 }

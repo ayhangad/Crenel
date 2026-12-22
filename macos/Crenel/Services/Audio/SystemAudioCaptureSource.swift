@@ -1,5 +1,6 @@
-import Foundation
+@preconcurrency import AVFoundation
 import CoreAudio
+import Foundation
 
 struct AudioPipelineHeartbeat: Equatable, Sendable {
     let unchangedPollLimit: Int
@@ -54,6 +55,16 @@ protocol SystemTap: AnyObject {
     func stop() throws
     func setCapturePaused(_ paused: Bool)
     func cancel()
+    var sampleRate: Double { get }
+    func setMonitoring(_ monitoring: Bool)
+    func readMonitor(into samples: UnsafeMutablePointer<Float>, maximum: UInt) -> UInt
+}
+
+/// A tap without a monitor records just the same; the call's side has no live lines.
+extension SystemTap {
+    var sampleRate: Double { 0 }
+    func setMonitoring(_ monitoring: Bool) {}
+    func readMonitor(into samples: UnsafeMutablePointer<Float>, maximum: UInt) -> UInt { 0 }
 }
 
 extension CoreAudioTapRecorder: SystemTap {}
@@ -78,7 +89,7 @@ struct OutputRoute: Equatable {
     }
 }
 
-final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl {
+final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl, LiveAudioProviding {
     let frames = FramePulse()
     private let pauseLock = NSLock()
     private var paused = false
@@ -109,6 +120,16 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
     private var attempts = 0
     private var retryTicks = 0
     private var heartbeat = AudioPipelineHeartbeat()
+
+    /// Touched on `levelQueue` only.
+    private var liveAudio: LiveAudioHandler?
+
+    func setLiveAudio(_ handler: LiveAudioHandler?) {
+        levelQueue.async { [self] in
+            liveAudio = handler
+            recorder?.setMonitoring(handler != nil)
+        }
+    }
 
     init(scope: SystemAudioCaptureScope, makeTap: @escaping () -> any SystemTap = { CoreAudioTapRecorder() },
          readRoute: @escaping () -> OutputRoute? = OutputRoute.current,
@@ -160,6 +181,7 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
         }
         activeURL = outputURL
         self.recorder = recorder
+        if liveAudio != nil { recorder.setMonitoring(true) }
     }
 
     func start() async throws {
@@ -212,6 +234,7 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
         }
         guard let recorder else { return }
         onLevelChange?(recorder.currentLevel)
+        forwardLiveAudio(from: recorder)
         if recorder.hasWriteError {
             stopLevelUpdates()
             onConnectionStateChange?(.writerFailed)
@@ -230,6 +253,17 @@ final class SystemAudioCaptureSource: AudioCaptureSource, RecordingInputControl 
             onConnectionStateChange?(.pipelineRecovered)
         }
         if heartbeat.observe(capturedFrameCount: frames) == .pipelineStalled { reconnect() }
+    }
+
+    private func forwardLiveAudio(from recorder: any SystemTap) {
+        guard let liveAudio, recorder.sampleRate > 0,
+              let format = AVAudioFormat(standardFormatWithSampleRate: recorder.sampleRate, channels: 1),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(recorder.sampleRate)),
+              let samples = buffer.floatChannelData?[0] else { return }
+        let count = recorder.readMonitor(into: samples, maximum: UInt(buffer.frameCapacity))
+        guard count > 0 else { return }
+        buffer.frameLength = AVAudioFrameCount(count)
+        liveAudio(.systemAudio, buffer)
     }
 
     private func reconnect() {

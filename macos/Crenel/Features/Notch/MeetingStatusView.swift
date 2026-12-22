@@ -19,10 +19,13 @@ enum TodayIgnition {
 /// Processing and the Result.
 struct MeetingStatusView: View {
     @EnvironmentObject private var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.crenelActions) private var crenelActions
     @State private var showsCancelConfirmation = false
     @State private var resultStats: MeetingResultStats?
+    @State private var resultTranscript: [ReadySurface.Quote] = []
+    @State private var sidePage: SidePage?
+    /// A page opened from the recording or processing panel.
+    private enum SidePage { case options, queue }
     /// True only right after the panel opened from closed (set by the notch shell).
     @Environment(\.notchPanelIgnites) private var panelIgnites
     @State private var localIgnite = !TodayIgnition.suppressNext
@@ -76,6 +79,13 @@ struct MeetingStatusView: View {
         self.loadResultStats = loadResultStats
     }
 
+    /// The Zoom or Meet call going on now, as far as Crenel can tell.
+    private var runningCall: MeetingClientID? {
+        guard let session = appState.meetingSessionDetection?.session, session.state == .ready,
+              let client = session.clientID, client != .unsupported else { return nil }
+        return client
+    }
+
     var body: some View {
         let memory = appState.todayFlowMemory
 
@@ -91,6 +101,18 @@ struct MeetingStatusView: View {
                         onCancelFlow()
                     }
                 )
+            } else if sidePage == .options, appState.meetingFlow.isRecording {
+                RecordingOptionsSurface(
+                    app: RecordingSurface.clientName(appState.meetingSessionDetection?.session.clientID),
+                    microphones: appState.availableMicrophones,
+                    selectedMicrophoneID: appState.selectedMicrophoneID,
+                    capture: appState.recordingCaptureStatus,
+                    onChooseMicrophone: crenelActions.switchMicrophone,
+                    onDelete: { sidePage = nil; showsCancelConfirmation = true },
+                    onBack: { sidePage = nil }
+                )
+            } else if sidePage == .queue, !appState.processingJobs.isEmpty {
+                ProcessingQueueSurface(items: queueItems, onRetry: retry, onClose: { sidePage = nil })
             } else {
             switch appState.meetingFlow {
             case .idle, .upcomingMeeting:
@@ -104,6 +126,10 @@ struct MeetingStatusView: View {
                     onStartRecording: onStartRecording,
                     calendar: TodayCalendarState(enabled: appState.isCalendarEnabled, access: appState.calendarAccessState,
                                                  snapshot: appState.calendarIntegrationSnapshot),
+                    call: runningCall,
+                    onDetails: { appState.notchRoute = .event($0) },
+                    onPrepare: appState.audioCapturePermissions.systemAudio == .authorized
+                        ? nil : crenelActions.permissions.prepareRecording,
                     ignite: ignite
                 )
 
@@ -117,14 +143,16 @@ struct MeetingStatusView: View {
                     ignite: ignite,
                     onToggleMicrophone: onToggleMeetingMicrophone,
                     onStop: onStopRecording,
-                    onDelete: { showsCancelConfirmation = true }
+                    onDelete: { showsCancelConfirmation = true },
+                    onOptions: { sidePage = .options }
                 )
 
             case .finalizingAudio:
-                ProcessingSurface(station: .saving, title: memory.recordingMeeting?.title, recorded: memory.recordedDuration)
+                ProcessingSurface(station: .saving, title: memory.recordingMeeting?.title, recorded: memory.recordedDuration,
+                                  uploads: appState.processingUploadsAudio)
 
             case .uploading(let progress):
-                processing(.uploading, uploadProgress: progress)
+                processing(appState.processingUploadsAudio ? .uploading : .transcribing, uploadProgress: progress)
 
             case .transcribing:
                 processing(.transcribing)
@@ -138,8 +166,15 @@ struct MeetingStatusView: View {
                     title: meeting?.title,
                     recorded: meeting.map { $0.endedAt.timeIntervalSince($0.startedAt) },
                     stats: resultStats,
+                    transcript: resultTranscript,
                     onDone: appState.resetFlow,
                     onOpen: meeting.map { meeting in { onOpenStoredMeeting(meeting) } },
+                    onRetrySummary: meeting.map { meeting in
+                        {
+                            appState.resetFlow()
+                            crenelActions.retryMeeting(meeting)
+                        }
+                    },
                     agentName: appState.meetingAgentTool == nil ? nil : "Agent",
                     onContinueInAgent: meeting.map { meeting in { crenelActions.continueInAgent(meeting) } }
                 )
@@ -157,10 +192,13 @@ struct MeetingStatusView: View {
         // and Cancel looked like they did nothing.
         .onChange(of: appState.meetingFlow.phase) { _, phase in
             if !Self.isCancellable(phase) { showsCancelConfirmation = false }
+            sidePage = nil
         }
         .task(id: appState.completedMeeting?.id) {
             resultStats = nil
+            resultTranscript = []
             guard let meeting = appState.completedMeeting else { return }
+            if meeting.summaryNeedsAttention == true { resultTranscript = await Self.firstQuotes(meeting) }
             resultStats = await (loadResultStats ?? Self.storedResultStats)(meeting)
         }
         .modifier(SuppressIgnitionWhenHidden())
@@ -168,7 +206,23 @@ struct MeetingStatusView: View {
             // Leaving for Tasks or a meeting's detail is not closing the panel.
             TodayIgnition.suppressNext = appState.selectedTab != .meetings || appState.presentedMeetingDetail != nil
         }
-        .animation(reduceMotion ? nil : Hud.Motion.change, value: appState.meetingFlow.phase)
+        .hudPage(pageID)
+    }
+
+    /// Each surface is a page; the steps of one processing run stay on theirs.
+    private var pageID: String {
+        if showsCancelConfirmation, Self.isCancellable(appState.meetingFlow.phase) { return "cancel" }
+        if sidePage == .options, appState.meetingFlow.isRecording { return "options" }
+        if sidePage == .queue, !appState.processingJobs.isEmpty { return "queue" }
+        return switch appState.meetingFlow {
+        case .idle, .upcomingMeeting: "today"
+        case .preparingRecording: "preparing"
+        case .recording: "recording"
+        case .finalizingAudio, .uploading, .transcribing, .summarizing: "processing"
+        case .completed: "ready"
+        case .failed: "failed"
+        case .cancelled: "cancelled"
+        }
     }
 
     /// Today and the next few days, the next meeting first even if it starts later.
@@ -192,8 +246,31 @@ struct MeetingStatusView: View {
             title: meeting?.title,
             recorded: meeting.map { $0.endedAt.timeIntervalSince($0.startedAt) },
             uploadProgress: uploadProgress,
+            uploads: appState.processingUploadsAudio,
+            onQueue: appState.processingJobs.count > 1 ? { sidePage = .queue } : nil,
             onStop: { showsCancelConfirmation = true }
         )
+    }
+
+    private var queueItems: [ProcessingQueueSurface.Item] {
+        appState.processingJobs.map { job in
+            .init(id: job.meetingID,
+                  title: appState.storedMeetings.first { $0.id == job.meetingID }?.title ?? String(localized: "Meeting"),
+                  state: job.state)
+        }
+    }
+
+    private func retry(_ meetingID: UUID) {
+        guard let meeting = appState.storedMeetings.first(where: { $0.id == meetingID }) else { return }
+        crenelActions.retryMeeting(meeting)
+    }
+
+    private static func firstQuotes(_ meeting: StoredMeeting) async -> [ReadySurface.Quote] {
+        guard NSClassFromString("XCTestCase") == nil,
+              let stored = try? await FileMeetingRepository().loadTranscription(for: meeting.id) else { return [] }
+        return stored.transcript.segments.prefix(2).enumerated().map { index, segment in
+            .init(id: index, speaker: segment.speakerName ?? segment.speakerID, time: HudFormat.stamp(segment.startTime), text: segment.text)
+        }
     }
 
     /// The meeting the worker is on: the running job's, else the last one saved.
@@ -314,7 +391,7 @@ struct MeetingStatusView: View {
 
 // MARK: - Cancel confirmation
 
-/// Stop or delete, confirmed in place. Esc keeps going, Return confirms.
+/// Stop or delete, confirmed in place. Esc keeps going, ⌘. confirms.
 struct CancelConfirmationSurface: View {
     let title: String
     let message: String
@@ -323,24 +400,13 @@ struct CancelConfirmationSurface: View {
     let onConfirm: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                HudStatusShape(.warn)
-                Text(verbatim: title).hud(.body, Hud.Ink.ink1)
-            }
-            Text(verbatim: message).hud(.meta, Hud.Ink.ink2)
-                .fixedSize(horizontal: false, vertical: true)
-            HudActions {
-                HudButton("Keep", key: "esc", size: .small, action: onKeep)
-                    .hudShortcut(.cancelAction)
-                HudButton(confirmTitle, key: "↩", kind: .danger, size: .small, action: onConfirm)
-                    .hudShortcut(.defaultAction)
+        NotchPage(spacing: 20) {
+            NotchVerdict(status: .warn, title: title, detail: message)
+            NotchControls {
+                HudButton(confirmTitle, key: "⌘.", kind: .danger, action: onConfirm).hudShortcut(".")
+                HudButton("Keep", key: "esc", action: onKeep).hudShortcut(.cancelAction)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -349,7 +415,7 @@ struct CancelConfirmationSurface: View {
 
 /// The recording surface fed from the app: levels, the mic gate, and the level history
 /// the Today tab keeps while the panel is closed.
-private struct LiveRecordingSurface: View {
+struct LiveRecordingSurface: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.crenelActions) private var actions
     @ObservedObject var memory: TodayFlowMemory
@@ -357,7 +423,10 @@ private struct LiveRecordingSurface: View {
     let ignite: Bool
     let onToggleMicrophone: () -> Void
     let onStop: () -> Void
-    let onDelete: () -> Void
+    let onDelete: (() -> Void)?
+    var onOptions: (() -> Void)?
+    /// The desktop lists every live line under the card instead.
+    var showsLiveLines = true
 
     var body: some View {
         let gate = appState.meetingMicrophoneGate
@@ -368,7 +437,7 @@ private struct LiveRecordingSurface: View {
             startedAt: startedAt,
             isPaused: capture.isPaused,
             onTogglePause: actions.togglePause,
-            inputStatus: capture.healthMessage,
+            inputStatus: capture.isPaused || capture.needsInputAttention ? capture.healthMessage : nil,
             missingMic: capture.microphone.health == .missing,
             title: event?.title,
             plannedLength: event.flatMap { $0.isAllDay ? nil : $0.endDate.timeIntervalSince($0.startDate) },
@@ -388,8 +457,81 @@ private struct LiveRecordingSurface: View {
             onScreenshot: actions.takeScreenshot,
             onToggleMicrophone: onToggleMicrophone,
             onStop: onStop,
-            onDelete: onDelete
+            onDelete: onDelete,
+            systemAudioNote: systemAudioNote(capture),
+            onOptions: onOptions,
+            liveLines: showsLiveLines && appState.liveTranscript.isOn ? appState.liveTranscript.lastLines : nil,
+            liveNote: showsLiveLines ? appState.liveTranscript.note : nil,
+            screenshotThumbnail: appState.recordingScreenshotThumbnail,
+            screenshotOffset: appState.recordingScreenshotOffset,
+            onEnableSystemAudio: actions.permissions.addSystemAudio,
+            onEnableMuteSync: missesMuteSync(capture) ? { actions.permissions.request(.accessibility) } : nil
         )
+    }
+
+    /// In a Zoom or Meet call whose mute state macOS doesn't let Crenel read.
+    private func missesMuteSync(_ capture: RecordingCaptureStatus) -> Bool {
+        guard !appState.accessibilityPermissionGranted, !capture.isPaused,
+              let client = appState.meetingSessionDetection?.session.clientID else { return false }
+        return client != .unsupported && capture.muteTrackingClient == nil
+    }
+
+    private func systemAudioNote(_ capture: RecordingCaptureStatus) -> RecordingSurface.SystemAudioNote? {
+        if capture.isMicrophoneOnly {
+            return .micOnly(canAsk: ![.denied, .restricted].contains(appState.audioCapturePermissions.systemAudio))
+        }
+        // Joining within the first second is the normal start, not news.
+        return capture.systemAudioJoinedAt.flatMap { $0 > 1 ? .joined(at: $0) : nil }
+    }
+}
+
+/// The recording's own settings: which microphone, which app, whether sound arrives.
+struct RecordingOptionsSurface: View {
+    var app: String?
+    let microphones: [MicrophoneDevice]
+    let selectedMicrophoneID: String?
+    let capture: RecordingCaptureStatus
+    let onChooseMicrophone: (MicrophoneDevice) -> Void
+    let onDelete: () -> Void
+    let onBack: () -> Void
+
+    var body: some View {
+        NotchPage {
+            NotchHeading(String(localized: "Recording options"), [app, chosen?.name].compactMap { $0 }.joined(separator: " · "))
+            VStack(spacing: 0) {
+                ForEach(microphones) { device in
+                    NotchLine(.mic, device.name, size: .single, isChosen: device.id == chosen?.id, action: { onChooseMicrophone(device) }) {
+                        if device.id == chosen?.id { HudIcon(.check, size: 16).foregroundStyle(Hud.Ink.signal) }
+                    }
+                }
+            }
+            VStack(spacing: 0) {
+                stream(String(localized: "Mic"), .mic, capture.microphone, isThere: true)
+                stream(String(localized: "System audio"), .speaker, capture.systemAudio, isThere: !capture.isMicrophoneOnly)
+            }
+            NotchControls {
+                HudButton("Delete recording", kind: .danger, action: onDelete)
+                HudButton("Back", key: "esc", action: onBack).hudShortcut(.cancelAction)
+            }
+        }
+    }
+
+    private var chosen: MicrophoneDevice? {
+        microphones.first { $0.id == selectedMicrophoneID } ?? microphones.first(where: \.isSystemDefault)
+    }
+
+    private func stream(_ title: String, _ glyph: HudGlyph, _ status: AudioSourceStatus, isThere: Bool) -> some View {
+        NotchLine(glyph, title, size: .single) {
+            if !isThere {
+                NotchWord(.off, String(localized: "Not recorded"))
+            } else {
+                switch status.health {
+                case .receiving: NotchWord(.good, String(localized: "Sound arrives"))
+                case .missing: NotchWord(.err, String(localized: "No sound"))
+                default: NotchWord(.wait, String(localized: "Checking"))
+                }
+            }
+        }
     }
 }
 

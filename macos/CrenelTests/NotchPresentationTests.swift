@@ -245,23 +245,24 @@ final class NotchPresentationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(Hud.Size.row, 44)
     }
 
-    func testInkIsOneWarmBacklitScale() {
-        // "Gece sürüşü": ink is a hair warm (never pure grey) and steps down evenly.
-        var previous = 2.0
-        for ink in [Hud.Ink.text1, Hud.Ink.text2, Hud.Ink.text3, Hud.Ink.text4, Hud.Ink.ink5] {
-            let color = NSColor(ink).usingColorSpace(.sRGB)!
-            XCTAssertGreaterThan(color.redComponent, color.greenComponent)
-            XCTAssertGreaterThan(color.greenComponent, color.blueComponent)
-            XCTAssertLessThan(color.redComponent - color.blueComponent, 0.04)
-            XCTAssertLessThan(Double(color.redComponent), previous)
-            previous = Double(color.redComponent)
+    func testDriveInkIsNeutralAndMaintainsContrastAcrossAppearances() {
+        for name in [NSAppearance.Name.darkAqua, .aqua] {
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                func red(_ ink: Color) -> CGFloat { NSColor(ink).usingColorSpace(.sRGB)!.redComponent }
+                let dark = name == .darkAqua
+                let inks = [Hud.Ink.text1, Hud.Ink.text2, Hud.Ink.text3, Hud.Ink.text4, Hud.Ink.ink5]
+                let brightness = inks.map(red)
+                XCTAssertEqual(brightness, brightness.sorted(by: dark ? (>) : (<)))
+                XCTAssertGreaterThan(abs(red(Hud.Ink.text1) - red(Hud.Layer.window)), 0.8)
+                XCTAssertEqual(red(Hud.Ink.text1), CGFloat(dark ? 245 : 32) / 255, accuracy: 0.001)
+                XCTAssertEqual(red(Hud.Layer.window), CGFloat(dark ? 27 : 251) / 255, accuracy: 0.001)
+            }
         }
     }
 
     @MainActor
     func testRedesignedAuxiliarySurfacesRender() throws {
         let settingsState = AppState()
-        let onboardingState = AppState()
         let compactState = AppState(initialFlow: .completed(meetingID: UUID()))
         let detailState = AppState()
         detailState.updateNotchPanelPresentation(
@@ -317,14 +318,6 @@ final class NotchPresentationTests: XCTestCase {
                 "settings",
                 AnyView(SettingsView().environmentObject(settingsState)),
                 CGSize(width: 600, height: 760)
-            ),
-            (
-                "onboarding",
-                AnyView(
-                    OnboardingView(setup: .preview(), onComplete: {})
-                    .environmentObject(onboardingState)
-                ),
-                CGSize(width: 560, height: 680)
             ),
             (
                 "compact",
@@ -649,13 +642,7 @@ extension NotchPresentationTests {
     }
 
     @MainActor
-    func testEveryOnboardingStepAndLightSystemAppearanceRenders() throws {
-        for step in OnboardingView.Step.allCases {
-            let state = AppState()
-            let view = OnboardingView(setup: .preview(), onComplete: {}, initialStep: step)
-                .environmentObject(state)
-            try auditRender(AnyView(view), name: "onboarding-\(step.rawValue)", size: CGSize(width: 560, height: 680))
-        }
+    func testLightSystemAppearanceRenders() throws {
         let state = AppState(initialFlow: .uploading(progress: 0.72))
         try auditRender(AnyView(NotchPanelView().environmentObject(state)
             .environment(\.colorScheme, .light)), name: "light-system-appearance", size: CGSize(width: 600, height: 420))

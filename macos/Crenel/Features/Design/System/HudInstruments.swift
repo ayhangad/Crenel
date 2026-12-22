@@ -6,33 +6,27 @@ import SwiftUI
 
 // MARK: - Fuse
 
-/// The fuse: a 2 pt lit line along the closed notch's bottom edge, between its corner
-/// radii. Its length is what is left — minutes/60 under an hour (white), minutes/10 at
-/// 10 minutes and under (amber), the 12 s auto-stop countdown (red). It shortens
-/// linearly.
+/// The fuse: a 1.5 pt lit line along the closed notch's bottom edge, between its corner
+/// radii. Its length is what is left of the time it counts, in amber unless told otherwise.
+/// It shortens linearly.
 ///
 ///     notchShape.overlay(alignment: .bottom) { HudFuse(fraction: 0.55) }
 ///     HudFuse(fraction: 0.8, color: Hud.Ink.signal)
 struct HudFuse: View {
-    /// 0…1 of the straight part of the bottom edge.
+    /// 0…1 of the bottom edge, from the left; the notch's own corners cut it.
     var fraction: Double
-    var color: Color = Hud.Ink.ink1
-    /// The notch's bottom corner radius; the fuse stays between the corners.
-    var cornerInset: CGFloat = Hud.Notch.bottomRadius.compact
+    var color: Color = Hud.Ink.signal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
-            let width = max(0, proxy.size.width - 2 * cornerInset) * min(1, max(0, fraction))
-            RoundedRectangle(cornerRadius: 1)
+            Rectangle()
                 .fill(color)
-                .frame(width: width, height: 2)
-                .shadow(color: color, radius: 1)
-                .shadow(color: color, radius: 4)
-                .frame(maxWidth: .infinity)
+                .frame(width: proxy.size.width * min(1, max(0, fraction)), height: 1.5)
+                .shadow(color: color.opacity(0.53), radius: 3)
                 .opacity(fraction > 0 ? 1 : 0)
         }
-        .frame(height: 2)
+        .frame(height: 1.5)
         .animation(reduceMotion ? nil : .linear(duration: 1), value: fraction)
         .accessibilityHidden(true)
     }

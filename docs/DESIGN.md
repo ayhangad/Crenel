@@ -1,544 +1,266 @@
-# Crenel tasarım dili — "gece sürüşü"
+# Crenel tasarım dili
 
-Durum: uygulandı (2026-11-17). Kaynak tasarım: `docs/design/crenel-prototype.html`.
-Kod: `macos/Crenel/Features/Design/System/` (`Hud*`, API başvurusu aynı klasördeki
-`README.md`). Aşağıdaki ölçüler prototipteki CSS ve çizim kodunun
-karşılığıdır. Çelişki olursa prototip esastır.
+Bu belge Mac uygulamasının tasarım sistemini anlatır.
 
-## Ölçü modeli (2026-11-22, C13)
+- Ürün ve yön kararları: [design/MAC-DIRECTION.md](design/MAC-DIRECTION.md)
+- Etkileşimli görsel referans: [design/crenel-drive.html](design/crenel-drive.html)
+- Kod: `macos/Crenel/Features/Design/System/` (`Hud*` dosyaları). API listesi aynı klasördeki `README.md` dosyasında.
 
-Stil aynı kalır; boşluk, hiza ve tipografi bu modelden gelir. Çalışma ve ölçümler:
-`docs/design/notch-refine-study.html` (tur 6). Kod: `Hud.Layout`, `hudTrim`/`hudTrimmed`,
-`HudRowKind`, `hudRow(_:)`, `hudTileOutset()`, `HudGroupHeader`.
-
-- **Görünen boşluk.** Her ölçü bir mürekkep kenarından ötekinedir. Metin büyük harf
-  yüksekliğinden taban çizgisine kırpılır (`hudTrim`; Geist'ın satır kutusu harf
-  yüksekliğinin üstünde ve taban çizgisinin altında eşit 0.295 em ekler). 16 pt ikonun
-  mürekkebi 13 pt'dir, kutusunun 1.5 pt içinden başlar; yerleşim mürekkebe göre yapılır.
-- **Ritim (referanstan ölçüldü).** Başlık ↔ meta 7 · bir gruptaki bloklar 16 · öğeden öğeye
-  20 · etiket → grubunun ilk öğesi 20 · son öğe → sonraki etiket 28 · kenar → içerik 20.
-  Öğe, etiket ve bölüm aralıkları birbirine yakındır; bölümü büyük boşluk değil etiket ayırır.
-- **Bölüm etiketi** "Today · 3": ad, sönük orta nokta, sayı. Sayı hiçbir zaman sağ uçta tek
-  başına durmaz. Etiketin sağındaki küçük gösterge (hücreler, mini buton) etiketi uzatmaz.
-- **İki satır tipi.** İkonlu satır (`.icon`) her yönde 10 pay alır; tek satırlık görev satırı
-  33 = 10 + 13 + 10, satırlar arası boşluk yok, mürekkepten mürekkebe 20. Karolu satır
-  (`.tile`): ağırlığı karo verir; zemin karoyu üst, sol ve altta 4 ile sarar, sağdaki değer 10
-  içeridedir; satırlar arası 4, karodan karoya 12. Karo 56 × 36, köşe 6.
-- **Köşeler.** Bütün hover zeminleri 10 (karo 6 + 4). Panel 20. Yarıçap iç içe hesap uğruna
-  büyütülmez.
-- **Alan** 34 yüksekliğindedir; metin ve ikon 10 içeride.
-- **Hiza.** Liste kapları içerik kenarının 10 dışında durur, satırlar kendi 10'unu ekler:
-  zemin kenardan taşar, mürekkep kenarda kalır. Önde duran lamba ve şekiller 13'lük ikon
-  kolonunda ortalanır, metin 12 sonra başlar.
-- **Tipografi.** hero 18/600 · title 15/600 · body 13/500 · label 12.5/500 · section 12/500
-  ink-3 · meta 12/400 ink-3 · unit 11/500 · micro 10.5/500 ink-4. Hiyerarşi ağırlıktan çok
-  tonla kurulur: başlık ink-1, değer ink-2, meta ink-3, sayaç ve pasif öğe ink-4.
+Değerler koddan alınmıştır. Belge ile kod çelişirse kod geçerlidir ve belge düzeltilir. `Crenel*` ile başlayan tasarım dosyaları eskidir. Yeni kodda `Hud` kullanılır.
 
 ## Fikir
 
-Çağdaş bir ürün yapısı içinde retro gösterge ayrıntıları kullanılır. İskelet bugünün
-macOS ürünü gibidir: tek font, cümle düzeni, bol boşluk, tek birincil eylem, tuş ipuçları.
-Karakteri 70–80'lerin dijital gösterge panellerinden gelen birkaç ayrıntı verir: ışıklı
-segment rakamlar, tik halkaları, gösterge lambaları, ölçek cetvelleri. Bu ayrıntılar süs
-değildir; her biri bir veriyi taşır. Retro yalnızca "imza anlarında" görünür.
+Notch ve masaüstü penceresi iki ayrı, tek başına kullanılabilen deneyimdir. Yeni efekt katmanı yalnız notch içindir; masaüstü Drive tasarımıyla kalır. İskelet bugünün macOS ürünüdür: sistem fontu, cümle düzeni, bol boşluk, tek birincil eylem, tuş ipuçları.
 
-Notch karanlık bir gösterge yuvasıdır. Bilgi çizilmez, yakılır. Yanmayan parçalar da
-görünür kalır (hayalet). Böylece boş bir gösterge bile şeklini korur.
+Karakteri gösterge panelinden gelen birkaç ayrıntı verir: segment rakamlar, tikli kadran, lambalar, durum şekilleri. Bunlar süs değildir, her biri bir veri taşır. Kamera çevresi ve ana gösterge her görünümde koyu kalır.
 
 ## İlkeler
 
-1. **Her yüzeyde bir kahraman sayı.** Geri sayım, geçen süre ya da sayaç gibi en önemli
-   sayı segment rakamla yazılır. Geri kalan her şey Geist'tir. Bir yüzeyde ikinci bir
-   segment sayı yalnızca ölçüm kartlarında (Ready ekranı gibi) olabilir.
-2. **Durumu şekil söyler, renk yalnızca şiddeti söyler.** Bir durum, renk ayırt
-   edilemese ve metin okunmasa da anlaşılmalıdır. Dikkat isteyen her durumun bir şekli
-   vardır (aşağıdaki "Durum şekilleri" tablosu). Lamba yalnızca sakin durumlar içindir:
-   hazır, bağlı, canlı, seçili.
+1. Her yüzeyde bir kahraman sayı olur. Geri sayım, geçen süre ya da sayaç segment rakamla yazılır. Geri kalan her şey sistem fontudur.
+2. Durumu şekil söyler, renk yalnızca şiddeti söyler. Renk ayırt edilemese de durum anlaşılmalıdır. Lamba sakin durumlar içindir: hazır, bağlı, canlı, seçili.
+3. Renkli durum metni yoktur. Lamba ya da şekil artı sade bir kelime kullanılır (`HudStatusWord`).
+4. Büyük harf ve açılmış harf aralığı yoktur. Büyük boyutlarda aralık daralır. Rakamlar tabulardır (`.monospacedDigit()`).
+5. Satırlar arasında süs çizgisi yoktur. Gruplar boşluk ve etiketle ayrılır.
+6. Hiçbir şey zıplamaz. Satır yüksekliği ve metin konumu hover'da değişmez. Bir listede tek bir hover zemini satırlar arasında kayar.
+7. Eylemler sağ kenarda biter. Bilgi solda, eylem sağdadır. Birincil buton en sağdadır.
+8. Bütün döngüler ve efektler "Hareketi Azalt" ayarına uyar.
 
-   **Lambalar.** "Connected" veya "Failed" gibi renkli metin yerine 8×4
-   bir lamba ve sade bir kelime kullanılır. Renkler:
+## Renk
 
-   | Lamba | Anlamı |
-   | --- | --- |
-   | amber `#ffad33` | seni bekliyor: yaklaşan toplantı, davet, öncelik, devam eden görev, uyarı |
-   | kırmızı `#ff5a47` | canlı kayıt, hata, bloke |
-   | turkuaz `#34e6cb` | hazır, bağlı, eklendi (uygulama ikonunun rengi) |
-   | beyaz `#f3f1ec` | etkin, seçili, o an çalışan |
-   | kapalı `rgba(255,255,255,.09)` | yok, sırada |
+Renkler `Hud.Ink` ve `Hud.Layer` içindedir. Her renk koyu ve açık görünüm için iki değer taşır (`Color(drive:light:)`). Kamera çevresi ve kadran koyu değerde sabittir.
 
-   Yanan lambanın sıcak bir çekirdeği vardır: ortası açık tonda (amber `#ffe2b3`,
-   kırmızı `#ffc2b8`, turkuaz `#b9fff3`, beyaz `#fff`), kenara doğru kendi rengine iner
-   (radyal, %72'de tam renk). Işığı iki katmandır: 6 pt sıkı parıltı (%65–75) ve 16 pt
-   geniş sızma (%20–24). Kapalı lambanın %5 opak ince bir kenarı vardır.
-3. **Hayaletler.** Yanmayan segment, tik ve hücreler %6–13 opaklıkla görünür kalır. Segment
-   rakamın her basamağı bir hayalet "8" üzerinde durur. Baştaki boş basamaklar boş değil,
-   hayalettir (`data-cells`).
-4. **Tipografi.** Yalnızca Geist (OFL) kullanılır. Büyük harf, harf aralığı açma ve
-   "eyebrow" yoktur. Büyük boyutlarda aralık daraltılır, hiçbir zaman açılmaz. Rakamlar
-   tabulardır.
-
-   | Stil | Boyut ve ağırlık | Kullanım |
-   | --- | --- | --- |
-   | hero | 18 / 600, −0.012em | odaktaki etkinlik, detay başlığı |
-   | title | 15 / 600, −0.006em | kart ve sonuç başlığı |
-   | body | 13 / 500 | satır başlığı |
-   | label | 12.5 / 500 | sekme, buton |
-   | section | 12 / 500, ink-3 | bölüm / grup başlığı |
-   | meta | 12 / 400, ink-3 | ikinci satır |
-   | micro | 10.5 / 500, ink-4 | ölçek etiketi, birim altı |
-   | unit | 11 / 500, ink-3 | segment sayının yanındaki birim ("min", "left", "%") |
-   | read | 13 / 400, satır 1.6 | özet, transkript |
-
-5. **Mürekkep.** Arkadan aydınlatılmış yüz gibi çok hafif sıcaktır; saf gri kullanılmaz.
-   ink-1 `#f3f1ec` · ink-2 `#aaa7a1` · ink-3 `#76736e` · ink-4 `#4c4a47` · ink-5 `#2e2d2b`.
-   Yüzey dolguları beyazın düşük opaklıklarıdır: hover zemini %5.5, alan %5.5, sessiz
-   buton %7, seçili %10.
-6. **Çizgi yok, ölçek var.** Satırlar arasında ayırıcı yoktur. İnce çizgi yalnızca bir
-   ölçeğin parçası olarak görünür: cetvel tikleri, gösterge halkası, iğne.
-7. **Hiçbir şey zıplamaz.** Satır yüksekliği ve metin konumu hover'da değişmez. Bir listede
-   tek bir hover zemini satırlar arasında kayar (0.18 sn, `cubic-bezier(.2,.8,.2,1)`).
-8. **Eylemler sağ kenarda biter.** Bilgi solda, eylem sağdadır. Birincil buton en
-   sağdadır; ikincil hemen solunda durur. Butonlar asla soldan yan yana dizilmez. Ayrıntı
-   için "Butonlar ve eylem yerleşimi" bölümüne bak.
-
-## Durum şekilleri
-
-| Şekil | Anlamı | Renk | Örnek |
+| Token | Koyu | Açık | Kullanım |
 | --- | --- | --- | --- |
-| üçgen, içi oyulmuş `!` (`s-err`) | bozuldu, başarısız | kırmızı | transkripsiyon başarısız, ses akışı koptu, takvim yenilenemedi |
-| elmas, içi oyulmuş `!` (`s-warn`) | senden bir şey bekliyor | amber (gecikmişse kırmızı) | davet, not yok, kurtarılan kayıtlar, mute okunamadı |
-| sekizgen, içi oyulmuş çubuk (`s-off`) | sistem izni kapalı | amber; kayıt engelleniyorsa kırmızı | Access off, Denied, Input Monitoring kapalı |
-| koşan üç hücre (`.busy`) | çalışıyor | amber, ışık 1.05 sn'de bir tur | Processing satırları, transkript hazırlanıyor |
-| kum saati (`s-wait`) | sırada | ink-3 | transkripsiyon için bekliyor |
-| kare (`s-stop`) | durduruldu | ink-3 | işleme durduruldu |
-| lamba | sakin durum | turkuaz / beyaz / kırmızı nokta | hazır, bağlı, canlı kayıt |
+| `ink1` | `#f5f5f5` | `#202124` | başlık, birincil metin |
+| `ink2` | `#b2b3b6` | `#585c61` | değer, ikincil metin |
+| `ink3` | `#999a9e` | `#656970` | meta, bölüm etiketi |
+| `ink4` | `#909196` | `#656970` | sayaç, pasif öğe, micro |
+| `ink5` | `#393a3c` | `#cfd1d4` | hayalet, ayraç izi |
+| `signal` | `#ffb45c` | `#9c5103` | amber: seni bekliyor, seçili gezinme |
+| `live` | `#ff7970` | `#bd3429` | kırmızı: canlı kayıt, hata, bloke |
+| `ok` | `#88d9b3` | `#127351` | yeşil: hazır, bağlı, eklendi |
+| `danger` | `#ff7970` | `#bd3429` | silme butonunun mürekkebi |
+| `mark` | `#14f0d4` | `#14f0d4` | Crenel işaretinin turkuazı |
 
-- **Boylar.** Satır ve metin içinde 12 pt, kulakta 14 pt. Hata panelinde 24 pt'lik şekil
-  44 pt'lik kuyuda durur (`.sg-hero`). Kuyunun içi şeklin renginde %16 hafifçe aydınlanır.
-- **Gösterge içinde.** Boş durumdaki dinlenen kadranın ortasında, sorun varsa `--:--`
-  yerine şekil durur (yenilenemedi: üçgen, erişim kapalı: sekizgen).
-- **Durum kelimeleri.** `ok-t` lamba, `dim-t` boş lamba, `warn-t` elmas, `err-t` üçgen,
-  `off-t` sekizgendir (`off-t r` kırmızı).
-- **Uyarı lambası ikonlarıyla birlikte.** Parantez ve rozet glifin kendisine aittir
-  (hangi sistem). Durum şekli ise durumun türünü söyler; ikisi yan yana durabilir.
-  Örnek: kulakta parantezli kırmızı mic + sağda "Mic off" sekizgeni.
+Katmanlar:
+
+| Token | Koyu | Açık |
+| --- | --- | --- |
+| `Layer.sidebar` | `#212226` | `#eef0f2` |
+| `Layer.window` | `#1b1c1e` | `#fbfbfb` |
+| `Layer.sheet` | `#252628` | `#ffffff` |
+| `Layer.wellTop` / `wellBottom` | `#161719` / `#191a1c` | `#ebedef` / `#f1f3f5` |
+| `Layer.ring` | beyaz %7.5 | koyu %7.5 |
+
+Yüzey dolguları zeminin üstünde düşük opaklıklı katmandır: hover %6.7, alan %5.1, odaklı alan %9, sessiz buton %7, seçili %10, ölçer izi %8. Masaüstü katmanlarında `.hudSurface(Hud.Layer.…)` çağrılır. İkonlardaki oyuklar bu renkle çizilir.
+
+## Tipografi
+
+Sistem fontu kullanılır (`Hud.font`). Stil `.hud(_:)` ile uygulanır. Bu fonksiyon fontu, harf aralığını, satır aralığını ve varsayılan rengi birlikte verir.
+
+| Stil | Boyut / ağırlık | Renk | Kullanım |
+| --- | --- | --- | --- |
+| `page` | 30 / semibold, −0.039 em | ink1 | masaüstü sayfa kahramanı |
+| `hero` | 18 / semibold, −0.014 em | ink1 | odaktaki etkinlik, detay başlığı |
+| `title` | 15 / semibold, −0.006 em | ink1 | kart ve sonuç başlığı |
+| `body` | 14 / medium | ink1 | satır başlığı |
+| `read` | 14 / regular, satır 1.6 | ink1 | özet, transkript |
+| `label` | 13 / medium | ink1 | sekme, buton, grup başlığı |
+| `section` | 13 / medium | ink3 | bölüm etiketi ("Today · 3") |
+| `meta` | 13 / regular | ink3 | ikinci satır |
+| `unit` | 11 / medium | ink3 | segment sayının birimi ("min", "%") |
+| `micro` | 10.5 / medium | ink4 | ölçek etiketi |
+
+Hiyerarşi ağırlıktan çok tonla kurulur: başlık ink1, değer ink2, meta ink3, sayaç ink4.
+
+## Ölçü modeli
+
+Her ölçü görünen boşluktur, yani bir mürekkep kenarından ötekine. Kod: `Hud.Layout`, `hudTrim` / `hudTrimmed`, `HudRowKind`, `hudRow(_:)`, `hudTileOutset()`, `HudGroupHeader`.
+
+- Metin büyük harf yüksekliğinden taban çizgisine kırpılır (`hudTrimmed`). Satır kutusu harfin üstünde ve altında 0.295 em ekler, kırpma bunu çıkarır.
+- İkon çizgisi her yerde aynıdır: 24'lük grid'de 1.75 (`HudGlyphArt.weight`). 16 pt'nin altındaki ikonlar da 16 pt'deki kalınlıkla çizilir. İkona özel kalınlık, gölge ya da kabartma yoktur.
+- İkon boyu satırda ve araçta 16, düğmede 14, okta ve mini düğmede 12, çip çarpısında 10'dur. Liste satırında ikonla yazı arası 10'dur.
+- Liste satırının yazısı sayfa kenarında durur, hover zemini iki yanda yazıdan 10 pt taşar, köşesi 12'dir (`DriveRowStyle`). Kendi iç boşluğu olan kenar çubuğu ve menü satırları hap biçimindedir (`contained`).
+- Çerçevesiz düğmenin yazısı ya da ikonu sayfa kenarına oturur, düğmenin kutusu değil. Hover'da satırın içindeki hiçbir şey yer değiştirmez.
+- 16 pt ikonun mürekkebi 13 pt'dir ve kutunun 1.5 pt içinden başlar. Yerleşim mürekkebe göre yapılır.
+- Ritim: başlık ile meta 7, gruptaki bloklar 16, öğeden öğeye 20, etiketten ilk öğeye 20, son öğeden sonraki etikete 28, kenardan içeriğe 20.
+- Açıklamalı liste satırlarında başlık ve ikon aynı 16 pt satırı paylaşır. İkonun gövdesi başlığın büyük harf yüksekliğine ortalanır. Hover sırasında konum ve açı sabit kalır. Açıklama başlık metninin altında başlar.
+- İkonlu satır (`.icon`) her yönde 10 pay alır. Görev satırı 33 pt'dir (10 + 13 + 10).
+- Karolu satırda (`.tile`) karo 56 × 36, köşe 6'dır. Zemin karoyu üst, sol ve altta 4 ile sarar. Satırlar arası 4, karodan karoya 12.
+- Liste kapları içerik kenarının 10 dışında durur, satırlar kendi 10'unu ekler. Zemin kenardan taşar, mürekkep kenarda kalır.
+- Alan 34 pt yüksekliğindedir.
+
+Satır ölçüleri (`Hud.Row`): iki satırlı 50, tek satırlı 48, görev 33, ayar satırı en az 50, grup başlığı 28, saat sütunu 42.
+
+Prototipte notch ve masaüstü kendi aralık değişkenlerini taşır (`--row-height`, `--row-pad`, `--section-space`). Yeni bir ekranı prototipten taşırken önce bu değerler okunur, sonra en yakın `Hud.Layout` değeri kullanılır.
+
+## Köşeler
+
+`Hud.Radius`: lamba 2, tuş kapağı 4, xs ve çip 6, hap 7, alan 8, büyük kontrol 9, satır ve hover zemini 12, kuyu 12, konsol 13, sayfa ve ayar grubu 14, panel 16.
+
+Butonlar tam yuvarlaktır (yarıçap yüksekliğin yarısı). Yarıçap iç içe hesap uğruna büyütülmez.
+
+## Durum dili
+
+### Lambalar
+
+`HudLamp`: 8 × 4 çubuk ya da 7 × 7 nokta.
+
+| Lamba | Anlamı |
+| --- | --- |
+| amber | seni bekliyor: yaklaşan toplantı, davet, öncelik, uyarı |
+| kırmızı | canlı kayıt, hata, bloke |
+| yeşil (`ok`) | hazır, bağlı, eklendi |
+| beyaz | etkin, seçili, o an çalışan |
+| sönük (`dim`) | yanık ama sakin, parıltısız |
+| kapalı | yok, sırada |
+
+Yanan lambanın açık tonlu bir çekirdeği vardır ve iki katmanlı ışık yayar (`hudGlow`: sıkı parıltı ve geniş sızma). Döngüler: kayıt lambası 1.4 sn'de nabız atar, bekleyen lamba 1.1 sn'de yanıp söner.
+
+### Durum şekilleri
+
+`HudStatusShape`. Boylar: satırda 12, kulakta 14, hata kuyusunda 24 (`HudStatusWell`, 44 pt kuyu).
+
+| Şekil | Anlamı | Renk |
+| --- | --- | --- |
+| üçgen, içi oyulmuş `!` (`err`) | bozuldu, başarısız | kırmızı |
+| elmas, içi oyulmuş `!` (`warn`) | senden bir şey bekliyor | amber, gecikmişse kırmızı |
+| sekizgen, içi oyulmuş çubuk (`off`) | sistem izni kapalı | amber, kaydı engelliyorsa kırmızı |
+| koşan üç hücre (`busy`) | çalışıyor | amber |
+| kum saati (`wait`) | sırada | ink3 |
+| kare (`stop`) | durduruldu | ink3 |
+
+Durum kelimesi `HudStatusWord` ile yazılır: `.ok`, `.dim`, `.warn`, `.err`, `.off()`, `.off(blocking: true)`.
+
+### Uyarı ikonları
+
+`HudTelltale` bir sistemi gösterir: mikrofon, hoparlör, takvim. Parantezli hali "sistem ya da izin sorunu" demektir. Sağ alttaki rozet (`!` ya da `×`) glife yüzey renginde bir boşlukla kesilir. Kaçırılmaması gereken durumlar için `HudTelltaleTile` kullanılır, bugün tek kullanımı işleme hatasıdır.
 
 ## Butonlar ve eylem yerleşimi
 
-Butonlar tıklanan kelimeler değil, basılan tuşlardır. Yalnızca metinden oluşan eylem
-butonu yoktur.
+`HudButton` ve `HudButtonStyle`.
 
 | Tür | Görünüş | Kullanım |
 | --- | --- | --- |
-| primary | yanan tuş: `#fdfcf9 → #e2dfd8` dikey degrade, üstte 1 pt beyaz iç ışık, altta %14 gölge çizgisi, 0.5 pt koyu çerçeve, 16 pt %9 ink parıltı | yüzeyde en fazla bir tane, her zaman tuş kapağıyla |
-| secondary | karanlıkta kabarık tuş: beyaz %8.8 → %4.6 dikey degrade, 1 pt %7 iç halka, üstte 1 pt %7.5 ışık, altta 2 pt gölge | diğer bütün eylemler |
-| danger | secondary gövdesi, kırmızı mürekkep `#ff6b59` | silme, kaldırma; birincilin yanında asla durmaz |
-| ghost | yalnızca metin | listelerin içindeki üçüncül gezinme (ör. Rename) |
-| icon framed | secondary gövdeli kare ikon butonu | araç çubuğunda "daha fazla", kopyala |
+| primary | dolu açık tuş (koyu görünümde `#f3f3f5`, açıkta `#262729`) | yüzeyde en fazla bir tane, her zaman tuş kapağıyla |
+| secondary | alan dolgusu ve ince halka | diğer bütün eylemler |
+| danger | secondary gövdesi, kırmızı mürekkep | silme, kaldırma |
+| ghost | yalnız metin | liste içi üçüncül gezinme |
+| icon | çıplak ikon, açıkken altında lamba | bant ve araç çubuğu |
+| iconFramed | secondary gövdeli ikon | "daha fazla", kopyala |
 
-- **Boylar.** Normal 28 pt (yarıçap 8), sm 26 pt, xs 22 pt (yarıçap 6, 11.5 pt yazı),
-  lg 32 pt (yarıçap 9). Basınca 0.5 pt aşağı iner ve iç gölge alır.
-- **Tuş kapağı (`.kbd`).** Kısayol, butonun içinde küçük bir tuş olarak çizilir: 16 pt
-  (sm/xs'te 15 pt), yarıçap 4, 10.5 pt yazı. Altında 1 pt koyu kenar vardır. Birincilde
-  siyah %6 zemin ve %50 siyah yazı, ikincilde beyaz %5.5 zemin ve ink-3 yazı kullanılır.
-- **Yerleşim kuralları.**
-  1. Eylem satırı (`.actions`): solda durum notu (lamba + meta), sağda butonlar.
-  2. Sıra soldan sağa: danger · secondary · primary. Danger ile primary arasında her
-     zaman bir secondary ya da boşluk bulunur.
-  3. Vazgeçme butonu `esc`, birincil `↩` taşır. Başka kısayollar kendi tuşunu taşır
-     (`⌘J`, `⌘R`, `⌘Z`, `⇧⌘C`). Kaydı veya işlemeyi durduran butonlar (Starting the
-     recording › Cancel, İşleme › Stop) `esc` değil `⌘.` taşır. Açık notch'ta Esc önce
-     paneldeki `esc` butonuna gider; yoksa notch'u kapatır.
-  4. Tek eylemli boş durumlarda düzeltme butonu cümlenin altında değil, satırın sağ
-     ucunda ve dikey ortadadır.
-  5. Notch'taki konsol (`.console`, 44 pt, yarıçap 13, beyaz %4.5 → %2.5): toplantı
-     yaklaşınca kahramanın altında açılır. Solda lambalı durum ("Crenel will ask to record
-     when it starts", "Not being recorded"), sağda **Record ⌘R** (secondary)
-     ve **Join ⌘J** (primary).
+- Boylar: large 36, regular 33, small 26, mini 22. İkon butonları 28, küçükte 26 pt karedir.
+- Basınca 0.5 pt iner. Devre dışı buton %40 opaklıktadır.
+- Tuş kapağı (`HudKeycap`) kısayolu buton içinde küçük bir tuş olarak basar: 16 pt, küçük butonda 15 pt, yarıçap 4. Kısayolun kendisi `.keyboardShortcut` ile ayrıca bağlanır.
 
-## Uygulama ikonu
+Yerleşim kuralları:
 
-- Altı lamba bir mazgal (crenel) gülümsemesi çizer. Bu, notch'taki lamba dilinin
-  kendisidir. Kaynak: `macos/Crenel/AppIcon.icon` (Icon Composer, macOS 26).
-- Zemin: `#131313 → #030303` doğrusal degrade, sol üstten sağ alta.
-- Lambalar: 472×296 birimlik glif, 118 birimlik kareler, her biri radyal degradeli
-  (orta `#3BFFE8`, %38'de `#05F0D2`, kenar `#00A891`; sağdaki en parlak lamba camgöbeği:
-  `#8AFFFF → #0CF6F6 → #00AFC0`). Lamba opaklıkları .70 · .76 · .50 · .65 · .56 · .95'tir.
-  Bu opaklıklar markanın parçasıdır.
-- Cam efekti kapalıdır (lambalar net kalsın diye). Gölge `layer-color`, %60.
-- Uygulama içinde aynı glif `i-mark` sembolüdür. 26 pt'lik siyah karo (`.app-tile`)
-  içinde `#14f0d4` renginde ve 2.5 pt parıltıyla kullanılır. Bu yüzden "hazır" lambasının
-  rengi ikonun turkuazına çekildi.
+1. Eylem satırı (`HudActions`): solda durum notu (lamba + meta), sağda butonlar.
+2. Soldan sağa sıra: danger, secondary, primary. Danger birincilin hemen yanında durmaz.
+3. Vazgeçme `esc`, birincil `↩` taşır. Diğerleri kendi tuşunu taşır (`⌘J`, `⌘R`, `⌘Z`, `⇧⌘C`). Kaydı ya da işlemeyi durduran buton `⌘.` taşır.
+4. Açık notch'ta Esc önce paneldeki `esc` butonuna gider. Yoksa notch'u kapatır.
+5. Tek eylemli boş durumda düzeltme butonu satırın sağ ucunda ve dikeyde ortadadır.
+6. Konsol (`HudConsole`, 44 pt): toplantı yaklaşınca kahramanın altında açılır. Solda lambalı durum, sağda Record `⌘R` ve Join `⌘J`.
 
-## İkon ailesi
+Bağlam menüleri ve uyarılar yerel macOS denetimidir, stillenmez.
 
-- **Geometri.** 16 birimlik ızgara, 1.5 çizgi, kare uç ve sivri birleşim (Remix
-  dilinde). Yuvarlak köşe yoktur; köşeler 45° pahla kırılır. Açılar 0°, 45° ve 90°'dir.
-- **İki hal.** Yanabilen her ikonun iki çizimi vardır ve ikisi aynı kalıbı paylaşır.
-  - Çizgi hali (`i-*`): dinlenme ve "kapalı" durumu.
-  - Dolu hali (`f-*`): tam siluet, ayrıntılar içinden kesilir (mikrofonun ızgara
-    yarıkları, takvimin gün karesi, transkriptin satırları). Yanan durum budur.
-  - Seçili gezinme öğesinin ikonu dolu hale geçer.
-- **Uyarı lambası (`.tt`).** Yanmayan ikon %20 beyaz çizgi hali, yanan ikon kendi
-  renginde dolu hali ve iki katmanlı parıltıyla görünür.
-  - `paren` hali glifin iki yanına açılı parantez koyar. Anlamı "sistem/izin sorunu":
-    mikrofon izni yok, mute durumu okunamıyor, çağrı sesi kapalı.
-  - `mod` sağ alttaki 6.75'lik yuvaya rozet koyar (`!` ya da `×`). Rozet glife yüzey
-    renginde 1.5'luk bir boşlukla kesilir (`--surface`).
-- **Uyarı karosu (`.ttile`).** Renkli bir kare ve içinden oyulmuş glif. Yalnızca
-  kaçırılmaması gereken durumlarda kullanılır; şu an tek kullanımı işleme hatası
-  kulağıdır.
-- **Görev işaretleri.** Pahlı kare, doluluk düzeyiyle durum söyler: boş çerçeve, amber
-  yarım, kırmızı çubuk, koyu dolu. Onay işareti yoktur.
-- Öncelik, sinyal çubuğu gibi 3 artan çubukla gösterilir (`.pri`).
+## Göstergeler
 
-## Göstergeler (Swift'te `Shape` olarak)
+Ekranlarda kullanılanlar:
 
-- **Segment rakam (`.segd`).**
-  - 10×18 birimlik hücre, 2 birim kalınlık. Altıgen segmentlerin uçları sivridir ve
-    aralarında 0.55 boşluk bulunur.
-  - 7° italik (`skewX(-7)`).
-  - Basamak adımı 13, iki nokta adımı 5.
-  - Yanan segmentin iki katmanlı ışığı vardır: 1.5 pt %60 çekirdek ve 7 pt %24 sızma.
-    Hayalet segment %7.5 opaktır.
-  - Boyutlar: kulakta 13 pt, açık panel kahramanında 24 pt, kayıt süresinde 34 pt.
-  - Değer değişince yalnızca segmentler değişir; yerleşim kaymaz.
-- **Tik halkası (`.gauge`).**
-  - 270° tarama, birim başına bir tik. Her 15. tik ana tiktir: daha uzun ve kalın.
-  - Değer, baştan (sol alt) başlayarak yanan tik sayısıdır.
-  - Toplantıya kalan süre: son 60 dakika, dakika başına bir tik. Toplantı sürerken kalan
-    payı gösterir.
-  - Ortada kahraman sayı ve altında micro birim bulunur. Arkasında göstergenin renginde
-    radyal bir ışık sızması vardır (`.bleed`: merkezde %10, %60'ta %3, sonra sıfır).
-  - Işık modeli (birebir aktarılmalı):
+| Bileşen | Nerede |
+| --- | --- |
+| `HudSegmentDigits` | kulaktaki süre ve saat (13 pt), kayıt süresi (30–38 pt), Today kadranı, oynatıcı konumu, ayar okumaları |
+| `DriveDial` (`TodaySurface.swift`) | Today kahramanı: 240 pt, 60 tik, toplantıya kalan dakika amber yanar, ölçek 30 ya da 60 dakika |
+| `HudFuse` | kapalı notch'un alt kenarındaki 1.5 pt çizgi (şeritte amber, dururken soluk gri), kalan payı gösterir |
+| `HudLadder`, `HudVUMeter` | kulak ve kayıt yüzeyindeki ses seviyesi |
+| `HudWaveform`, `HudTunerScale` | toplantı oynatıcısı |
+| `HudTalkBar`, `HudLane` | konuşma süresi ve konuşmacı şeridi |
+| `HudLEDStack` | haftalık kayıt süresi |
+| `HudCapacityScale` | Ayarlar, mikrofon seviyesi testi |
+| `HudSchematic` | ilk kurulumdaki izin şeması |
+| `HudCells`, `HudBusy` | işleme adımları ve süren iş |
 
-    | Katman | Ne |
-    | --- | --- |
-    | ghost | yanmayan tik, %13 |
-    | lit | yanan tikler, 1.6 pt çekirdek parıltı |
-    | head | son yanan tik: rengin %55'i beyazla karışık, 1.2 pt daha uzun, çift parıltı (2 pt + 6 pt) |
-    | tail | head'den sonraki 3 tik %42 · %27 · %17 kalır (fosfor art ışığı) |
-    | halo | yanan aralığın arkasında boyutun %10'u kalınlığında, boyutun %4.5'i kadar bulanık bir yay, %20 |
-    | dots | iç halkada her ana tik için bir nokta; geçilmişse %90, değilse %22 (96 pt üstü göstergelerde) |
-- **Gün cetveli (`.ruler`).**
-  - 08–20 aralığında yarım saatte bir tik, saatte bir uzun tik ve her iki saatte bir
-    etiket bulunur.
-  - Etkinlikler cetvelin üstünde 6 pt'lik ışıklı bloklardır:
-    - odakta ink-1,
-    - yakında amber,
-    - davet amber dış çizgi,
-    - kişisel sönük.
-  - "Şimdi" amber bir iğnedir. Geçmiş bölüm karartılır.
-  - Geniş cetvel (masaüstü, `.ruler.wide`, 62 pt): etkinlik adları bloklarının altında
-    micro yazıyla durur. Geçmiş etkinlikler maskeyle değil %35 opaklıkla söner.
-- **Kuyu (`.well`).** Göstergelerin oturduğu çukur ekran penceresidir: `#050505 → #0a0a09`,
-  içte 2 pt koyu gölge, 1 pt %4.5 halka, altta 1 pt %3.5 ışık. Okumalar (Ready, Dictation,
-  ayar başlıkları), oynatıcı ve canlı kayıt kartı kuyunun içindedir. Kuyu içindeki
-  bölmeler çizgiyle değil, %4'lük 1 pt gölgeyle ayrılır.
-- **LED yığını (`.stack`).** Hücrelerden oluşan çubuk grafiktir. Masaüstünde gün başına 8
-  hücre (18×3), notch'ta 6 hücre (10×2) kullanılır. Bugün beyaz ve parıltılıdır, geçmiş
-  günler ink-3, gelecek günler hayalettir.
-- **VU metre (`.vu`).**
-  - 24–30 hücre; son %14'ü kırmızı bölgedir.
-  - Tepe hücresi 0.7 sn asılı kalıp sonra düşer (peak hold).
-  - Kapalı kaynakta tüm hücreler hayalettir.
-- **Merdiven (`.ladder`).** Kulak için 6 sütun × 4 hücrelik seviye göstergesi.
-- **Şerit kaydedici (`.chart`).** Son iki dakikanın sesi, sola akan ince çubuklarla
-  gösterilir. En yeni çubuk beyaz, sol kenar solar.
-- **Tarayıcı (`.scanner`).** Süresi bilinmeyen işlerde metnin ya da alanın üstünde gidip
-  gelen bir ışık bandı geçer. Süresi biliniyorsa sayı gösterilir, tarayıcı gösterilmez.
-- **Fitil.**
-  - Kapalı notch'un alt kenarındaki 2 pt'lik ışıklı çizgidir; köşe yarıçapları
-    arasında kalır.
-  - Boyu, kalan payı gösterir:
-    - toplantıya 60 dk'dan az kaldıysa dakika/60,
-    - 10 dk ve altında dakika/10 (amber),
-    - otomatik durdurmada 12 sn (kırmızı).
-  - Doğrusal olarak kısalır.
+Segment rakam değiştiğinde yalnız segmentler değişir, yerleşim kaymaz. Baştaki boş basamaklar hayalet "8" olarak görünür (`cells:`).
 
-- **Basılı bölgeler (`data-zones`).** Geri sayım kadranında son 10 dakika amber, son 2
-  dakika kırmızı bölgedir. Bölge, tiklerin içinde 1.5'luk ince bir yay olarak her zaman
-  basılıdır. Bölgedeki tik yandığında bölgenin rengini alır; yanmadığında %26'lık renkli
-  hayalettir.
-- **Ölçek sayıları (`data-labels`).** Yalnızca 140 pt üstü kadranlarda (masaüstü
-  kahramanı) kullanılır: ana tiklerde 0 · 15 · 30 · 45. Geçilmiş sayı %85, kalan %32.
-- **Yükselen bant (`.ramp`).** Kayıtta geçen süreyi planlanan süreye göre gösterir.
-  Bant yükseldikçe kalınlaşır (2 → 11 pt). Altında 5 dakikada bir basamak tik, 15
-  dakikada bir uzun tik bulunur. Planın ötesi basılı kırmızı bölgedir; süre oraya
-  geçerse bant kırmızı yanar. Ölçek planın 1.25 katıdır. Yanında yalnızca "of 60 min"
-  yazar.
-- **Radyo ölçeği (`.tuner`).** Notch oynatıcısında dalga formunun altında yer alır:
-  dakikada bir tik, 10 dakikada bir etiketli uzun tik. İğne ölçeğin içine kadar iner. O
-  anki zaman düğmenin altında micro yazıyla durur.
-- **Nokta matrisi (`.dots`).** 3 satır, sütun sütun dolar, 4 pt lamba ve 3 pt aralık.
-  Küçük bir üçgen "your usual" düzeyini işaretler. Yalnızca masaüstündeki Dictation
-  karosunda kullanılır.
-- **Kapsüller (`.caps`).** 12×6 kapsüller: bitti beyaz, sürüyor amber yarım dolu, sırada
-  hayalet. Yalnızca masaüstündeki Tasks karosunda kullanılır.
-- **Kapasite ölçeği (`.cap`).** İki ucu etiketli ölçektir (−60 … 0 dB); glif ortaya
-  basılır. Hücrelerin altında beyaz, amber ve kırmızı bölge şeridi bulunur. Yalnızca
-  Ayarlar › Recording › Level'da kullanılır.
-- **Mod göstergesi (`.annun`).** Basılı kelimelerden seçili olan yanar (ink-1 + 8 pt
-  parıltı), diğerleri hayalettir (`#3a3936`). Sentence case yazılır, harf aralığı
-  açılmaz. Kullanım yerleri: Meetings filtresi, Dictation modu.
-- **Çerçeve (`.frame`).** 1 pt %8'lik basılı çerçeve, etiketi içeride sol üstte. Yalnızca
-  toplantı detayındaki Details grubu için kullanılır.
-- **Sistem şeması (`.schem`).** Mac'in çizgi çizimidir (150×92). Notch ve mikrofon
-  baştan yanar. Bildirim, hoparlör ızgaraları, `fn` tuşu ve metin imleci ilgili izin
-  açılınca turkuaz yanar. "Turn on all" sırasında üstünden tarayıcı geçer ve parçalar
-  lambalarla aynı anda (0.42 sn arayla) yanar. Onboarding izin adımındadır.
+`HudGauge`, `HudDayRuler`, `HudRamp`, `HudDotMatrix`, `HudCapsules`, `HudAnnunciator`, `HudChartRecorder` ve `HudStations` kitaplıkta durur ama bugün ekranlarda kullanılmıyor. Efekt katmanında başlangıç noktası olarak kullanılabilirler.
 
-Bu eklemelerin her biri bir ya da iki yerde durur. Yeni bilgi eklemezler, mevcut bir
-satırın ya da göstergenin yerini alırlar. Başka yüzeylere yayılmaları gerekmez.
+## Notch
 
-## Notch: üç boy
+### Boylar
 
-| Boy | Ölçü | Ne zaman |
-| --- | --- | --- |
-| Kompakt | iki eşit kulak + 186 kamera boşluğu, yükseklik 32, alt yarıçap 10 | süreklilik bilgisi |
-| Şerit | genişlik 440, kulaklar + 38 pt bir satır, alt yarıçap 18 | istemler, canlı dikte, sonuç |
-| Açık | genişlik 560, alt yarıçap 24, omuz 14 | panel |
+| Boy | Ölçü | Üst / alt yarıçap | Ne zaman |
+| --- | --- | --- | --- |
+| Kompakt | iki kulak + 186 pt kamera boşluğu, yükseklik 32 | 6 / 10 | süreklilik bilgisi |
+| Şerit | genişlik 440, kulakların altında 38 pt satır | 9 / 18 | istem, canlı dikte, sonuç |
+| Açık | genişlik 496 | 14 / 24 | panel |
 
-- **Kulaklar.** Sol kulak *ne* olduğunu (ikon + başlık, en fazla 118 pt), sağ kulak *sayıyı*
-  söyler (segment + birim). Bugün yapacak bir şey yokken bile notch kapanmaz: solda
-  turkuaz işaret, sağda sırasıyla açık görev sayısı ("5 tasks"), başka bir gündeki ilk
-  etkinlik ("Wed 09:30") ya da dikteyi başlatan tuş (mic + "fn"). Dikte kapalı ve hiçbiri
-  yoksa notch donanım boyutuna iner.
-- **Şerit.**
-  - Paneli asla kendiliğinden açmaz. Altta tek bir satır açılır: bir cümle, bir meta ve
-    en fazla iki buton.
-  - Üzerine gelmek paneli açmaz, çünkü şeridin butonları vardır; kulaklara tıklamak açar.
-  - Sonuç şeritleri 8 sn sonra, "eklendi" şeridi 3 sn sonra kapanır.
-- **Açık panelin bandı.**
-  - Kamera bandı panelin krom alanıdır. Solda marka bulunur: arka plansız işaret
-    (15×9.4, `#14f0d4`, 2.5 pt parıltı) ve "Crenel" (12.5/600). Sağda pencere ve sabitle
-    yer alır.
-  - Sekmeler (Today · Recordings · Tasks, ⌘1/⌘2/⌘3) bandın altında, 30 pt'lik kendi
-    satırındadır; içerikle aynı 14 pt kenar boşluğundan başlar, aralarında 16 pt vardır.
-    Böylece kamera yuvasının yanına sıkışmazlar. Recordings ayrı bir ikon değil, sekmedir.
-  - Seçili sekmenin altındaki ışıklı çizgi (lamba) sekmeler arasında yaylı kayar.
-  - Band kaydırmada yapışık kalır.
+- Kulaklar: sol kulak ne olduğunu söyler (ikon + başlık, en fazla 118 pt). Sağ kulak sayıyı söyler (segment + birim). Yapacak bir şey yokken bile kulaklar sıradaki etkinliği, açık görev sayısını ya da dikte tuşunu gösterir. Hiçbiri yoksa notch donanım boyutuna iner. Kapalı notch göz çekmez: sayaç, yazı, ikon ve alt çizgi soluk gridir (`Ink.ear`, `Ink.earDim`), ışıma yoktur. Renk yalnız kayıt lambası gibi durum ışıklarında ve bir şey soran şeritte kalır. Uzun başlık üç noktayla kesilmez, kameranın altına giriyormuş gibi yumuşakça söner.
+- Şerit paneli kendiliğinden açmaz. Bir cümle, bir meta ve en fazla iki buton taşır. Sonuç şeridi 8 sn, "eklendi" şeridi 3 sn sonra kapanır.
+- Açık panel: üstte 32 pt kamera bandı (solda marka, sağda pencere ve sabitleme). Altında 34 pt sekme satırı: Today, Meetings, Tasks. Record butonu Today ve Meetings sekmelerinde durur. Dikte kısayolla doğrudan çalışır. Ayrıntılı ayarlar ana penceredir.
+- İmleç kompakt notch'a girince şekil 14 × 4 pt büyür, 0.18 sn sonra açılır.
 
-### Hareket
+### Notch'ta ilk kurulum
 
-- **Şekil.** Genişlik ve yükseklik yaylı değişir: 0.52 sn, `cubic-bezier(.3,1.16,.4,1)`.
-  İçerik şekilden sonra belirir (0.11–0.12 sn gecikmeyle 0.18 sn).
-- **Yaklaşma.** İmleç kompakt notch'a girince şekil 14×4 pt büyür, 180 ms sonra açılır.
-- **Kademeli giriş.** Panel açılınca veya ekran değişince bölümler 28 ms arayla 5 pt
-  yukarıdan süzülerek gelir.
-- **Kontak.** Panel kapalıdan açılınca tik halkaları önce tama tarar (0.42 sn), sonra
-  değerine iner (0.52 sn). VU metreler de tamdan başlayıp düşer. Bu, panel her
-  açıldığında bir kez olur; sekme değişiminde olmaz.
-  Masaüstünde de aynısı sayfa değiştiğinde bir kez olur. Aynı sayfanın başka bir
-  durumuna geçmek taramayı tekrarlamaz.
-- **Nabız ve yanıp sönme.** Kayıt lambası 1.4 sn'de nefes alır. Bekleyen lamba 1.1 sn'lik
-  adımlarla yanıp söner.
-- **Lamba yanışı.** Onboarding'de "Turn on all" lambaları 0.42 sn arayla, kısa bir parlama
-  ile sırayla yakar.
+İlk kurulum notch'un içinde akar (`SetupSurface`). İzin gerekçeleri aynı düzeni kullanır (`AccessSurface`). Notch sayfaları `NotchPage`, `NotchHeading`, `NotchSection`, `NotchLine` ve `NotchControls` ile kurulur. Kaynak [crenel-next.html](design/crenel-next.html), kurallar [MAC-DIRECTION](design/MAC-DIRECTION.md) bölüm 3 ve 4'tedir.
 
-## Ekranlar
+## Hareket
 
-- **Kapalı notch durumları.**
+Arayüz üç şekilde hareket eder. Hangisinin kullanılacağını olan iş belirler. Değerler `Hud.Motion` içindedir, hiçbir görünüm kendi eğrisini yazmaz (`MotionTests` kaynakta arar).
 
-  | Durum | Sol kulak | Sağ kulak | Ek |
-  | --- | --- | --- | --- |
-  | Toplantı (bugün, > 60 dk) | tür ikonu + başlık | kalan süre, segment ("2h 37m") | |
-  | Toplantı (≤ 60 dk) | aynı | dakika + "min" | beyaz fitil |
-  | Toplantı (≤ 10 dk) | amber ikon | amber dakika | amber fitil |
-  | Süren toplantı | amber lamba + başlık | kalan + "left" | fitil |
-  | Başlıyor | şerit: "Starting now" · Later `esc` · **Join ↩** | | |
-  | Arama algılandı | amber yanan video ikonu; şerit: "Record this call?" · Not now `esc` · **Record ↩** | | |
-  | Kayıt | kırmızı nabız + süre | merdiven; mute okunamıyorsa amber parantezli mic | |
-  | Bitti sanılıyor / otomatik durdurma | şerit, kırmızı fitil, segment geri sayım | | |
-  | Dikte | şerit: konuştukça akan metin, eskisi solda solar, ışıklı imleç | | |
-  | Dikte yazılıyor | metin söner, üstünden tarayıcı geçer | 3 hücre | |
-  | Dikte eklendi | yeşil lamba + uygulama | | Undo ⌘Z |
-  | İşleme | adım kelimesi | 4 istasyon hücresi; canlı olan yanıp söner | |
-  | Sonuç | şerit: "Notes and 3 action items" · Later `esc` · **Open ↩** | | |
-  | Hata | kırmızı uyarı karosu + başlık; şerit: neden + "audio is saved" · **Retry ↩** | | |
-  | Dikte izni yok | kırmızı parantezli mic; şerit: neden · Settings | | |
-  | Görev | ilerleme işareti + başlık | dakika | |
-  | Görevler | turkuaz işaret | sayı + "tasks" | |
-  | Boşta, sıradaki etkinlik | turkuaz işaret | gün + saat (ink-2) | |
-  | Boşta, dikte | turkuaz işaret | mic + tuş ("fn", "⌥", "⌘") | |
-  | Güncelleme iniyor | indirme ikonu + "Update" | yüzde (segment); turkuaz fitil dolar | |
-  | Güncelleme hazırlanıyor | nefes alan turkuaz indirme ikonu + "Preparing" | koşan hücreler; dolu fitil | |
-  | Güncelleme hazır | turkuaz lamba + "Update ready" | sürüm (turkuaz segment) | şerit: "Crenel 1.2 is ready" · Later `esc` · **Restart ↩** |
-  | Güncelleme bekliyor (Later sonrası) | turkuaz işaret | lamba + "Update" | |
-  | Kayıt sürerken güncelleme | kayıt kulakları | | şerit: "Update installs after this call" · OK `esc` |
-  | Yeniden başlıyor | işaret + "Restarting" | koşan hücreler; dolu fitil | |
-  | Güncellendi (yeniden açılınca, 6 sn) | işaret + "Updated" | sürüm | şerit: yanan lamba · "You're on Crenel 1.2" · "3 changes" · **What's new ↩** |
+| Ne oluyor | Kural |
+| --- | --- |
+| Ekrandaki bir şey yer ya da boyut değiştiriyor (`move`, `.hudMove(value)`) | tek yay: 0.36 sn, sönüm 0.88. Notch'un şekli, sekme zemini, açılan satır, liste, anahtar ve ilerleme çizgisi aynı yayla başlar ve aynı anda durur |
+| Bir şey beliriyor ya da gidiyor (`.transition(.hudFade)`) | bulunduğu yerde 0.2 sn'de belirir, 0.1 sn'de gider |
+| Sayfa değişiyor (`.hudPage(id)`) | eski sayfa hemen gider, yenisi yerinde 0.2 sn'de belirir. %30'dan başlar, arada boş kare kalmaz |
+| İmleç geliyor ya da basıyor (`touch`, `.hudTouch`) | 0.14 sn. Buton, hap ve karolar basınca %3 küçülür; tam genişlikte satırlar yalnız aydınlanır |
 
-- **Güncelleme.** İndirme ve hazırlama sessizdir: notch açılmaz, yalnız kulaklar ve fitil
-  söyler; bir toplantı geri sayımını ya da göreve dair kulakları asla örtmez. Hazır
-  olunca şerit bir kez gelir; Later'dan sonra kulaklarda sessiz bir lamba ve açık panelin
-  sekme satırının sağında **Restart to update** kalır. Kayıt sürerken Restart yoktur.
-  Kurulum Crenel kapalıyken 1–2 sn sürdüğü için "kuruluyor" ilerlemesi gösterilmez;
-  Restarting son andır, sonraki açılış "Updated" der. Örnek: `docs/design/update-mock.html`.
-- **Today.**
-  - Kahraman: tik halkası, başlık (hero), saat aralığı · sağlayıcı ve katılımcılar.
-  - Join yalnızca 10 dk içinde veya toplantı sürerken görünür. O zaman kahramanın altında
-    konsol açılır: solda lambalı durum, sağda Record ⌘R ve **Join ⌘J**.
-  - Konsol kapalıyken kahramanın (ve boş durumların) sağ kenarında, dikeyde ortalı bir
-    **Record ⌘R** tuşu durur: takvimde olmayan bir görüşme de her zaman kaydedilebilir.
-  - Bir etkinliğe tıklamak görüşmeye katılmaz. Bağlantısı olan etkinlikte **Join** tuşu
-    yalnızca üzerine gelince sağ kenarda belirir; katılmak yalnızca bu tuşladır (ve sağ
-    tık menüsünden).
-  - Altında gün cetveli, sonra Recordings ile aynı satır dilinde bir liste gelir: solda
-    karo, başlık, altında yer, sağ kenarda süre. Bugünkü etkinliğin karosunda yalnız
-    başlangıç saati (segment) ya da "All day" yazar, ikinci satır yalnız yeri söyler
-    ("Zoom"). Başka günlerde karo segment gün + haftanın günüdür, ikinci satır "10:00 ·
-    Zoom" ya da "All day · Work" olur. Hover'da süre yerine Join belirir. Kahramanda tek
-    saat bulunur; süren toplantıda "Until 11:00" yazar. Gruplar Today ve Later'dır; ad
-    solda, sayı sağ kenarda, ikisi de sönük. Karonun köşesinde amber lamba yalnız cevap
-    bekleyen davette yanar; ikinci satırda elmas + "Invite" bulunur.
-  - Boş durumlar: dinlenen bir gösterge (`--:--`), bir cümle ve tek bir düzeltme.
-- **Kayıt.**
-  - 34 pt segment süre gösterilir, arkasında kırmızı ışık sızması vardır. Sağda iki
-    itme düğmesi bulunur: mikrofon (altında lamba) ve durdur.
-  - Altında şerit kaydedici, kaynak başına peak-hold VU ve "mic follows mute" lamba
-    satırı yer alır. Uyarılar tek satırdır.
-- **İşleme.**
-  - Tek raydaki dört istasyon: Saved, Uploaded, Transcribing, Notes. Canlı istasyonun
-    hücresi yanıp söner.
-  - Altında canlı istasyonun ayrıntısı vardır: yükleme yüzdesi segmentle, belirsiz
-    süreler tarayıcıyla gösterilir.
-- **İşleme.** Altta eylem satırı bulunur: solda "The audio is already safe on this Mac",
-  sağda Stop `⌘.`.
-- **Sonuç.** Üç okuma tek bir kuyuda durur (süre · konuşmacı · sana düşen). Eylem
-  satırında solda "Kept in Recordings", sağda Done `esc` · **Open notes ↩** bulunur.
-  Hatada: Recordings · **Try again ↩**.
-- **Kayıtlar.**
-  - Üstte haftalık gösterge bulunur: toplam saat ve gün çubukları, bugün yanar.
-  - Kayıtlar ay başlıklarıyla gruplanır (ay adı solda, sayı sağda, meta / ink-4).
-  - Satır (`RecordingRow`, örnek `docs/design/recordings-mock.html`):
-    - Solda 40 pt genişliğinde tarih karosu (`HudDateTile`): segment gün (15 pt, hayalet
-      8'ler) ve altında ay. Kuyu zemini, 0.5 pt çerçeve. Yüksekliği satırdaki metnin
-      toplam yüksekliğine eşittir. Köşe lambası yalnız dikkat isteyen kayıtta yanar:
-      amber notlar bakılmayı bekliyor, kırmızı başarısız, yanıp sönen amber işleniyor,
-      sönük henüz yazıya dökülmedi. Hazır kayıtta lamba yoktur.
-    - Ortada başlık (body), altında saat · platform · aksiyon sayısı ya da durum
-      (şekil + kelime), altında notların ilk satırı (meta / ink-4).
-    - Sağda 140 pt'lik sütun: süre ve 34 çubukluk dalga formu. Dalga formu ses
-      dosyasından okunmaz; kayda göre tohumlanmış konuşma benzeri bir desen anında çizilir. Hover'da dalga
-      formunun yerini Play (satırda çalar, çalan kısım ink-1 yanar) ve **Open ↩** alır;
-      sütun sabit genişlikte olduğu için metin kaymaz.
-    - Satır içi dikey boşluk 7 pt, satırlar arası 4 pt. Hover zemini satırın içinde
-      kalır, komşu satırın zeminine değmez.
-    - Satırlar dikeyde ortalıdır. Karo en az kendi içeriği + üstte ve altta 6 pt kadar
-      yüksektir, satır daha yüksekse uzar.
-    - Hover düğmeleri satırın kendi hover'ını izler ve animasyonsuz, imleçle aynı anda
-      belirir; kayan zemin ayrıca kayar. Today'de her grup kendi hover durumunu tutar,
-      böylece satır hover'ı kadranı ve cetveli yeniden çizdirmez.
-- **Toplantı detayı.**
-  - Dalga formu çubuklarıyla tüm toplantı gösterilir. Çalınan kısım ink-1'dir, amber iğne
-    konumu gösterir; tıklamak o noktaya atlar. Altında konuşma süresi çubuğu ve
-    konuşmacılar bulunur.
-  - Summary (sağında Rewrite xs) · Decided (numaralı) · For you · Transcript bölümleri
-    gelir. For you ve Transcript aynı düzeni kullanır: zaman damgası solda, eylem sağda.
-    Eklenmemiş madde **+ Add** (xs secondary) taşır; eklenince yerinde turkuaz lambalı
-    "In Tasks" bir kez parlayarak belirir.
-- **Görevler.**
-  - Giriş 44 pt yüksekliğindedir ve sağında `↩` tuş ipucu bulunur. Ayrıştırılan
-    değerler lambalı çiplerle gösterilir; çipe tıklamak değeri düşürür. Tamamlama
-    hayalet metinle ve `tab` ipucuyla sunulur.
-  - Today grubunun sağında günün ilerlemesi hücrelerle gösterilir (biten / toplam).
-  - Satır 38 pt'dir. Sağda süre (segment), öncelik çubukları, tekrar ikonu ve tarih
-    bulunur.
-  - Altta eylem satırı bulunur. Solda depo lambası ("Synced with Reminders" ya da "On
-    this Mac only"), sağda Finished ya da Connect Reminders. Finished görünümünde:
-    Clear (danger) · Open tasks.
-  - **Satır eylemleri.**
-    - **Yerleşim.** Eylemler satırın sağ kenarına yapışıktır ve ekranın dışında bekler.
-      Sırayla:
-      - isimli dört durum (işaret + To do / Doing / Blocked / Done, geçerli olan
-        vurgulu, koyu bir yuvada),
-      - ince bir ayraç,
-      - Edit (kalem),
-      - Delete (kırmızı çöp).
+Hiçbir şey yandan, yukarıdan ya da silinerek gelmez. Notch açılırken içerik kameranın altında ortada durur, şekil onun üzerinde büyür. Bölümler sırayla girmez. Hareketi Azalt açıkken yalnız belirme kalır.
 
-      Eylem şeridi satırla aynı zemini paylaşır (beyaz %5.5): satırın sol köşeleri ve
-      şeridin sağ köşeleri yuvarlaktır, aradaki ek görünmez.
-    - **Açılış.** Satıra (işarete ya da başlığa) tek tıklayınca satır, hover zeminini
-      kendi üzerine alır; listenin kayan hover zemini kenara çekilir. Ardından satır
-      içeriği, zemini ve eylemleriyle tek parça halinde, eylemlerin genişliği kadar sola
-      kayar. Süre 0.38 sn, `cubic-bezier(.3,1.08,.4,1)`. Satırın sol yarısı listenin
-      dışına taşar ve kırpılır; solma yoktur.
-    - **Kapanış.** Fare satırdan çıkınca ya da satıra yeniden tıklanınca aynı parça geri
-      kayar. Zemin, satır yerine oturduktan sonra kalkar.
-    - Yalnızca tıklamayla açılır, kaydırma (swipe) yoktur; tek yön sağdır.
-    - Durum seçilince önce işaret yerinde değişir, sonra satır geri kayar ve gerekirse
-      grubunu değiştirir. Delete satırı yükseklikten söndürerek kaldırır.
-  - **Edit.** Satır yalnızca Edit ile yerinde genişler. Kartta başlık, When, Priority,
-    not ve kaynak çipi bulunur; durum ve silme kartta yoktur (satır eylemlerinde
-    dururlar). Tek çıkış **Done ↩**.
+Işıklar, göstergeler ve döngüler arayüz hareketi sayılmaz, kendi sürelerini korur. Kontak: gösterge 0.42 sn'de tama tarar, 0.52 sn'de değerine iner. Döngü periyotları: nabız 1.4, nefes 1.8, yanıp sönme 1.1, meşgul 1.05, imleç 1, tarayıcı 1.6 sn. VU tepe hücresi 0.7 sn asılı kalır.
+
+Kontak panel kapalıdan açılınca bir kez olur, sekme değişiminde olmaz. Masaüstünde sayfa değişince bir kez olur.
+
+- Notch'tan açılan hiçbir şey notch'un dışına çıkmaz. Düzenleme bir sayfadır, kısa seçimler hap olarak sayfada durur, silme sorusu butonların yerine gelir (`HudConfirm`). Sheet, popover ve alert yalnız masaüstünde kullanılır. HTML tasarımdaki popup'lar örnektir.
 
 ## Masaüstü penceresi
 
-1240×760. Üç katman vardır: kenar çubuğu (`#080807`), pencere zemini (`#0e0e0d`) ve
-detay sayfası (`#121211`, bir kat yukarıda, yarıçap 14).
+Varsayılan boyut 1060 × 746, köşe 12. Açık ve koyu görünüm kenar çubuğundaki düğmeyle ve Settings › General altından seçilir.
 
-- **Kenar çubuğu (224 pt).**
-  - Marka satırında ikon karosu, "Crenel" ve sönük segment saat bulunur.
-  - Ray (`.rail`): Today · Meetings · Tasks · Dictation; altta Settings. Seçili öğenin
-    solunda 3×14 pt'lik ışıklı bir lamba vardır ve öğeler arasında yaylı kayar (0.34 sn,
-    `cubic-bezier(.3,1.2,.4,1)`). Satırın sağında sönük bir okuma durur: "in 33 min",
-    sayılar, "fn".
-  - Kayıt sürerken rayın altında bir kuyu kartı açılır: lamba, merdiven, segment süre,
-    mic ve Stop.
-  - **Systems paneli:** tek satırda altı uyarı lambası ikonu durur, metin etiketi yoktur
-    (Calendar, Reminders, Microphone, Call audio, Mute sync, Keyboard). Adları tooltip'te
-    görünür. Sorunlu olan parantezli ya da rozetli yanar. Her biri kendi ayar sayfasına
-    götürür. Başlığın sağında "6 of 6 on" ya da amber "needs you" yazar.
-- **Araç çubuğu (60 pt).** Solda sayfa başlığı (17/600) ve meta, sağda sayfanın
-  eylemleri (secondary, tuş kapaklı) ve arama alanı (30 pt, çukur) bulunur.
-- **Today (gösterge panosu).**
-  - Kahraman paneli: 148 pt tik halkası (dakika; basılı bölgeler ve ölçek sayıları), "Next meeting" başlığı (22/600), saat ·
-    sağlayıcı, yüz yığını ve katılımcılar bulunur. Sağ kenarda yukarıda "Join opens at
-    11:05" lambası, aşağıda Copy link · Calendar butonları yer alır.
-  - Altında etiketli geniş gün cetveli bulunur.
-  - Üç gösterge karosu: Tasks (açık sayı + hücreler + 3 satır), On tape (haftalık saat +
-    LED yığınları), Dictation (bugünkü kelime + şerit kaydedici + son cümle).
-  - Recent meetings paneli: sağ üstte All meetings (xs).
-- **Meetings.**
-  - Solda liste (300 pt): All · Needs you · For you segment kontrolü ve gruplar. Seçili
-    satırın solunda ışıklı lamba çizgisi vardır.
-  - Sağda detay sayfası:
-    - Başlık (22/600), meta çipleri (tarih, süre, sağlayıcı, kişiler).
-    - Sağda ⋯ · Export ▾ · Copy notes ⇧⌘C.
-    - Oynatıcı kuyusu: düğme, segment zaman, dalga formu, altında konuşmacı şeridi,
-      hız butonu.
-    - Gövde iki sütundur: solda Summary/Decided/Transcript, sağda 232 pt ray (For you +
-      Add, Talk time çubukları, Details anahtar-değer).
-- **Tasks.** Solda ortak görev listesi bulunur. Sağda ray yer alır: günün turkuaz tik
-  halkası (biten/toplam), Due (lamba + segment saat) ve Reminders senkron paneli.
-- **Dictation.**
-  - Kahraman panelinde 76×72 pt'lik basılı bir `fn` tuş kapağı (üstünde turkuaz lamba),
-    açıklama, mod/dil/yer çipleri ve kuyuda iki okuma (words today, dictations) bulunur.
-  - Altında Recent listesi (saat/uygulama sütunu, kopyala ikon butonu) ve Words to know
-    paneli yer alır.
-- **Settings.**
-  - İkinci bir ray (200 pt) bulunur ve her bölümün sağında durum lambası vardır.
-  - Her sayfa bir başlıkla açılır: 40 pt kabarık ikon karosu, başlık, bir cümle ve
-    sağda bir okuma:
-    - AI'da yedek zinciri lambaları (Anthropic › OpenAI › This Mac),
-    - Calendar ve Data'da kuyu içinde segment sayılar.
-  - Gruplar 14 pt yarıçaplı, hafif kabarık kartlardır. Grup başlığı kartın içindedir.
-  - Anahtar girişinin yanında Verify and save (secondary) bulunur. Remove (danger) durum
-    satırında durur, kaydetme butonunun yanında değil.
-- **Onboarding.**
-  - Bir kontak kontrolüdür: hoş geldin ekranında büyük tik halkasının içinde turkuaz
-    işaret tarar.
-  - İzin satırları secondary Allow/Open taşır ve bir lambayla biter.
-  - Altta Not now `esc` · **Turn on all ↩** butonları bulunur.
-- **Anahtar.** Topuzunda, açıkken yanan turkuaz bir lamba vardır.
+- Kenar çubuğu (232 pt): marka, arama (`⌘K`), Today, Meetings, Tasks, Dictation, son üç toplantı. Altta sistem şeridi ya da kayıt sürerken kayıt kartı, en altta Settings ve görünüm düğmesi. Seçili öğenin ikonu dolu hale geçer ve amber yanar.
+- Sistem şeridi altı ikondur: Calendar, Reminders, Microphone, Call audio, Mute sync, Keyboard. Açık olan yeşil, kullanıcı bekleyen amber yanar. Tıklayınca durum paneli açılır, her satır kendi ayar sayfasına gider.
+- Araç çubuğu 60 pt. Toplantı listesi 300 pt, detay rayı 232 pt, ayar rayı 200 pt.
+- Notch'ta olmayan işler burada durur: uzun okuma, transkript ve konuşmacı düzenleme, Agent sohbeti, ayrıntılı ayarlar, geçmiş ve arama.
+
+Prototipte ayrı tasarımı olmayan durumların listesi: [design/crenel-drive-native.md](design/crenel-drive-native.md).
+
+## Erişilebilirlik
+
+- `hudLoop`, `HudBusy`, `HudScanner`, `HudCaret`, kontak ve lamba yanışı "Hareketi Azalt" açıkken durur ya da sade geçişe döner.
+- Göstergeler VoiceOver için tek öğe olur ve okunur bir etiket taşır ("33 minutes left").
+- Notch önizleme profilleri görünüm, klavye ve VoiceOver odağını ayrı ayrı denetler (`NotchPreviewProfile`). Artırılmış kontrast ve açık görünüm de bu profillerdedir.
+- Küçük görünen kontrolün tıklama alanı küçük olmaz.
+
+## Efekt katmanı
+
+Crenel zengin, kodla üretilen ve canlı hareket eden bir görsel dile geçiyor. Ayrıntı [MAC-DIRECTION](design/MAC-DIRECTION.md) bölüm 4'te. Özet:
+
+- Malzemeler: SwiftUI `colorEffect`, `distortionEffect`, `layerEffect` ile Metal shader'lar, notch'tan inen ışık huzmesi, parıltı, parçacık, `MeshGradient`, `Canvas` ve `TimelineView` ile çizilen illüstrasyonlar, `PhaseAnimator`, `KeyframeAnimator`, SF Symbols efektleri.
+- Efektler sese ve etkileşime tepki verir: dikte denemesi, kayıt, işleme, izin verilmesi, model indirme.
+- Ağır efekt yalnız aktif anlarda çalışır (kurulum, kayıt, işleme, açık panel). Boşta GPU kullanımı sıfıra yakın olmalı.
+- Kayıt sırasında CPU, GPU ve pil ölçülür. Kayıt güvenilirliği efektten önce gelir.
+- "Hareketi Azalt" açıkken efektler sade geçişe döner. Okunurluk ve kontrast korunur.
+
+Görsel dil tek konsepttir: Drive. Tema ya da alternatif yön yoktur. Hareket ve efekt konsepti Drive temelinin üzerine kurulur ve yalnız Crenel'e özgüdür: fluid spring hareket, maskeli ve shader'lı geçişler, derinliği olan ikonlar, her detayda mikro animasyon. Önce Drive prototipinin üzerine hareketli HTML/WebGL hali yapılır, kullanıcı onaylamadan Swift'e uygulanmaz. Ayrıntı: [design/MAC-DIRECTION.md](design/MAC-DIRECTION.md) bölüm 4.
+
+`CrenelShaders.metal` içinde dört shader var: `crenelDotOrb`, `crenelAura`, `crenelShimmer`, `crenelEdgeGlow`. Bugün hiçbir ekran bunları kullanmıyor. Efekt katmanının başlangıç noktasıdır.
+
+## Uygulama ikonu
+
+Kaynak `macos/Crenel/AppIcon.icon` (Icon Composer). Altı lamba bir mazgal gülümsemesi çizer, yani notch'taki lamba dilinin kendisidir. Zemin koyudur, lambalar turkuaz radyal degradelidir ve opaklıkları farklıdır. Cam efekti kapalıdır. Uygulama içinde aynı glif `HudMark` olarak, karo içinde `HudAppTile` olarak kullanılır.
 
 ## İnceleme
 
-- Prototip: tarayıcıda açılır, sağdaki menüden her duruma gidilir. `[`/`]` ile adım
-  atılır; Flows bir senaryoyu oynatır.
-- Swift render'ları: `touch /tmp/CrenelExportUIAudit` sonrası galeri testleri
-  (`CrenelDesignGalleryTests`, `HudFoundationGalleryTests`, `NotchShellGalleryTests`,
-  `TodaySurfaceGalleryTests`, `RecordingsGalleryTests`, `TasksGalleryTests`,
-  `DesktopGalleryTests`, `SettingsGalleryTests`, `AgentWindowGalleryTests`) ve
-  `DesktopWorkspaceTests` çalıştırılırsa `artifacts/ui-audit/` altına yazılır.
+- Prototip `docs/design/crenel-drive.html` tarayıcıda açılır.
+- Swift render'ları: `touch /tmp/CrenelExportUIAudit`, sonra galeri testleri çalıştırılır. Görüntüler `artifacts/ui-audit/` altına yazılır.
+- Galeri testleri: `HudFoundationGalleryTests`, `CrenelDesignGalleryTests`, `NotchShellGalleryTests`, `TodaySurfaceGalleryTests`, `RecordingsGalleryTests`, `TasksGalleryTests`, `DesktopGalleryTests`, `SettingsGalleryTests`, `AgentWindowGalleryTests`, ayrıca `DesktopWorkspaceTests`.

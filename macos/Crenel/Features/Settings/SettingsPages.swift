@@ -7,29 +7,26 @@ extension SettingsView {
     // MARK: General (`s-general`)
 
     @ViewBuilder var generalPage: some View {
-        SettingsPageHeader(glyph: .sun, title: "General", sentence: "How Crenel starts and how long it keeps things.")
+        SettingsPageHeader(glyph: .sun, title: "General", sentence: "Choose how Crenel looks and starts.")
 
         SettingsCard {
-            SettingsGroup("Startup") {
+            SettingsGroup("Preferences") {
+                SettingsRow(glyph: .window, title: "Appearance") {
+                    HudSegmented(items: [(true, "Light"), (false, "Dark")], selection: $driveLight)
+                }
                 SettingsRow(glyph: .sun, title: "Open at login",
                             detail: Text("Crenel sits in the notch from the moment you log in")) {
                     SettingsToggle("Open at login", isOn: generalBinding($launchAtLogin))
                         .disabled(isLoadingGeneralSettings)
                 }
-            }
-
-            SettingsGroup("Storage") {
-                SettingsRow(glyph: .archive, title: "Keep meetings",
-                            detail: Text("Older meetings are deleted with their audio")) {
-                    if isSavingGeneralSettings { HudSpinner() }
-                    HudSelect(selection: retentionBinding, options: [
-                        (nil as Int?, "Forever"), (7 as Int?, "7 days"), (30 as Int?, "30 days"), (90 as Int?, "90 days")
-                    ])
-                    .disabled(isLoadingGeneralSettings)
-                    .accessibilityLabel("Keep meetings")
+                SettingsRow(glyph: .sliders, title: "First run", detail: Text("Walk through permissions again")) {
+                    HudButton("View setup", size: .small, action: resetOnboarding)
+                        .accessibilityLabel("Open setup guide")
                 }
                 SettingsMessage(message: generalMessage, failed: generalFailed)
+                SettingsMessage(message: dataMessage, failed: dataFailed)
             }
+            SettingsPermissions()
         }
     }
 
@@ -255,6 +252,18 @@ extension SettingsView {
                 }
             }
 
+            SettingsGroup("While recording") {
+                SettingsRow(glyph: .transcript, title: "Live transcript",
+                            detail: Text("Words as they are spoken, written on this Mac")) {
+                    SettingsToggle("Live transcript", isOn: crenel.binding(\.liveTranscript, actions: crenelSettings))
+                }
+                if crenel.preferences.liveTranscript, let status = appState.localModels[.liveLanguage], status != .ready, status != .unknown {
+                    LocalModelRow(model: .liveLanguage, title: "Language for live lines",
+                                  offer: "Optional download from Apple. Without it there are no live lines",
+                                  ready: "On this Mac") { EmptyView() }
+                }
+            }
+
             SettingsGroup("Diagnostics") {
                 SettingsRow(title: "Report a problem", detail: Text("No meeting content or raw logs")) {
                     IssueReportButton()
@@ -283,10 +292,7 @@ extension SettingsView {
                         HudStatusWord(.ok, "Allowed")
                     } else {
                         HudStatusWord(.off(), "Asks on first use")
-                        HudButton("Allow", size: .small) {
-                            _ = CGRequestScreenCaptureAccess()
-                            screenRecordingGranted = CGPreflightScreenCaptureAccess()
-                        }
+                        HudButton("Allow", size: .small) { appActions.permissions.request(.screenRecording) }
                         .accessibilityLabel("Allow Screen Recording")
                     }
                 }
@@ -330,10 +336,20 @@ extension SettingsView {
                     HudButton("Show in Finder", size: .small, action: onOpenDataDirectory)
                         .accessibilityLabel("Open data folder")
                 }
-                SettingsRow(glyph: .window, title: "Setup", detail: Text("Walk through permissions again")) {
-                    HudButton("Run again", size: .small, action: resetOnboarding)
-                        .accessibilityLabel("Open setup guide")
+                NotesFolderRows(path: crenel.binding(\.notesFolder, actions: crenelSettings))
+            }
+
+            SettingsGroup("Storage") {
+                SettingsRow(glyph: .archive, title: "Keep meetings",
+                            detail: Text("Older meetings are deleted with their audio")) {
+                    if isSavingGeneralSettings { HudSpinner() }
+                    HudSelect(selection: retentionBinding, options: [
+                        (nil as Int?, "Forever"), (7 as Int?, "7 days"), (30 as Int?, "30 days"), (90 as Int?, "90 days")
+                    ])
+                    .disabled(isLoadingGeneralSettings)
+                    .accessibilityLabel("Keep meetings")
                 }
+                SettingsMessage(message: generalMessage, failed: generalFailed)
             }
 
             SettingsGroup("Support") {
@@ -388,7 +404,6 @@ extension SettingsView {
         }
         // Tile and key on the card's content edges.
         .padding(.horizontal, Hud.Layout.edge)
-        .settingsStagger(2)
         .accessibilityElement(children: .contain)
     }
 
@@ -420,17 +435,13 @@ extension SettingsView {
                 if cloud != nil, !isLoadingTranscriptionSettings {
                     if hasKey { HudStatusWord(.ok, "Connected") } else { HudStatusWord(.warn, "Needs a key") }
                 }
+                if needsDownload(engine) { HudStatusWord(.warn, "Needs a download") }
                 HudSelect(
                     selection: Binding(
-                        get: { SettingsVoiceProvider(engine) ?? .onDevice },
+                        get: { engine == .whisper ? .whisper : SettingsVoiceProvider(engine) ?? .onDevice },
                         set: { choice in
                             guard let engine = choice.engine else { return }
-                            if engine != crenel.preferences.meetingProcessing.transcription {
-                                apiKey = ""
-                                transcriptionSettingsMessage = nil
-                            }
-                            crenel.preferences.meetingProcessing.transcription = engine
-                            crenel.save(crenelSettings)
+                            use(engine)
                         }
                     ),
                     options: SettingsVoiceProvider.allCases.map { ($0, $0.title) },
@@ -486,11 +497,52 @@ extension SettingsView {
         }
     }
 
+    /// Settings › AI › On this Mac: always there, so it is clear that no service is needed.
+    /// Nothing here downloads until its button is pressed.
+    @ViewBuilder var localVoiceGroup: some View {
+        let engine = crenel.preferences.meetingProcessing.transcription
+        SettingsGroup("Transcribe on this Mac") {
+            LocalModelRow(model: .meetingLanguage, glyph: .shield, title: "Apple Speech",
+                          offer: "Optional language download · free, no key, audio stays on this Mac",
+                          ready: "Free, no key, audio stays on this Mac") { engineUse(.onDevice, chosen: engine) }
+            SpeechModelRow { engineUse(.whisper, chosen: engine) }
+            LocalModelRow(model: .speakers, glyph: .people, title: "Speaker names",
+                          offer: "Optional 33 MB download · tells the voices on a call apart",
+                          ready: "Tells the voices on a call apart") { HudStatusWord(.ok, "Ready") }
+        }
+    }
+
+    @ViewBuilder private func engineUse(_ engine: MeetingTranscriptionEngine, chosen: MeetingTranscriptionEngine) -> some View {
+        if engine == chosen {
+            HudStatusWord(.ok, "In use")
+        } else {
+            HudButton("Use", size: .small) { use(engine) }
+        }
+    }
+
+    private func use(_ engine: MeetingTranscriptionEngine) {
+        if engine != crenel.preferences.meetingProcessing.transcription {
+            apiKey = ""
+            transcriptionSettingsMessage = nil
+        }
+        crenel.preferences.meetingProcessing.transcription = engine
+        crenel.save(crenelSettings)
+    }
+
+    private func needsDownload(_ engine: MeetingTranscriptionEngine) -> Bool {
+        switch engine {
+        case .whisper: appState.speechModelStatus != .ready
+        case .onDevice: appState.localModels[.meetingLanguage]?.needsDownload == true
+        case .elevenLabs, .deepgram: false
+        }
+    }
+
     private func voiceDetail(_ engine: MeetingTranscriptionEngine) -> Text {
         switch engine {
         case .elevenLabs: Text("Meeting transcripts with speaker names · billed to you")
         case .deepgram: Text("Nova-3 transcripts with speaker names · billed to you")
-        case .onDevice: Text("Apple Speech · free, audio stays on this Mac")
+        case .onDevice: Text("Free, audio stays on this Mac")
+        case .whisper: Text("Free, audio stays on this Mac")
         }
     }
 }
@@ -553,16 +605,103 @@ private struct SettingsMicLevelRow: View {
     }
 }
 
+/// The Whisper model: size, progress, pause and removal.
+struct SpeechModelRow<Ready: View>: View {
+    @ViewBuilder var ready: Ready
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.crenelActions) private var actions
+
+    var body: some View {
+        SettingsRow(glyph: .download, title: "Whisper", detail: detail) {
+            switch appState.speechModelStatus {
+            case .notInstalled:
+                HudButton("Download", size: .small, action: actions.speechModel.download)
+            case .downloading(let fraction):
+                percent(fraction)
+                HudButton("Pause", size: .small, action: actions.speechModel.pause)
+            case .paused(let fraction):
+                percent(fraction)
+                HudButton("Continue", size: .small, action: actions.speechModel.download)
+            case .preparing:
+                HudSpinner()
+            case .ready:
+                ready
+                HudButton("Remove", kind: .danger, size: .small, action: actions.speechModel.remove)
+                    .disabled(appState.processingJobs.contains { $0.state == .running })
+            case .failed:
+                HudStatusWord(.err, "Not downloaded")
+                HudButton("Try again", size: .small, action: actions.speechModel.download)
+            }
+        }
+    }
+
+    private func percent(_ fraction: Double) -> some View {
+        Text(verbatim: fraction.formatted(.percent.precision(.fractionLength(0)))).hud(.label).monospacedDigit()
+    }
+
+    private var detail: Text {
+        switch appState.speechModelStatus {
+        case .notInstalled: Text("Optional \(SpeechModelStore.sizeDescription) download · free, no key, strong in Turkish")
+        case .downloading: Text("Downloading \(SpeechModelStore.sizeDescription) in the background")
+        case .paused: Text("Paused. It continues where it stopped.")
+        case .preparing: Text("Getting it ready for this Mac")
+        case .ready: Text("Free, no key, strong in Turkish")
+        case .failed(let message): Text(verbatim: message)
+        }
+    }
+}
+
+/// One optional on-device download: what it gives, its button, its progress.
+struct LocalModelRow<Ready: View>: View {
+    let model: LocalModel
+    var glyph: HudGlyph?
+    let title: LocalizedStringKey
+    let offer: LocalizedStringKey
+    let ready: LocalizedStringKey
+    @ViewBuilder var trailing: Ready
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.crenelActions) private var actions
+
+    private var status: LocalModelStatus { appState.localModels[model] ?? .unknown }
+
+    var body: some View {
+        SettingsRow(glyph: glyph, title: title, detail: detail) {
+            switch status {
+            case .unknown: EmptyView()
+            case .unsupported: HudStatusWord(.off(), "Not available")
+            case .missing: HudButton("Download", size: .small) { actions.downloadLocalModel(model) }
+            case .downloading(let fraction):
+                Text(verbatim: fraction.formatted(.percent.precision(.fractionLength(0)))).hud(.label).monospacedDigit()
+                HudSpinner()
+            case .ready: trailing
+            case .failed:
+                HudStatusWord(.err, "Not downloaded")
+                HudButton("Try again", size: .small) { actions.downloadLocalModel(model) }
+            }
+        }
+    }
+
+    private var detail: Text {
+        switch status {
+        case .unknown, .ready: Text(ready)
+        case .missing: Text(offer)
+        case .unsupported: Text("Apple has no such language on this Mac")
+        case .downloading: Text("Downloading in the background")
+        case .failed: Text("Check your connection and disk space")
+        }
+    }
+}
+
 /// The voice providers offered on the AI page. OpenAI is announced, not built.
 enum SettingsVoiceProvider: CaseIterable, Hashable {
-    case elevenLabs, deepgram, onDevice, openAI
+    case onDevice, whisper, elevenLabs, deepgram, openAI
 
     /// The menu entry for a stored engine; nil for on-device, which needs no key.
     init?(_ engine: MeetingTranscriptionEngine) {
         switch engine {
         case .elevenLabs: self = .elevenLabs
         case .deepgram: self = .deepgram
-        case .onDevice: return nil
+        case .onDevice, .whisper: return nil
         }
     }
 
@@ -571,6 +710,7 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
         case .elevenLabs: "ElevenLabs"
         case .deepgram: "Deepgram"
         case .onDevice: "On this Mac (Apple Speech)"
+        case .whisper: "On this Mac (Whisper)"
         case .openAI: "OpenAI · coming soon"
         }
     }
@@ -581,6 +721,7 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
         case .elevenLabs: "ElevenLabs"
         case .deepgram: "Deepgram"
         case .onDevice: "Apple Speech"
+        case .whisper: "Whisper"
         case .openAI: "OpenAI"
         }
     }
@@ -590,7 +731,7 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
         switch self {
         case .elevenLabs: URL(string: "https://elevenlabs.io/app/settings/api-keys")
         case .deepgram: URL(string: "https://console.deepgram.com/")
-        case .onDevice, .openAI: nil
+        case .onDevice, .whisper, .openAI: nil
         }
     }
 
@@ -600,6 +741,7 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
         case .elevenLabs: .elevenLabs
         case .deepgram: .deepgram
         case .onDevice: .onDevice
+        case .whisper: .whisper
         case .openAI: nil
         }
     }

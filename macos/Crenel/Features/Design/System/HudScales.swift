@@ -116,7 +116,7 @@ struct HudDayRuler: View {
             }
         }
         .allowsHitTesting(false)
-        .animation(Hud.Motion.hover, value: hoveredEvent)
+        .animation(Hud.Motion.touch, value: hoveredEvent)
         // The block and the line under it are the hover target.
         Color.clear
             .frame(width: max(14, endX - startX), height: 32)
@@ -427,7 +427,7 @@ struct HudSchematic: View {
             }
         }
         .frame(width: Self.box.width, height: Self.box.height)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: lit)
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: lit)
         .hudScanner(scanning, radius: 6)
         .accessibilityHidden(true)
     }

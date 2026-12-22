@@ -1,175 +1,197 @@
 import SwiftUI
 
-private struct DesktopRailBoundsKey: PreferenceKey {
-    static let defaultValue: [DesktopSection: Anchor<CGRect>] = [:]
-    static func reduce(value: inout [DesktopSection: Anchor<CGRect>], nextValue: () -> [DesktopSection: Anchor<CGRect>]) {
-        value.merge(nextValue()) { _, new in new }
-    }
-}
-
-/// The sidebar (`.sidebar`, 224 pt): brand and clock, the four places, the live card
-/// while recording, the Systems telltales, and Settings. One lamp slides along the rail.
 struct DesktopSidebar: View {
     let actions: DesktopActions
     @ObservedObject var navigation: DesktopNavigation
-    @ObservedObject var preferences: DesktopPreferencesModel
     let openSettings: (SettingsCategory) -> Void
     @EnvironmentObject private var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered: DesktopSection?
+    @AppStorage("driveLight") private var light = false
+    @State private var showSystems = false
 
     var body: some View {
-        DesktopClock { now in
-            VStack(alignment: .leading, spacing: 0) {
-                brand(now: now)
-                VStack(alignment: .leading, spacing: 2) {
-                    item(.today, readout: todayReadout(now: now))
-                    item(.meetings, readout: appState.storedMeetings.isEmpty ? nil : "\(appState.storedMeetings.count)")
-                    item(.tasks, readout: appState.activeTaskCount > 0 ? "\(appState.activeTaskCount)" : nil)
-                    item(.dictation, readout: preferences.keyLabel)
-                    Spacer(minLength: 8)
-                    if case .recording(let startedAt) = appState.meetingFlow {
-                        DesktopRecordingCard(actions: actions, startedAt: startedAt)
-                            .padding(.bottom, 8)
-                            .transition(.opacity)
+        VStack(alignment: .leading, spacing: 10) {
+            Button { openSettings(.general) } label: {
+                HStack(spacing: 9) {
+                    HudAppTile(size: 29)
+                    Text("Crenel").font(.system(size: 17, weight: .semibold))
+                }.padding(6)
+            }.buttonStyle(DriveRowStyle(contained: true)).help("About Crenel")
+            Button { navigation.searching = true } label: {
+                HStack {
+                    HudIcon(.search, size: 16)
+                    Text("Search")
+                    Spacer()
+                    Text("⌘ K")
+                }.hud(.meta).padding(.horizontal, 12).frame(height: 34)
+                    .background(Hud.Ink.field, in: Capsule())
+            }.buttonStyle(DriveRowStyle(contained: true))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach([DesktopSection.today, .meetings, .tasks, .dictation]) { section in
+                        item(section)
                     }
-                    systems
-                        .padding(.bottom, 8)
-                    item(.settings, readout: "⌘,")
-                        .keyboardShortcut(",", modifiers: .command)
-                }
-                .overlayPreferenceValue(DesktopRailBoundsKey.self) { anchors in
-                    GeometryReader { proxy in
-                        if let anchor = anchors[navigation.section] {
-                            let rect = proxy[anchor]
-                            Capsule().fill(Hud.Ink.ink1)
-                                .shadow(color: Hud.Ink.ink1.opacity(0.75), radius: 3)
-                                .shadow(color: Hud.Ink.ink1.opacity(0.22), radius: 7)
-                                .frame(width: 3, height: 14)
-                                .offset(x: 0, y: rect.midY - 7)
-                                .animation(reduceMotion ? nil : Hud.Motion.railLamp, value: rect)
+                    if !appState.storedMeetings.isEmpty {
+                        Text("Recent meetings").hud(.meta).padding(.leading, 12).padding(.top, 21)
+                        ForEach(appState.storedMeetings.prefix(3)) { meeting in
+                            let selected = navigation.section == .meetings && navigation.selectedMeeting == meeting.id
+                            Button {
+                                navigation.selectedMeeting = meeting.id
+                                navigation.section = .meetings
+                            } label: {
+                                HStack(spacing: 12) {
+                                    HudIcon(.transcript, size: 16).foregroundStyle(selected ? Hud.Ink.signal : Hud.Ink.ink3)
+                                    Text(meeting.title).lineLimit(1).hud(.label, selected ? Hud.Ink.ink1 : Hud.Ink.ink2)
+                                    Spacer(minLength: 0)
+                                }.padding(.horizontal, 12).frame(height: 33)
+                            }.buttonStyle(DriveRowStyle(selected: selected, contained: true))
                         }
                     }
-                    .allowsHitTesting(false)
                 }
+            }.scrollIndicators(.hidden)
+            if case .recording(let start) = appState.meetingFlow, navigation.section != .today {
+                DesktopRecordingCard(actions: actions, startedAt: start)
+            } else {
+                systems
+            }
+            HStack {
+                item(.settings)
+                Button { light.toggle() } label: { HudIcon(light ? .moon : .sun, size: 16) }
+                    .buttonStyle(HudButtonStyle(kind: .icon)).help("Toggle appearance")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
+        .padding(.top, 54).padding(.horizontal, 14).padding(.bottom, 14)
         .frame(width: Hud.Window.sidebarWidth)
-        .frame(maxHeight: .infinity)
-        .background(Hud.Layer.sidebar)
-        .overlay(alignment: .trailing) {
-            Rectangle().fill(Color(white: 1, opacity: 0.035)).frame(width: 1)
-        }
-        .hudSurface(Hud.Layer.sidebar)
-        .animation(reduceMotion ? nil : Hud.Motion.card, value: appState.meetingFlow.isRecording)
-        .animation(Hud.Motion.hover, value: hovered)
+        .background(LinearGradient(colors: [Hud.Layer.sidebar, Hud.Layer.window], startPoint: .top, endPoint: .bottom))
+        .overlay(alignment: .trailing) { Rectangle().fill(Hud.Layer.ring).frame(width: 1) }
     }
 
-    // MARK: Brand
-
-    private func brand(now: Date) -> some View {
-        HStack(spacing: 10) {
-            Button(action: actions.showNotch) {
-                HStack(spacing: 10) {
-                    HudAppTile()
-                    Text(verbatim: "Crenel").font(Hud.font(13, .semibold)).foregroundStyle(Hud.Ink.ink1)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Show notch")
-            .accessibilityLabel("Show notch")
-            Spacer(minLength: 4)
-            HudSegmentDigits(DesktopFormat.clock(now), height: 10, color: Hud.Ink.ink3, glows: false)
-                .help(DesktopFormat.format(now, "EEE d MMM"))
-                .accessibilityLabel(Text(now, style: .time))
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 8)
-        .padding(.top, 50)
-        .padding(.bottom, 20)
-    }
-
-    // MARK: Rail
-
-    private func todayReadout(now: Date) -> String? {
-        guard let status = NotchAgendaStatus.resolve(items: appState.upcomingMeetings, now: now) else { return nil }
-        switch status.phase {
-        case .upcoming(let startsIn): return "in \(NotchAgendaFormatter.durationText(startsIn))"
-        case .ongoing: return "now"
-        }
-    }
-
-    private func item(_ section: DesktopSection, readout: String?) -> some View {
-        let isSelected = navigation.section == section
+    private func item(_ section: DesktopSection) -> some View {
+        let selected = navigation.section == section
         return Button {
+            if section == .meetings { navigation.selectedMeeting = nil }
             navigation.section = section
         } label: {
             HStack(spacing: 12) {
-                HudIcon(section.glyph, size: 16, solid: isSelected)
-                    .foregroundStyle(isSelected ? Hud.Ink.ink1 : Hud.Ink.ink3)
-                Text(verbatim: section.title).hud(.label, isSelected ? Hud.Ink.ink1 : Hud.Ink.ink2)
-                Spacer(minLength: 4)
-                if let readout {
-                    Text(verbatim: readout).hud(.meta, isSelected ? Hud.Ink.ink3 : Hud.Ink.ink4)
-                }
-            }
-            .lineLimit(1)
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(height: Hud.Window.railItem)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
-                if isSelected {
-                    shape.fill(LinearGradient(colors: [Color(white: 1, opacity: 0.075), Color(white: 1, opacity: 0.04)],
-                                              startPoint: .leading, endPoint: .trailing))
-                } else if hovered == section {
-                    shape.fill(Color(white: 1, opacity: 0.04))
-                }
-            }
-            .contentShape(Rectangle())
-            .anchorPreference(key: DesktopRailBoundsKey.self, value: .bounds) { [section: $0] }
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 ? section : (hovered == section ? nil : hovered) }
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                HudIcon(section.glyph, size: 16, solid: selected)
+                    .foregroundStyle(selected ? Hud.Ink.signal : Hud.Ink.ink2)
+                Text(section.title).font(.system(size: 14, weight: selected ? .semibold : .medium))
+                Spacer(minLength: 0)
+                if section == .tasks { Text("\(appState.activeTaskCount)").hud(.meta) }
+            }.padding(.horizontal, 12).frame(height: 38)
+        }.buttonStyle(DriveRowStyle(selected: selected, contained: true))
+            .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
-    // MARK: Systems
 
     private var systems: some View {
         let all = DesktopSystem.all(appState)
-        let needsUser = all.contains(where: \.needsUser)
-        return VStack(alignment: .leading, spacing: Hud.Layout.label) {
-            HStack(alignment: .lastTextBaseline) {
-                Text("Systems").hudTrimmed(.section)
-                Spacer(minLength: 4)
-                if needsUser {
-                    Text("needs you").hudTrimmed(.micro, Hud.Ink.signal)
-                } else {
-                    Text(verbatim: "\(all.filter(\.isOn).count) of \(all.count) on").hudTrimmed(.micro)
-                }
+        return HStack(spacing: 2) {
+            ForEach(all) { system in
+                Button { showSystems = true } label: {
+                    HudIcon(system.glyph, size: 16, solid: system.isOn)
+                        .foregroundStyle(system.isOn ? Color(hud: 0x41E4CE) : system.needsUser ? Color(hud: 0xFFB45C) : Color(hud: 0x85898C))
+                        .frame(maxWidth: .infinity).frame(height: 34)
+                }.buttonStyle(DriveRowStyle(contained: true)).help(system.help).accessibilityLabel(system.help)
             }
-            HStack(spacing: 0) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { offset, system in
-                    if offset > 0 { Spacer(minLength: 0) }
-                    Button { openSettings(system.category) } label: {
-                        HudTelltale(system.glyph, system.state, paren: system.paren, badge: system.badge)
-                            .frame(height: 16)
-                            .padding(.vertical, -Hud.Layout.glyphInset)
-                            .contentShape(Rectangle().inset(by: -4))
+        }.padding(3).background(Color(hud: 0x111214), in: Capsule())
+        .popover(isPresented: $showSystems) {
+            VStack(alignment: .leading) {
+                Text("System status").hud(.hero).padding(.bottom, 8)
+                ForEach(all) { system in
+                    Button {
+                        showSystems = false
+                        openSettings(system.category)
+                    } label: {
+                        HStack {
+                            HudIcon(system.glyph, size: 16)
+                            Text(system.help)
+                            Spacer()
+                            HudIcon(.chevronRight)
+                        }.padding(.horizontal, 10).frame(height: 34)
+                    }.buttonStyle(DriveRowStyle(contained: true)).padding(.horizontal, -10)
+                }
+                DesktopClock { now in
+                    let week = DesktopStats.week(meetings: appState.storedMeetings, now: now)
+                    LabeledContent("Recorded this week", value: DesktopFormat.tape(week.reduce(0) { $0 + $1.seconds }))
+                    HStack(alignment: .bottom) {
+                        ForEach(week, id: \.date) { day in
+                            VStack(spacing: 4) {
+                                let count = DesktopStats.stackCells(day.seconds, week: week)
+                                Capsule().fill(day.isToday ? Hud.Ink.signal : Hud.Ink.ink3)
+                                    .frame(width: 12, height: CGFloat(count * 4))
+                                Text(day.label).hud(.micro)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .help(DesktopFormat.tape(day.seconds))
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(day.label), \(DesktopFormat.tape(day.seconds))")
+                        }
+                    }.padding(.bottom, 6)
+                    let daily = appState.dictationDailyWords
+                    let words = max(daily.words(on: now), DesktopStats.dictationToday(appState.dictationHistory, now: now).words)
+                    LabeledContent("Words dictated today", value: "\(words)")
+                    if let median = DesktopStats.usualDictationWords(daily, now: now) {
+                        LabeledContent("Typical day", value: "\(Int(median.rounded())) words")
                     }
-                    .buttonStyle(.plain)
-                    .help(system.help)
-                    .accessibilityLabel(Text(verbatim: system.help))
+                }
+            }.padding(22).frame(width: 370)
+        }
+    }
+}
+
+struct DriveSearch: View {
+    @ObservedObject var navigation: DesktopNavigation
+    @ObservedObject var index: DesktopMeetingIndex
+    @EnvironmentObject private var appState: AppState
+    @State private var query = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack {
+                Text("Search Crenel").hud(.hero)
+                Spacer()
+                HudIconButton(.close, help: "Close") { navigation.searching = false }
+            }
+            DesktopSearchField(text: $query, prompt: "Meetings, tasks, pages…", focus: $focused)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(DesktopSection.allCases.filter { matches($0.title) }) { page in
+                        result(page.title, page.glyph) {
+                            if page == .meetings { navigation.selectedMeeting = nil }
+                            navigation.section = page
+                        }
+                    }
+                    ForEach(DesktopMeetingSearch.filter(appState.storedMeetings, query: query, transcripts: index.entries.mapValues(\.haystack))) { meeting in
+                        result(meeting.title, .transcript) {
+                            navigation.selectedMeeting = meeting.id
+                            navigation.section = .meetings
+                        }
+                    }
+                    ForEach(appState.tasks.filter { matches($0.title) }) { task in
+                        result(task.title, .queue) {
+                            navigation.section = .tasks
+                            navigation.editingTask = task
+                        }
+                    }
                 }
             }
-            .padding(.trailing, 2)
-        }
-        .padding(Hud.Space.x3)
-        .accessibilityElement(children: .contain)
+        }.padding(22).frame(width: 450, height: 510).background(Hud.Layer.sheet)
+        .onAppear { focused = true }
+    }
+
+    private func matches(_ value: String) -> Bool { query.isEmpty || value.localizedStandardContains(query) }
+
+    private func result(_ title: String, _ icon: HudGlyph, action: @escaping () -> Void) -> some View {
+        Button {
+            navigation.searching = false
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                HudIcon(icon, size: 16)
+                Text(title).lineLimit(1)
+                Spacer()
+            }.padding(10)
+        }.buttonStyle(DriveRowStyle(contained: true))
     }
 }
 
@@ -220,12 +242,13 @@ private struct DesktopRecordingCard: View {
                         Text("Stop")
                     }
                 }
-                .buttonStyle(HudButtonStyle(kind: .secondary, size: .small))
+                .buttonStyle(HudButtonStyle(kind: .primary, size: .small))
+                .fixedSize()
                 .accessibilityLabel("Stop recording")
             }
         }
-        .padding(Hud.Layout.edge)
-        .hudWell()
+        .padding(12)
+        .background(Hud.Ink.field, in: .rect(cornerRadius: 13))
         .task(id: appState.recordingScreenshotSavedAt) {
             guard let savedAt = appState.recordingScreenshotSavedAt else {
                 showsScreenshotSaved = false
@@ -244,10 +267,10 @@ private struct DesktopRecordingCard: View {
 
     @ViewBuilder private var elapsed: some View {
         if let fixedNow {
-            HudSegmentDigits(DesktopFormat.length(fixedNow.timeIntervalSince(startedAt)), height: 22)
+            Text(DesktopFormat.length(fixedNow.timeIntervalSince(startedAt))).monospacedDigit()
         } else {
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
-                HudSegmentDigits(DesktopFormat.length(context.date.timeIntervalSince(startedAt)), height: 22)
+                Text(DesktopFormat.length(context.date.timeIntervalSince(startedAt))).monospacedDigit()
             }
         }
     }

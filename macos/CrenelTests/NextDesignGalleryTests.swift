@@ -1,0 +1,394 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Crenel
+
+/// Every page of the open notch in the design's own scenes, drawn through the real panel.
+/// With `/tmp/CrenelExportUIAudit` present the PNGs land in `artifacts/ui-audit/next`.
+@MainActor
+final class NextDesignGalleryTests: XCTestCase {
+    private static let now = Date()
+
+    private func at(_ minutes: Double) -> Date { Self.now.addingTimeInterval(minutes * 60) }
+
+    private func state() -> AppState {
+        let state = AppState()
+        state.updateNotchPanelAvailableSize(CGSize(width: 1512, height: 940))
+        state.updateCalendarAccessState(.authorized)
+        state.updateCalendarIntegrationSnapshot(CalendarIntegrationSnapshot(
+            sources: [.init(kind: .google, calendarCount: 2)], scannedEventCount: 4, matchedMeetingCount: 3, refreshedAt: Self.now
+        ))
+        state.updateAudioCapturePermissions(.init(microphone: .authorized, systemAudio: .authorized))
+        state.updateUpcomingMeetings(events)
+        state.replaceStoredMeetings(meetings)
+        state.replaceTasks(tasks)
+        return state
+    }
+
+    private var events: [Meeting] {
+        func event(_ title: String, _ start: Double, _ length: Double, _ url: String?, place: String? = nil,
+                   response: CalendarResponseStatus = .none, color: String) -> Meeting {
+            Meeting(title: title, startDate: at(start), endDate: at(start + length),
+                    meetingURL: url.flatMap(URL.init(string:)), kind: .meeting, responseStatus: response, location: place,
+                    calendarTitle: "Work", calendarColorHex: color, attendees: ["Deniz Aksoy", "Ece Yılmaz"])
+        }
+        return [
+            event("Design review", 12, 45, "https://meet.google.com/abc-defg-hij", color: "#86AAFF"),
+            event("Product planning", 40, 5, "https://zoom.us/j/1", color: "#86AAFF"),
+            event("Lunch with Deniz", 46, 5, nil, place: "Karaköy", color: "#73C6A2"),
+            event("Research plan", 52, 4, "https://meet.google.com/x", response: .pending, color: "#C29AE8")
+        ]
+    }
+
+    private func stored(_ title: String, daysAgo: Double, status: StoredMeeting.ProcessingStatus = .completed) -> StoredMeeting {
+        let start = Self.now.addingTimeInterval(-daysAgo * 86_400 - 1_440)
+        return StoredMeeting(id: UUID(), title: title, startedAt: start, endedAt: start.addingTimeInterval(1_440),
+                             sourceMeeting: nil, audioFileName: "recording.m4a", microphoneFileName: nil,
+                             systemAudioFileName: nil, processingStatus: status)
+    }
+
+    private lazy var meetings: [StoredMeeting] = [
+        stored("Mobile team", daysAgo: 0, status: .processing), stored("Design review", daysAgo: 0),
+        stored("First setup review", daysAgo: 1), stored("Road map", daysAgo: 3),
+        stored("Customer calls", daysAgo: 4, status: .failed)
+    ]
+
+    private lazy var tasks: [TaskItem] = [
+        TaskItem(title: "Call Ece", createdAt: at(-50), dueDate: at(60 * 24)),
+        TaskItem(title: "Review the setup copy", createdAt: at(-40), dueDate: Calendar.current.startOfDay(for: Self.now),
+                 sourceMeetingID: meetings[1].id),
+        TaskItem(title: "Prepare the team deck", createdAt: at(-30))
+    ]
+
+    private func note(intervals: [RecordingInterval]? = nil) -> MeetingDetailContent {
+        var meeting = meetings[1]
+        meeting.intervals = intervals
+        let segments = [
+            TranscriptSegment(speakerID: "speaker_0", startTime: 0, endTime: 4, text: "How many people join the first try?"),
+            TranscriptSegment(speakerID: "speaker_1", speakerName: "Ece", startTime: 5, endTime: 9, text: "Six is a good start.")
+        ]
+        return MeetingDetailContent(
+            meeting: meeting,
+            storedTranscription: StoredTranscription(
+                transcript: Transcript(text: "", languageCode: "en", segments: segments),
+                summary: MeetingSummary(overview: "The first try is on Friday with six people.", decisions: ["Turkish first."],
+                                        actionItems: [ActionItem(title: "Send the draft to Ece")])
+            ),
+            markdown: "# Design review", audioURL: URL(fileURLWithPath: "/tmp/none.m4a")
+        )
+    }
+
+    func testTabs() throws {
+        let today = state()
+        try render(today, "today")
+        let prepare = state()
+        prepare.updateAudioCapturePermissions(.init(microphone: .authorized, systemAudio: .notDetermined))
+        try render(prepare, "today-prepare")
+        let empty = state()
+        empty.updateUpcomingMeetings([])
+        try render(empty, "emptyDay")
+        let connect = state()
+        connect.updateUpcomingMeetings([])
+        connect.updateCalendarAccessState(.notDetermined)
+        try render(connect, "noCalendar")
+        let meetings = state()
+        meetings.selectedTab = .recordings
+        try render(meetings, "meetings")
+        let tasks = state()
+        tasks.selectedTab = .tasks
+        try render(tasks, "tasks")
+    }
+
+    func testPages() throws {
+        for (name, route) in [("event", NotchRoute.event(events[0])), ("search", .search), ("archive", .archive)] {
+            let state = state()
+            state.notchRoute = route
+            try render(state, name)
+        }
+        let detail = state()
+        detail.selectedTab = .recordings
+        detail.presentMeetingDetail(note())
+        try render(detail, "note", chat: true)
+    }
+
+    /// What used to be a sheet, a popover or an alert is a page of the notch.
+    func testPagesInsteadOfWindows() throws {
+        let tasks = tasks
+        for (name, route) in [
+            ("task", NotchRoute.task(tasks[1].id)), ("task-delete", .task(tasks[0].id, asksToDelete: true)),
+            ("meeting-delete", .deleteMeeting(meetings[1]))
+        ] {
+            let state = state()
+            state.selectedTab = .tasks
+            state.notchRoute = route
+            try render(state, name)
+        }
+        let image = FileManager.default.temporaryDirectory.appending(path: "crenel-shot.png")
+        let shot = NSImage(size: .init(width: 1200, height: 750), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }
+        try XCTUnwrap(shot.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])).write(to: image)
+        for tool in [MeetingBriefTool.edit, .timeline, .speaker, .screenshot(image)] {
+            let state = state()
+            state.selectedTab = .recordings
+            state.presentMeetingDetail(note(intervals: [.init(kind: .pause, start: 60, end: 95), .init(kind: .microphone, start: 300, end: 312)]))
+            var brief = MeetingBriefState()
+            brief.section = .details
+            brief.tool = tool
+            var analysis = MeetingAnalysisActions()
+            analysis.calendarEvents = { [events] _ in events }
+            try render(state, "meeting-\(tool.id.prefix(10))", brief: brief, analysis: analysis)
+        }
+    }
+
+    func testClickingATaskOpensItsPageInTheNotch() throws {
+        let state = state()
+        state.selectedTab = .tasks
+        let panel = host(NotchPanelView().environmentObject(state).background(Color.black))
+        settle(panel, 0.5)
+        let window = try XCTUnwrap(panel.window)
+
+        // Clicks reach only an ordered window; this one is off every screen and clear.
+        window.alphaValue = 0
+        window.setFrameOrigin(.init(x: -9_000, y: -9_000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        settle(panel, 0.2)
+        let before = panel.bounds.height
+        click(panel, x: 0.056, y: 0.804)
+        settle(panel, 0.5)
+        XCTAssertGreaterThan(panel.bounds.height, before + 20, "the row opened")
+        try snapshot(panel, "task-status", settles: false)
+        XCTAssertNil(window.attachedSheet)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true, "the status choices open in the row")
+
+        click(panel, x: 0.25, y: 0.56) // the first row, above the open one
+        settle(panel, 0.5)
+        guard case .task(let id, _, false) = state.notchRoute else { return XCTFail("no task page") }
+        XCTAssertTrue(tasks.contains { $0.id == id })
+        XCTAssertNil(window.attachedSheet)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    func testChatListsOpenInTheMessageBox() throws {
+        let state = state()
+        state.selectedTab = .recordings
+        state.presentMeetingDetail(note())
+        var brief = MeetingBriefState()
+        brief.isChatting = true
+        var actions = CrenelActions()
+        actions.meetingChat = AgentWorkspaceModel(.init(
+            store: AgentChatStore(meetingsDirectory: { FileManager.default.temporaryDirectory }),
+            meetingFolder: { _ in FileManager.default.temporaryDirectory }, loadPreferences: { .default },
+            locate: { _ in URL(fileURLWithPath: "/usr/bin/true") }, codexModels: { [] }
+        ))
+        let panel = host(NotchPanelView(brief: brief).environmentObject(state).environment(\.crenelActions, actions).background(Color.black))
+        let window = try XCTUnwrap(panel.window)
+        window.alphaValue = 0
+        window.setFrameOrigin(.init(x: -9_000, y: -9_000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        settle(panel, 1)
+        try snapshot(panel, "chat", settles: false)
+        click(panel, x: 0.65, y: 0.89)
+        settle(panel, 0.5)
+        try snapshot(panel, "chat-models", settles: false)
+        XCTAssertTrue(window.childWindows?.isEmpty ?? true)
+    }
+
+    /// A real click at a share of the panel's width and height, from its top left.
+    private func click(_ view: NSView, x: CGFloat, y: CGFloat) {
+        guard let window = view.window else { return }
+        let point = CGPoint(x: view.bounds.width * x, y: view.bounds.height * (1 - y))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                window.sendEvent(event)
+            }
+            settle(view, 0.05)
+        }
+    }
+
+    func testSetup() throws {
+        for step in SetupModel.Step.allCases {
+            let state = state()
+            state.setup = SetupModel(step: step)
+            try render(state, "setup-\(step.rawValue)")
+        }
+    }
+
+    func testAccess() throws {
+        let requests: [NotchAccessRequest] = [
+            .init(capability: .calendar, reason: .calendar, wasRefused: false),
+            .init(capability: .calendar, reason: .calendar, wasRefused: true),
+            .init(capability: .microphone, reason: .recordingMicrophone, wasRefused: true),
+            .init(capability: .systemAudio, reason: .recordingSystemAudio),
+            .init(capability: .accessibility, reason: .muteSync),
+            .init(capability: .screenRecording, reason: .screenshot),
+            .init(capability: .inputMonitoring, reason: .dictation)
+        ]
+        for request in requests {
+            let state = state()
+            state.accessRequest = request
+            try render(state, "access-\(request.capability.rawValue)\(request.wasRefused ? "-refused" : "")")
+        }
+    }
+
+    func testRecording() throws {
+        let state = state()
+        XCTAssertTrue(state.prepareForRecording())
+        state.send(.recordingStarted(at: at(-12.6)))
+        XCTAssertTrue(state.meetingFlow.isRecording)
+        state.selectedTab = .meetings
+        state.liveTranscript.begin()
+        state.liveTranscript.receive(.init(source: .systemAudio, offset: 738, text: "How many people join the first try?"))
+        state.liveTranscript.receive(.init(source: .microphone, offset: 744, text: "Six is a good start.", isFinal: false))
+        try render(state, "record")
+        state.selectedTab = .tasks
+        try render(state, "record-strip")
+    }
+
+    /// Every icon has the same line whatever its size, and no glyph brings a width of its own.
+    func testIconsShareOneLine() throws {
+        XCTAssertEqual(HudGlyphArt.weight, 1.75)
+        XCTAssertEqual(HudGlyphArt.lineWidth(at: 24), 1.75)
+        XCTAssertEqual(HudGlyphArt.lineWidth(at: 12), HudGlyphArt.lineWidth(at: 16))
+        for (glyph, layers) in HudGlyphArt.line.merging(HudGlyphArt.solid, uniquingKeysWith: { $0 + $1 }) {
+            for layer in layers where layer.paint == .ink {
+                if case .stroke(let width, _) = layer.draw { XCTAssertNil(width, "\(glyph)") }
+            }
+        }
+        let sheet = VStack(alignment: .leading, spacing: 18) {
+            ForEach([12, 14, 16, 32], id: \.self) { size in
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(38)), count: 15), spacing: 10) {
+                    ForEach(HudGlyph.allCases, id: \.self) { HudIcon($0, size: CGFloat(size)) }
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(38)), count: 15), spacing: 10) {
+                ForEach(HudGlyph.allCases.filter(\.hasSolid), id: \.self) { HudIcon($0, size: 32, solid: true) }
+            }
+            HStack(spacing: 20) {
+                ForEach(TaskStatus.allCases) { HudStateMark(state: $0) }
+                ForEach(TaskStatus.allCases) { HudStateMark(state: $0, size: 32) }
+            }
+        }
+        .foregroundStyle(Hud.Ink.ink1).padding(20).background(.black)
+        try snapshot(host(sheet), "icons")
+    }
+
+    /// The slab reaches past the text; the text stays on the page's edge.
+    func testRowsUnderThePointer() throws {
+        let events = events
+        let rows = VStack(alignment: .leading, spacing: 20) {
+            TodaySurface(events: events, emptyMessage: "", canRequestCalendarAccess: false, onRequestCalendarAccess: {},
+                         onOpenMeetingURL: { _ in }, onStartRecording: {}, calendar: .ready, now: Self.now,
+                         previewHover: AnyHashable(events[1].id))
+            RecordingRow(meeting: meetings[0], forcedHover: true, playback: RecordingInlinePlayback(), onOpen: {}).padding(.horizontal, 10)
+            TaskRowView(task: tasks[0], now: Self.now, compact: true).modifier(DriveSlab(forcedHover: true)).padding(.horizontal, 10)
+            NotchLine(.calendar, "Google Calendar", "Two calendars", isChosen: true, action: {}).padding(.horizontal, 10)
+            NotchLine(.calendar, "Google Calendar", "Two calendars").padding(.horizontal, 10)
+        }
+        .environmentObject(state()).environment(\.hudRelief, true).environment(\.colorScheme, .dark)
+        .padding(10).frame(width: 520).background(.black)
+        try snapshot(host(rows), "rows-hover")
+    }
+
+    /// Entering a meeting: the old page is gone at once, the new one fades in, nothing else moves.
+    func testPageChange() throws {
+        let state = state()
+        state.selectedTab = .recordings
+        let panel = host(NotchPanelView().environmentObject(state).background(Color.black))
+        settle(panel, 0.4)
+        try snapshot(panel, "change-0", settles: false)
+        state.presentMeetingDetail(note())
+        for step in 1...6 {
+            settle(panel, 0.04)
+            try snapshot(panel, "change-\(step)", settles: false)
+        }
+        settle(panel, 0.4)
+        let arrived = try snapshot(panel, "change-7", settles: false)
+        XCTAssertGreaterThan(light(arrived), 0.004, "the page must be fully there after its change")
+        state.dismissMeetingDetail()
+        settle(panel, 0.5)
+        XCTAssertGreaterThan(light(try snapshot(panel, "change-8", settles: false)), 0.004)
+    }
+
+    private func light(_ image: NSBitmapImageRep) -> Double {
+        var sum = 0.0, count = 0.0
+        for y in stride(from: image.pixelsHigh / 3, to: image.pixelsHigh, by: 3) {
+            for x in stride(from: 0, to: image.pixelsWide, by: 3) {
+                sum += Double(image.colorAt(x: x, y: y)?.brightnessComponent ?? 0); count += 1
+            }
+        }
+        return sum / max(1, count)
+    }
+
+    private var windows: [NSWindow] = []
+
+    private func host(_ view: some View) -> NSView {
+        let host = NSHostingView(rootView: view)
+        host.appearance = NSAppearance(named: .darkAqua)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 640, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        windows.append(window)
+        return host
+    }
+
+    private func settle(_ view: NSView, _ seconds: Double) {
+        view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+        view.layoutSubtreeIfNeeded()
+    }
+
+    @discardableResult
+    private func snapshot(_ host: NSView, _ name: String, settles: Bool = true) throws -> NSBitmapImageRep {
+        if settles {
+            settle(host, 0.2)
+            host.frame = CGRect(origin: .zero, size: host.fittingSize)
+            settle(host, 0.1)
+        }
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        if FileManager.default.fileExists(atPath: "/tmp/CrenelExportUIAudit") {
+            let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appending(path: "artifacts/ui-audit/next")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
+        }
+        return bitmap
+    }
+
+    private func render(_ state: AppState, _ name: String, chat: Bool = false, brief: MeetingBriefState = .init(),
+                        analysis: MeetingAnalysisActions = .init()) throws {
+        var actions = CrenelActions()
+        if chat { actions.meetingChat = AgentWorkspaceModel(.init(
+                store: AgentChatStore(meetingsDirectory: { FileManager.default.temporaryDirectory }),
+                meetingFolder: { _ in FileManager.default.temporaryDirectory }, loadPreferences: { .default },
+                locate: { _ in nil }, codexModels: { [] }
+            ))
+        }
+        let view = NotchPanelView(analysisActions: analysis, brief: brief).environmentObject(state).environment(\.crenelActions, actions).background(Color.black)
+        let host = NSHostingView(rootView: view)
+        host.appearance = NSAppearance(named: .darkAqua)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 600, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        defer { window.contentView = nil }
+        let exporting = FileManager.default.fileExists(atPath: "/tmp/CrenelExportUIAudit")
+        for _ in 0..<(exporting ? 24 : 3) {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        let size = host.fittingSize
+        XCTAssertGreaterThan(size.height, 60, name)
+        XCTAssertLessThan(size.height, 900, name)
+        host.frame = CGRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        guard exporting else { return }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "artifacts/ui-audit/next")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
+    }
+}

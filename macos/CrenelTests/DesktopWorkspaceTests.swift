@@ -20,14 +20,14 @@ final class DesktopWorkspaceTests: XCTestCase {
         XCTAssertFalse(controller.navigation.isVisible)
         XCTAssertEqual(controller.navigation.section, .today)
         XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
-        XCTAssertEqual(controller.window?.contentMinSize.width, 1_100)
+        XCTAssertEqual(controller.window?.contentMinSize.width, 1_030)
         XCTAssertEqual(controller.window?.contentMinSize.height, 680)
         guard let window = controller.window else { return XCTFail("Window missing") }
-        XCTAssertEqual(window.contentView?.frame.size, NSSize(width: 1_240, height: 760))
-        window.setContentSize(NSSize(width: 1_100, height: 680))
+        XCTAssertEqual(window.contentView?.frame.size, NSSize(width: 1_060, height: 746))
+        window.setContentSize(NSSize(width: 1_030, height: 680))
         window.contentView?.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertEqual(window.contentView?.frame.size, NSSize(width: 1_100, height: 680))
+        XCTAssertEqual(window.contentView?.frame.size, NSSize(width: 1_030, height: 680))
     }
 
     @MainActor

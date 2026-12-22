@@ -22,8 +22,7 @@ final class DictationControllerTests: XCTestCase {
 
     private func makeController(
         refiner: any DictationTextRefining = PassthroughDictationRefiner(),
-        insertionService: (any DictationTextInserting)? = nil,
-        assets: (any DictationSpeechAssetManaging)? = nil
+        insertionService: (any DictationTextInserting)? = nil
     ) -> DictationController {
         var configuration = DictationController.Configuration()
         configuration.resultDisplayDuration = nil
@@ -31,7 +30,6 @@ final class DictationControllerTests: XCTestCase {
         let controller = DictationController(
             capture: capture,
             transcriber: transcriber,
-            assets: assets,
             inserter: insertionService ?? inserter,
             refiner: refiner,
             triggerMonitor: trigger,
@@ -485,20 +483,17 @@ final class DictationControllerTests: XCTestCase {
         )
     }
 
-    func testMissingSpeechAssetsStartsDownload() async {
+    /// The language is an optional download: a missing one is said, never fetched.
+    func testAMissingLanguageOffersTheDownload() async {
         transcriber.startError = DictationFailure.speechAssetsMissing(localeIdentifier: "tr-TR")
-        let assets = FakeAssetManager()
-        let controller = makeController(assets: assets)
+        let controller = makeController()
 
         trigger.emit(.began)
         await controller.waitForCurrentSession()
 
         XCTAssertEqual(controller.state, .failed(.speechAssetsMissing(localeIdentifier: "tr-TR")))
         XCTAssertEqual(capture.stopCount, 1)
-        for _ in 0..<20 where assets.preparedLocales.isEmpty {
-            await Task.yield()
-        }
-        XCTAssertEqual(assets.preparedLocales, ["tr-TR"])
+        XCTAssertEqual(NotchClosedText.dictationFailure(.speechAssetsMissing(localeIdentifier: "tr-TR")).fix, .downloadModel)
     }
 
     func testPartialTranscriptAndLevelArePublished() async {
@@ -701,17 +696,5 @@ actor FixedRefiner: DictationTextRefining {
         callCount += 1
         lastContext = context
         return outcome
-    }
-}
-
-final class FakeAssetManager: DictationSpeechAssetManaging, @unchecked Sendable {
-    private let lock = NSLock()
-    private var prepared: [String] = []
-    var preparedLocales: [String] { lock.withLock { prepared } }
-
-    func assetStatus(localeIdentifier: String) async -> DictationSpeechAssetStatus { .notInstalled }
-
-    func prepareAssets(localeIdentifier: String, progress: (@Sendable (Double) -> Void)?) async throws {
-        lock.withLock { prepared.append(localeIdentifier) }
     }
 }

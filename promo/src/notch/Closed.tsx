@@ -1,5 +1,5 @@
 // Closed notch states: compact (ears) and strip (ears + one 38 pt line).
-// Markup follows tpl-closed in docs/design/crenel-prototype.html.
+// Markup follows tpl-closed in the original Crenel prototype (removed; see git history).
 import React from 'react';
 import { Cells, FireLamp, Icon, Key, Ladder, Lamp, Orb, Seg, Telltale } from '../design/hud';
 import { fmt, loops, noise, useF } from '../lib';

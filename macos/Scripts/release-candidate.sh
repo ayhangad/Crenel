@@ -11,7 +11,7 @@
 # notarytool profile (CRENEL_NOTARY_PROFILE, default Crenel-Notary); the Sparkle EdDSA
 # key in the login Keychain (account gad.Crenel); for --publish, gh logged in.
 # Release notes for the appcast: docs/releases/<version>.md (required with --publish).
-# See docs/DISTRIBUTION.md.
+# See docs/DEVELOPMENT.md.
 
 set -euo pipefail
 

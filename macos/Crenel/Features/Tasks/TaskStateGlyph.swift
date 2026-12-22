@@ -10,7 +10,7 @@ struct TaskStateGlyph: View {
 
     var body: some View {
         HudStateMark(state: status, size: size)
-            .animation(Hud.Motion.glide, value: status)
+            .animation(Hud.Motion.touch, value: status)
     }
 
     static func color(for status: TaskStatus, idle: Color) -> Color {

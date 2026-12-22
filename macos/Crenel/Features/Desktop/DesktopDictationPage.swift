@@ -7,34 +7,57 @@ struct DesktopDictationPage: View {
     let openSettings: (SettingsCategory) -> Void
     @EnvironmentObject private var appState: AppState
     @Environment(\.crenelActions) private var crenelActions
-    @State private var hoveredEntry: AnyHashable?
     @State private var copiedEntry: UUID?
+    @State private var showCommand = false
+    @State private var addingWord = false
     @State private var newTerm = ""
     @FocusState private var termFocused: Bool
-    @Namespace private var recentSpace
 
     private var trigger: DictationTriggerSettings { preferences.preferences.dictationTrigger }
     private var isToggle: Bool { trigger.mode == .toggle }
 
     var body: some View {
         DesktopClock { now in
-            VStack(spacing: 0) {
-                DesktopToolbar(title: "Dictation", meta: toolbarMeta) {
-                    HudButton("Shortcut and language", glyph: .sliders, size: .small) { openSettings(.dictation) }
+            DrivePage {
+                DesktopToolbar(title: "Dictation") {
+                    HudIconButton(.sliders, help: "Dictation settings") { openSettings(.dictation) }
                 }
-                ScrollView {
-                    VStack(spacing: Hud.Layout.block) {
-                        hero(now: now).desktopEnter(0)
-                        HStack(alignment: .top, spacing: Hud.Layout.block) {
-                            recent(now: now)
-                            words.frame(width: 300)
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 1).driveRule()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(preferences.preferences.dictationEnabled ? toolbarMeta : "Dictation is off").hud(.title)
+                            if let problem = availabilityProblem {
+                                Text(problem.message).hud(.meta, Hud.Ink.signal)
+                            } else {
+                                Text("\(languageTitle) · On this Mac").hud(.meta)
+                            }
                         }
-                        .desktopEnter(1)
-                    }
-                    .padding(.horizontal, DesktopPageLayout.gutter)
-                    .padding(.bottom, DesktopPageLayout.gutter)
+                        Spacer()
+                        if let problem = availabilityProblem {
+                            HudButton(problem.button, kind: .primary, action: problem.action)
+                        } else {
+                            HudButton(appState.dictationState.isListening ? "Finish" : "Try dictation", glyph: .mic, kind: .primary,
+                                      action: crenelActions.dictation.toggleHandsFree)
+                        }
+                    }.padding(.vertical, 20).driveRule()
                 }
-                .scrollIndicators(.never)
+                if preferences.preferences.agent.commandModeEnabled && preferences.preferences.dictationEnabled {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Try a voice command").hud(.title)
+                        HStack {
+                            HudButton("Add a task", glyph: .queue, action: crenelActions.dictation.toggleHandsFree)
+                                .help("Say “Add a task” followed by the task")
+                            HudButton("Shorten selected text", glyph: .ai) { showCommand.toggle() }
+                                .popover(isPresented: $showCommand) {
+                                    Text("Select text in its app, then use \(preferences.keyPhrase) and say “Make this shorter.”")
+                                        .frame(width: 245).padding(16)
+                                }
+                        }
+                    }
+                }
+                recent(now: now)
+                words
             }
         }
         .task(id: copiedEntry) {
@@ -47,78 +70,6 @@ struct DesktopDictationPage: View {
     private var toolbarMeta: String {
         if !preferences.preferences.dictationEnabled { return "Off" }
         return isToggle ? "Press \(preferences.keyPhrase), speak, press again" : "Hold \(preferences.keyPhrase), speak, let go"
-    }
-
-    // MARK: Hero
-
-    private func hero(now: Date) -> some View {
-        let today = DesktopStats.dictationToday(appState.dictationHistory, now: now)
-        return VStack(alignment: .leading, spacing: Hud.Layout.block) {
-            HStack(spacing: Hud.Layout.section) {
-                HudBigKeycap(preferences.keyLabel, glyph: trigger.trigger == .fnHold ? .globe : .keyboard, lamp: keyLamp)
-                VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                    Text(verbatim: isToggle ? "Press \(preferences.keyPhrase) and speak" : "Hold \(preferences.keyPhrase) and speak")
-                        .font(Hud.font(20, .semibold)).tracking(-0.28).foregroundStyle(Hud.Ink.ink1)
-                        .lineLimit(1).padding(.vertical, -20 * Hud.Layout.lineExcess)
-                    Text(isToggle
-                         ? "Words appear under the notch as you talk. Press again and they’re typed where your cursor is."
-                         : "Words appear under the notch as you talk. Let go and they’re typed where your cursor is.")
-                        .font(Hud.font(13, .regular)).foregroundStyle(Hud.Ink.ink3)
-                        .lineSpacing(3)
-                        .frame(maxWidth: 400, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hudTrim(.read)
-                    HStack(spacing: 16) {
-                        HudAnnunciator(items: [.init(DictationTriggerMode.holdToTalk, "Hold to talk"), .init(DictationTriggerMode.toggle, "Toggle")],
-                                       selection: Binding(get: { trigger.mode }, set: { mode in preferences.update { $0.dictationTrigger.mode = mode } }))
-                        HStack(spacing: 6) {
-                            HudChip(languageTitle, glyph: .globe, style: .tag)
-                            HudChip("On this Mac", glyph: .shield, style: .tag)
-                            if trigger.allowsDoubleTapHandsFree, trigger.trigger == .fnHold {
-                                HudChip("Double-tap for hands-free", style: .tag) { EmptyView() }
-                            }
-                        }
-                    }
-                    .padding(.top, Hud.Layout.block - Hud.Layout.pair)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 0) {
-                    readout("\(today.words)", "words today")
-                    HudWellDivider()
-                    readout("\(today.count)", "dictations")
-                }
-                .padding(.vertical, Hud.Layout.edge)
-                .fixedSize()
-                .hudWell()
-            }
-            if let problem = availabilityProblem {
-                HudActions {
-                    HudStatusShape(.off).frame(width: 13)
-                    Text(verbatim: problem.message)
-                } buttons: {
-                    HudButton(problem.button, size: .small, action: problem.action)
-                }
-            }
-        }
-        .padding(Hud.Layout.edge)
-        .hudPanel()
-    }
-
-    private func readout(_ value: String, _ label: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-            HudSegmentDigits(value, height: 22)
-            Text(label).hudTrimmed(.meta)
-        }
-        .padding(.horizontal, Hud.Layout.edge)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var keyLamp: Hud.LampColor {
-        switch appState.dictationAvailability {
-        case .ready: .teal
-        case .needsInputMonitoring: .amber
-        case .disabled: .off
-        }
     }
 
     private var languageTitle: String {
@@ -146,10 +97,7 @@ struct DesktopDictationPage: View {
     private func recent(now: Date) -> some View {
         let shown = appState.dictationHistory.prefix(20)
         return VStack(alignment: .leading, spacing: 0) {
-            HudGroupHeader(title: "Recent", count: shown.isEmpty ? nil : shown.count) {
-                Text("kept on this Mac").hudTrimmed(.micro)
-            }
-            .padding(.top, Hud.Layout.rowPad)
+            Text("History").font(.system(size: 17, weight: .semibold)).padding(.bottom, 6)
             if appState.dictationHistory.isEmpty {
                 HStack {
                     Text("Nothing dictated yet").hudTrimmed(.body, Hud.Ink.ink2)
@@ -158,29 +106,23 @@ struct DesktopDictationPage: View {
                 .hudRow(.icon)
             }
             ForEach(shown) { entry in
-                HStack(alignment: .top, spacing: Hud.Row.gap) {
-                    DesktopTimeColumn(DesktopFormat.clock(entry.createdAt), place(entry))
-                    Text(verbatim: entry.finalText)
-                        .font(Hud.font(13, .regular)).foregroundStyle(Hud.Ink.ink1)
-                        .lineSpacing(3.5)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hudTrim(.read)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HudIconButton(.copy, framed: true, small: true, tint: copiedEntry == entry.id ? Hud.Ink.ok : nil, help: "Copy") {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        let when = Calendar.current.isDate(entry.createdAt, inSameDayAs: now)
+                            ? DesktopFormat.clock(entry.createdAt) : DesktopFormat.dayGroup(entry.createdAt, now: now)
+                        Text("\(place(entry)) · \(when)").hud(.meta)
+                        Text(entry.finalText).hud(.read).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    HudIcon(.arrowRight, size: 16).foregroundStyle(Hud.Ink.ink2)
+                        .frame(width: 28, height: 28).contentShape(Rectangle()).draggable(entry.finalText)
+                        .help("Drag text to insert it in an app").accessibilityLabel("Drag to insert")
+                    HudIconButton(copiedEntry == entry.id ? .check : .copy, help: "Copy") {
                         actions.copyText(entry.finalText)
                         copiedEntry = entry.id
                     }
-                }
-                .hudRow(.icon)
-                .opacity(entry.delivery == nil ? 0.6 : 1)
-                .hudGlide(entry.id, hovered: $hoveredEntry, in: recentSpace)
+                }.padding(.vertical, 14).driveRule(entry.id != shown.last?.id)
             }
         }
-        // The rows sit `rowPad` inside the card and add theirs: text is `edge` in.
-        .padding(Hud.Layout.edge - Hud.Layout.rowPad)
-        .frame(maxWidth: .infinity)
-        .hudPanel()
     }
 
     /// Where the words went: the app they were typed into, or the clipboard.
@@ -196,23 +138,30 @@ struct DesktopDictationPage: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.block) {
-            VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                Text("Words to know").hudTrimmed(.label, Hud.Ink.ink1)
-                Text("Names and terms it should spell your way.").hudTrimmed(.meta)
+            HStack {
+                Text("Personal dictionary").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                HudButton("Add word", glyph: .plus, kind: .ghost) {
+                    addingWord = true
+                    termFocused = true
+                }
             }
-            HStack(spacing: 6) {
-                TextField("", text: $newTerm, prompt: Text(verbatim: "Crenel, SwiftUI, Ayhan").foregroundStyle(Hud.Ink.ink3))
-                    .textFieldStyle(.plain)
-                    .hud(.body)
-                    .focused($termFocused)
-                    .onSubmit(addTerm)
-                    .hudField(isFocused: termFocused)
-                    .accessibilityLabel("New word")
-                Button(action: addTerm) { HudIcon(.plus, size: 12) }
-                    .buttonStyle(HudButtonStyle(kind: .iconFramed, size: .small))
-                    .disabled(newTerm.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Add")
-                    .accessibilityLabel("Add word")
+            if addingWord {
+                HStack(spacing: 6) {
+                    TextField("", text: $newTerm, prompt: Text(verbatim: "Crenel, SwiftUI, Ayhan").foregroundStyle(Hud.Ink.ink3))
+                        .textFieldStyle(.plain)
+                        .hud(.body)
+                        .focused($termFocused)
+                        .onSubmit(addTerm)
+                        .hudField(isFocused: termFocused)
+                        .accessibilityLabel("New word")
+                    Button(action: addTerm) { HudIcon(.plus, size: 12) }
+                        .buttonStyle(HudButtonStyle(kind: .iconFramed, size: .small))
+                        .disabled(newTerm.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .help("Add")
+                        .accessibilityLabel("Add word")
+                }
+                .transition(.hudFade)
             }
             if !preferences.preferences.dictationVocabulary.isEmpty {
                 DesktopFlow(spacing: 6) {
@@ -229,9 +178,8 @@ struct DesktopDictationPage: View {
                 }
             }
         }
-        .padding(Hud.Layout.edge)
+        .hudMove(addingWord)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .hudPanel()
     }
 
     private func addTerm() {
@@ -246,7 +194,7 @@ struct DesktopDictationPage: View {
             }
         }
         newTerm = ""
-        termFocused = true
+        addingWord = false
     }
 }
 
@@ -258,16 +206,16 @@ private struct DesktopWordChip: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(verbatim: term).hud(.meta, Hud.Ink.ink2)
-            HudIcon(.close, size: 8).foregroundStyle(isHovering ? Hud.Ink.ink2 : Hud.Ink.ink4)
+            HudIcon(.close, size: 10).foregroundStyle(isHovering ? Hud.Ink.ink2 : Hud.Ink.ink4)
         }
         .lineLimit(1)
         .padding(.leading, 8)
         .padding(.trailing, 8)
         .frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(white: 1, opacity: isHovering ? 0.09 : 0.06)))
+        .background(Capsule().fill(Color(white: 1, opacity: isHovering ? 0.09 : 0.06)))
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .animation(Hud.Motion.hover, value: isHovering)
+        .animation(Hud.Motion.touch, value: isHovering)
     }
 }
 

@@ -8,6 +8,7 @@ import Speech
 /// retry policy treats permanent failures (unsupported language, unreadable audio) as final.
 enum LocalMeetingTranscriptionError: Error, LocalizedError, Equatable, Sendable {
     case unsupportedLocale(String)
+    case languageMissing(String)
     case assetInstallationFailed(String)
     case unreadableAudio
     case analysisFailed
@@ -16,6 +17,8 @@ enum LocalMeetingTranscriptionError: Error, LocalizedError, Equatable, Sendable 
         switch self {
         case .unsupportedLocale(let identifier):
             "On-device transcription doesn’t support \(identifier). Choose another language, ElevenLabs or Deepgram in Settings."
+        case .languageMissing(let identifier):
+            "\(identifier) isn’t on this Mac. Download it in Settings › AI, or choose another provider."
         case .assetInstallationFailed(let identifier):
             "Couldn’t download the on-device speech model for \(identifier). Check your internet connection and disk space, then try again."
         case .unreadableAudio:
@@ -28,6 +31,7 @@ enum LocalMeetingTranscriptionError: Error, LocalizedError, Equatable, Sendable 
     var serviceError: TranscriptionServiceError {
         switch self {
         case .unsupportedLocale(let locale): .unsupportedLanguage(locale)
+        case .languageMissing: .providerUnavailable
         case .assetInstallationFailed: .networkUnavailable
         case .unreadableAudio: .invalidFile(.unreadable)
         case .analysisFailed: .invalidResponse
@@ -37,7 +41,8 @@ enum LocalMeetingTranscriptionError: Error, LocalizedError, Equatable, Sendable 
 
 /// Fully on-device meeting transcription with the macOS 26 `SpeechAnalyzer` stack.
 ///
-/// - No network access of its own; only the system asset installer may download speech models.
+/// - No network access while transcribing. A missing language is downloaded only by
+///   `installLanguage`, which runs when the user asks for it.
 /// - Nothing is written to disk by this service.
 /// - Poor-man's diarization: when the raw `microphone.m4a` / `system-audio.m4a` tracks that
 ///   `FileMeetingRepository` keeps next to the mixed recording still exist, each is transcribed
@@ -56,11 +61,15 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
 
     private let fileManager: FileManager
     private let systemLocale: @Sendable () -> Locale
+    /// Tells voices apart in the call's track; nil keeps the track labels.
+    private let separator: (any SpeakerSeparating)?
 
     init(
         fileManager: FileManager = .default,
-        systemLocale: @escaping @Sendable () -> Locale = { Locale.current }
+        systemLocale: @escaping @Sendable () -> Locale = { Locale.current },
+        separator: (any SpeakerSeparating)? = nil
     ) {
+        self.separator = separator
         self.fileManager = fileManager
         self.systemLocale = systemLocale
     }
@@ -82,7 +91,9 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         try Task.checkCancellation()
 
         let engine = try await resolveEngine(candidates: candidates)
-        try await ensureAssets(for: engine)
+        guard await AssetInventory.status(forModules: [engine.makeModule()]) == .installed else {
+            throw LocalMeetingTranscriptionError.languageMissing(Self.displayName(for: engine.locale))
+        }
         try Task.checkCancellation()
 
         let sources = Self.trackSources(for: request.audioFileURL, fileManager: fileManager)
@@ -96,20 +107,13 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
                 uploadProgress(min(1, (Double(index) + min(1, max(0, fraction))) / count))
             }
             let offset = trackOffsets[source.url.standardizedFileURL] ?? 0
-            let rawSegments = LocalTranscriptAssembler.sentenceSegments(from: phrases, speaker: source.speaker)
-            let aligned = offset > 0
-                ? rawSegments.map {
-                    TranscriptSegment(
-                        id: $0.id,
-                        speakerID: $0.speakerID,
-                        speakerName: $0.speakerName,
-                        startTime: $0.startTime + offset,
-                        endTime: $0.endTime + offset,
-                        text: $0.text
-                    )
-                }
-                : rawSegments
-            perTrack.append(aligned)
+            var turns: [SpeakerTurn] = []
+            if request.requestsDiarization, source.speaker != .microphone, !phrases.isEmpty, let separator {
+                turns = (try? await separator.turns(in: source.url)) ?? []
+                try Task.checkCancellation()
+            }
+            let segments = SpeakerAttribution.segments(from: phrases, turns: turns, speaker: source.speaker)
+            perTrack.append(LocalTranscriptAssembler.shifted(segments, by: offset))
         }
         uploadProgress(1)
 
@@ -151,7 +155,7 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
 
     /// Reads optional `capture.json` track `firstSampleTime` offsets so dual-track speakers align
     /// with the mixed timeline when one track began slightly later than the other.
-    private static func trackTimeOffsets(for mixedURL: URL, sources: [TrackSource]) -> [URL: TimeInterval] {
+    static func trackTimeOffsets(for mixedURL: URL, sources: [TrackSource]) -> [URL: TimeInterval] {
         guard sources.count > 1 else { return [:] }
         let captureURL = mixedURL.deletingLastPathComponent().appending(path: "capture.json")
         guard let data = try? Data(contentsOf: captureURL) else { return [:] }
@@ -272,7 +276,19 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         )
     }
 
-    private func ensureAssets(for engine: Engine) async throws {
+    /// Whether the language of the next transcript is on this Mac.
+    func languageStatus(_ languageCode: String?) async -> LocalModelStatus {
+        let candidates = Self.localeCandidates(for: languageCode, systemLocale: systemLocale())
+        guard let engine = try? await resolveEngine(candidates: candidates) else { return .unsupported }
+        return await AssetInventory.status(forModules: [engine.makeModule()]) == .installed ? .ready : .missing
+    }
+
+    func installLanguage(_ languageCode: String?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let engine = try await resolveEngine(candidates: Self.localeCandidates(for: languageCode, systemLocale: systemLocale()))
+        try await installAssets(for: engine, progress: progress)
+    }
+
+    private func installAssets(for engine: Engine, progress: @escaping @Sendable (Double) -> Void) async throws {
         let module = engine.makeModule()
         let name = Self.displayName(for: engine.locale)
         switch await AssetInventory.status(forModules: [module]) {
@@ -286,6 +302,8 @@ actor LocalMeetingTranscriptionService: TranscriptionServicing {
         do {
             await reserveLocale(engine.locale)
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+                let observation = request.progress.observe(\.fractionCompleted) { value, _ in progress(value.fractionCompleted) }
+                defer { observation.invalidate() }
                 try await request.downloadAndInstall()
             }
         } catch is CancellationError {
@@ -511,6 +529,15 @@ enum LocalTranscriptAssembler {
         }
         flush()
         return segments
+    }
+
+    /// Puts a track that started late back on the recording's clock.
+    static func shifted(_ segments: [TranscriptSegment], by offset: TimeInterval) -> [TranscriptSegment] {
+        guard offset > 0 else { return segments }
+        return segments.map {
+            TranscriptSegment(id: $0.id, speakerID: $0.speakerID, speakerName: $0.speakerName,
+                              startTime: $0.startTime + offset, endTime: $0.endTime + offset, text: $0.text)
+        }
     }
 
     /// Merges per-track segments by start time (ties: earlier end, then track order).

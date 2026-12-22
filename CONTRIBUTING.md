@@ -5,11 +5,13 @@ değişikliği doğrulamayı ve gönderirken uyulacak kuralları anlatır.
 
 ## Başlamadan önce
 
-- [`PRODUCT_PLAN.md`](PRODUCT_PLAN.md) güncel kapsamı ve kimin neyle uğraştığını gösterir.
-  "🚧 Devam ediyor" notu olan bir maddeyi üstlenmeyin; yeni bir işe başlarken maddeyi aynı
-  biçimde işaretleyin.
+- [`docs/PRODUCT.md`](docs/PRODUCT.md) uygulamanın bugün ne yaptığını anlatır.
+  [`docs/ROADMAP.md`](docs/ROADMAP.md) sıradaki işleri gösterir. "🚧" işaretli bir maddeyi
+  üstlenmeyin; yeni bir işe başlarken maddeyi aynı biçimde işaretleyin.
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) katman sınırlarını, [`docs/DESIGN.md`](docs/DESIGN.md)
-  tasarım dilini anlatır. Arayüz değişiklikleri bu dile uymalıdır.
+  tasarım dilini, [`docs/design/MAC-DIRECTION.md`](docs/design/MAC-DIRECTION.md) güncel ürün ve
+  görsel yönü anlatır. Arayüz değişiklikleri bu dile uymalıdır.
+- [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) derleme, test ve yayın sürecini anlatır.
 - [`AGENTS.md`](AGENTS.md) insan ve yapay zekâ katkıcılar için ortak kurallardır.
 
 ## Kurulum
@@ -51,6 +53,8 @@ Gereksinimler: macOS 26+, güncel Xcode, [XcodeGen](https://github.com/yonaskolb
   `AgentWindowGalleryTests`) güncelleyin.
 
 ## Doğrulama
+
+CI yoktur. Testler yerelde çalıştırılır.
 
 ```sh
 xcodebuild \

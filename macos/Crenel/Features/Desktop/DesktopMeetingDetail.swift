@@ -163,6 +163,12 @@ struct DesktopMeetingDetail: View {
     /// The stored meeting changed (a speaker was renamed); the page reloads it.
     let onChanged: () -> Void
 
+    let onBack: () -> Void
+    @Environment(\.crenelActions) private var controls
+    @Binding private var section: MeetingSection
+    @Binding private var moment: DesktopMoment?
+    @State private var showChat = true
+    @State private var showPlayer = false
     @StateObject private var player: DesktopAudioPlayer
     @State private var copied = false
     @State private var editingSpeakerID: String?
@@ -183,7 +189,11 @@ struct DesktopMeetingDetail: View {
     static let inlineSelectionLimit = 80
 
     init(content: MeetingDetailContent, actions: DesktopActions, isProcessing: Bool, importedActionIDs: Set<UUID>,
-         openSettings: @escaping (SettingsCategory) -> Void, onChanged: @escaping () -> Void) {
+         openSettings: @escaping (SettingsCategory) -> Void, onChanged: @escaping () -> Void, onBack: @escaping () -> Void = {}, section: Binding<MeetingSection>,
+         moment: Binding<DesktopMoment?> = .constant(nil)) {
+        _section = section
+        _moment = moment
+        self.onBack = onBack
         self.content = content
         self.actions = actions
         self.isProcessing = isProcessing
@@ -198,51 +208,63 @@ struct DesktopMeetingDetail: View {
     private var summary: MeetingSummary? { stored?.summary }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, Hud.Layout.edge)
-                .padding(.top, Hud.Layout.edge)
-            if hasAudio {
-                DesktopPlayerWell(player: player, audioURL: content.audioURL,
-                                  lane: stored.map { DesktopStats.lane($0.transcript, duration: meeting.duration) } ?? [])
-                    .padding(.horizontal, Hud.Layout.edge)
-                    .padding(.top, Hud.Layout.block)
-            } else {
-                HStack(spacing: 12) {
-                    HudIcon(.waveform).foregroundStyle(Hud.Ink.ink3)
-                    Text("Audio deleted after the transcript was saved").hudTrimmed(.meta)
-                    Spacer(minLength: 0)
+        HStack(spacing: 0) {
+            VStack(spacing: 16) {
+                header
+                HStack {
+                    HudSegmented(items: MeetingSection.choices, selection: $section)
+                    Spacer()
+                    if hasAudio && !showPlayer {
+                        HudButton("Play audio", glyph: .play, kind: .ghost) {
+                            showPlayer = true
+                            player.togglePlayback()
+                        }
+                        .padding(.trailing, -12)
+                    } else if showPlayer && hasAudio {
+                        HudIconButton(.close, help: "Close player") {
+                            player.pause()
+                            showPlayer = false
+                        }
+                    }
+                }.padding(.bottom, 12).driveRule()
+                if showPlayer && hasAudio {
+                    DesktopPlayerWell(player: player, audioURL: content.audioURL,
+                                      lane: stored.map { DesktopStats.lane($0.transcript, duration: meeting.duration) } ?? [])
                 }
-                .padding(.horizontal, Hud.Layout.edge)
-                .padding(.top, Hud.Layout.block)
-                .accessibilityElement(children: .combine)
-            }
-            RecordingTools(meeting: meeting, actions: actions.analysis, isProcessing: isProcessing,
-                           hasAudio: hasAudio, onChanged: onChanged, onSeek: player.play(from:))
-                .padding(.horizontal, Hud.Layout.edge)
-                .padding(.top, Hud.Layout.block)
-            ScrollView {
-                HStack(alignment: .top, spacing: Hud.Space.x8) {
-                    // Rows bleed `rowPad` past the text, which stays on the sheet's edge.
-                    notes
-                        .padding(.horizontal, -Hud.Layout.rowPad)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .desktopEnter(0)
-                    rail
-                        .frame(width: Hud.Window.detailRailWidth)
-                        .desktopEnter(1)
+                ScrollViewReader { scroll in ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        switch section {
+                        case .notes: notes
+                        case .transcript:
+                            if let stored { transcript(stored.transcript) } else { pendingRow }
+                        case .details:
+                            rail
+                            RecordingTools(meeting: meeting, actions: actions.analysis, isProcessing: isProcessing,
+                                           hasAudio: hasAudio, onChanged: onChanged, onSeek: play)
+                            screenshots(meeting.screenshots ?? [])
+                        }
+                    }.padding(.vertical, 10)
+                }.scrollIndicators(.never).id(section).hudPage(String(describing: section))
+                .task(id: moment) { await showMoment(scroll) }
                 }
-                .padding(.horizontal, Hud.Layout.edge)
-                .padding(.top, Hud.Layout.section)
-                .padding(.bottom, Hud.Layout.edge)
             }
-            .scrollIndicators(.never)
+            .padding(.top, 20).padding(.horizontal, 28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if showChat, stored != nil, let model = controls.meetingChat {
+                Rectangle().fill(Hud.Layer.ring).frame(width: 1)
+                DriveChat(model: model, meeting: meeting) { showChat = false }
+                    .frame(width: 336)
+                    .transition(.hudFade)
+            }
         }
         .alert("Transcribe this meeting again?", isPresented: $confirmingRetranscription) {
             Button("Cancel", role: .cancel) {}
             Button("Transcribe again") { actions.retranscribe(meeting) }
         } message: {
             Text("Crenel will use the voice provider and language in Settings. The new transcript replaces the current transcript, speaker edits and notes.")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .driveChatRequested)) { note in
+            if note.object as? UUID == meeting.id { showChat = true }
         }
         .onDisappear { player.pause() }
         .onReceive(NotificationCenter.default.publisher(for: .desktopDidClose)) { _ in player.pause() }
@@ -264,48 +286,57 @@ struct DesktopMeetingDetail: View {
             try? await Task.sleep(for: .seconds(1.6))
             copied = false
         }
-        .animation(reduceMotion ? nil : Hud.Motion.card, value: message)
+        .hudMove(message)
+        .hudMove(showChat)
+        .hudMove(showPlayer && hasAudio)
     }
 
     // MARK: Header
 
+    private func play(_ offset: TimeInterval) {
+        guard hasAudio else { return }
+        showPlayer = true
+        player.play(from: offset)
+    }
+
+    /// Scrolls to the line an answer came from and marks it.
+    private func showMoment(_ scroll: ScrollViewProxy) async {
+        guard let moment, moment.meetingID == meeting.id, section == .transcript, let segments = stored?.transcript.segments else { return }
+        let line = segments.last { $0.startTime <= moment.time + 0.05 } ?? segments.first
+        // The list lays its rows out first.
+        try? await Task.sleep(for: .milliseconds(80))
+        guard !Task.isCancelled, let line else { return }
+        withAnimation(reduceMotion ? nil : Hud.Motion.move) {
+            scroll.scrollTo(line.id, anchor: .center)
+            hoveredSegment = line.id
+        }
+        player.seek(to: moment.time)
+        self.moment = nil
+    }
+
     private var header: some View {
-        HStack(alignment: .top, spacing: Hud.Layout.block) {
-            VStack(alignment: .leading, spacing: Hud.Layout.block) {
-                Text(verbatim: meeting.title).hudTrimmed(.page).truncationMode(.tail)
-                    .help(meeting.title)
-                    .accessibilityAddTraits(.isHeader)
-                DesktopFlow(spacing: 6) {
-                    HudChip(dateChip, glyph: .calendar, style: .tag)
-                    HudChip(DesktopFormat.minutes(meeting.duration), glyph: .clock, style: .tag)
-                    if let source = meeting.sourceMeeting, let venue = DesktopFormat.venue(source) {
-                        HudChip(venue, glyph: DesktopFormat.venueGlyph(source), style: .tag)
-                    }
-                    if let people = people {
-                        HudChip(people, glyph: .people, style: .tag)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
+                HudIconButton(.chevronLeft, help: "Back to meetings", action: onBack)
+                Text(meeting.title).font(.system(size: 21, weight: .semibold)).lineLimit(1).help(meeting.title)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if !showChat, stored != nil {
+                    HudIconButton(.agent, help: "Open meeting chat") { showChat = true }
+                }
+                HudIconButton(copied ? .check : .copy, help: section == .transcript ? "Copy transcript" : "Copy notes") {
+                    let text = section == .transcript ? stored.map { TranscriptTextFormatter.plainText($0.transcript) } : notesText
+                    if let text { actions.copyText(text); copied = true }
+                }.disabled(notesText == nil).keyboardShortcut("c", modifiers: [.command, .shift])
                 moreMenu
-                exportMenu
-                if stored != nil, appState.meetingAgentTool != nil {
-                    HudButton("Agent", glyph: .agent, size: .small) { actions.continueInAgent(meeting) }
-                        .fixedSize()
-                        .help("Ask about this meeting, its transcript and screenshots, in the Agent window")
-                }
-                HudButton(copied ? "Copied" : "Copy notes", glyph: .copy, key: "⇧⌘C", size: .small) {
-                    guard let text = notesText else { return }
-                    actions.copyText(text)
-                    copied = true
-                }
-                .keyboardShortcut("c", modifiers: [.command, .shift])
-                .disabled(notesText == nil)
-                .fixedSize()
             }
-            // The buttons centre on the title's line without making it taller.
-            .frame(height: Hud.Style.page.size - 2 * Hud.Style.page.trim)
+            HStack(spacing: 8) {
+                HudIcon(.calendar, size: 14)
+                Text(dateChip)
+                HudIcon(.clock, size: 14)
+                Text(DesktopFormat.minutes(meeting.duration))
+                if let people { HudIcon(.people, size: 14); Text(people) }
+            }.hud(.meta).lineLimit(1)
         }
     }
 
@@ -342,6 +373,7 @@ struct DesktopMeetingDetail: View {
     private var moreMenu: some View {
         Menu {
             if let stored {
+                Button("Open in Agent window") { actions.continueInAgent(meeting) }
                 Button("Copy as text") { actions.copyText(TranscriptTextFormatter.plainText(stored.transcript)) }
             }
             if let markdown = content.markdown {
@@ -370,93 +402,48 @@ struct DesktopMeetingDetail: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(HudButtonStyle(kind: .iconFramed, size: .small))
+        .buttonStyle(HudButtonStyle(kind: .icon))
         .fixedSize()
         .help("More")
         .accessibilityLabel("More actions")
     }
 
-    private var exportMenu: some View {
-        Menu {
-            if let markdown = content.markdown {
-                Button("Markdown…") { actions.exportMarkdown(markdown, meeting) }
-            }
-            if let stored {
-                Button("PDF…") { actions.exportMeeting(.pdf, meeting, stored) }
-                Button("Plain text…") { actions.exportMeeting(.plainText, meeting, stored) }
-            }
-            if hasAudio {
-                Divider()
-                Button("Audio in Finder") { actions.revealAudio(content.audioURL) }
-            }
-        } label: {
-            HudButtonLabel("Export", glyph: .share, trailingGlyph: .chevronDown)
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(HudButtonStyle(kind: .secondary, size: .small))
-        .fixedSize()
-    }
-
-    // MARK: Notes column
-
     @ViewBuilder private var notes: some View {
         if let stored {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                summaryHeader(stored)
-                if let failure = stored.summaryFailure {
-                    HudActions {
-                        HudStatusShape(.warn)
-                        Text(verbatim: failure)
-                    } buttons: {
-                        HudButton("AI settings", size: .small) { openSettings(.ai) }
-                    }
-                    .padding(.horizontal, Hud.Layout.rowPad)
-                    .padding(.bottom, Hud.Layout.block)
-                }
-                if let summary {
-                    Text(verbatim: summary.overview.isEmpty ? "The transcript doesn’t have enough content to summarize." : summary.overview)
-                        .hud(.read, summary.overview.isEmpty ? Hud.Ink.ink3 : Hud.Ink.ink1)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .hudTrim(.read)
-                        .padding(.horizontal, Hud.Layout.rowPad)
-                    if !summary.decisions.isEmpty {
-                        HudGroupHeader(title: "Decided", count: summary.decisions.count, rows: .plain)
-                            .padding(.top, HudRowKind.plain.sectionGap)
-                        VStack(alignment: .leading, spacing: HudRowKind.plain.spacing) {
-                            ForEach(Array(summary.decisions.enumerated()), id: \.offset) { offset, decision in
-                                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                    Text(verbatim: "\(offset + 1)").hudTrimmed(.micro, Hud.Ink.ink3)
-                                        .frame(width: 13, alignment: .leading)
-                                    Text(verbatim: decision).hud(.read)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .hudTrim(.read)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
-                        }
-                        .padding(.horizontal, Hud.Layout.rowPad)
-                    }
-                } else if stored.summaryFailure == nil {
-                    Text("The transcript is ready; notes will appear once a model is set.")
-                        .hud(.read, Hud.Ink.ink3)
-                        .hudTrim(.read)
-                        .padding(.horizontal, Hud.Layout.rowPad)
-                }
-                HudGroupHeader(title: "Transcript", count: stored.transcript.segments.isEmpty ? nil : stored.transcript.segments.count,
-                               rows: stored.transcript.segments.isEmpty ? .plain : .icon)
-                    .padding(.top, HudRowKind.plain.sectionGap)
-                transcript(stored.transcript)
+            if let failure = stored.summaryFailure {
+                Text(failure).hud(.meta, Hud.Ink.signal)
+                HudButton("AI settings") { openSettings(.ai) }
             }
-        } else {
-            pendingRow
+            if let summary {
+                if !summary.decisions.isEmpty {
+                    Text("Decisions").hud(.title)
+                    ForEach(Array(summary.decisions.enumerated()), id: \.offset) { _, decision in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("•")
+                            Text(decision).hud(.read).textSelection(.enabled)
+                        }
+                    }
+                }
+                if !summary.actionItems.isEmpty { forYou(summary.actionItems).padding(.top, 10) }
+            }
+            summaryHeader(stored).padding(.horizontal, -10)
+            if let summary {
+                Text(summary.overview.isEmpty ? "The transcript doesn’t have enough content to summarize." : summary.overview)
+                    .hud(.read).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        } else { pendingRow }
+    }
+
+    private func screenshots(_ shots: [MeetingScreenshot]) -> some View {
+        DriveScreenshots(shots: shots, meetingID: meeting.id, folder: content.audioURL.deletingLastPathComponent()) {
+            showChat = true
         }
     }
 
     private func summaryHeader(_ stored: StoredTranscription) -> some View {
-        HudGroupHeader(title: "Summary", rows: .plain) {
+        HStack {
+            Text("Summary").hud(.title)
+            Spacer()
             HStack(spacing: 8) {
                 if isProcessing { HudBusy() }
                 Button { actions.retryProcessing(meeting) } label: {
@@ -467,7 +454,7 @@ struct DesktopMeetingDetail: View {
                 .help("Write the notes again")
             }
             .desktopInline()
-        }
+        }.padding(.horizontal, 10)
     }
 
     @ViewBuilder private func transcript(_ transcript: Transcript) -> some View {
@@ -478,13 +465,26 @@ struct DesktopMeetingDetail: View {
                 .hudTrim(.read)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Hud.Layout.rowPad)
+            screenshots(meeting.screenshots ?? [])
         } else {
             let selectable = transcript.segments.count <= Self.inlineSelectionLimit
             let order = speakerOrder(transcript)
-            ForEach(transcript.segments) { segment in
+            let placed = MeetingMarkdownFormatter.placement(of: meeting.screenshots ?? [], in: transcript.segments)
+            DesktopSpeakerNames(transcript: transcript, invited: meeting.sourceMeeting?.attendees ?? [],
+                                isBusy: savingSpeaker || isProcessing, failure: messageFailed ? message : nil) { id, name in
+                saveSpeaker(id, name: name)
+            }
+            ForEach(Array(transcript.segments.enumerated()), id: \.element.id) { index, segment in
                 segmentRow(segment, speaker: order[segment.speakerID] ?? 0, selectable: selectable)
+                if let shots = placed[index] { screenshots(shots) }
             }
         }
+    }
+
+    private var guests: [String] {
+        guard let transcript = stored?.transcript else { return [] }
+        let invited = meeting.sourceMeeting?.attendees ?? []
+        return MeetingSpeakers.unusedGuests(MeetingSpeakers.list(in: transcript, invited: invited), invited: invited)
     }
 
     private func speakerOrder(_ transcript: Transcript) -> [String: Int] {
@@ -497,7 +497,7 @@ struct DesktopMeetingDetail: View {
         let stamp = DesktopFormat.length(segment.startTime)
         let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return HStack(alignment: .top, spacing: 12) {
-            Button { player.play(from: segment.startTime) } label: {
+            Button { play(segment.startTime) } label: {
                 // Cap-aligned with the speaker's name.
                 Text(verbatim: stamp).hudTrimmed(.micro, Hud.Ink.ink3)
                     .padding(.top, Hud.Style.label.size * (1 - 2 * Hud.Layout.lineExcess) - Hud.Style.micro.size * (1 - 2 * Hud.Layout.lineExcess))
@@ -509,7 +509,11 @@ struct DesktopMeetingDetail: View {
             .accessibilityLabel(Text(verbatim: "Play from \(stamp)"))
             VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                 Text(verbatim: DesktopFormat.speakerName(segment))
-                    .hudTrimmed(.label, speaker == 0 ? Hud.Ink.ink1 : (speaker == 1 ? Hud.Ink.ink2 : Hud.Ink.ink3))
+                    .hudTrimmed(.label, Hud.Ink.ink1)
+                    .onTapGesture {
+                        editingSpeakerName = segment.speakerName ?? ""
+                        editingSpeakerID = segment.speakerID
+                    }.help("Rename speaker")
                 Group {
                     if selectable {
                         Text(verbatim: text).textSelection(.enabled)
@@ -528,7 +532,7 @@ struct DesktopMeetingDetail: View {
         .hudGlide(segment.id, hovered: $hoveredSegment, in: transcriptSpace)
         .contextMenu {
             Button("Copy") { actions.copyText(text) }
-            Button("Play from here") { player.play(from: segment.startTime) }
+            Button("Play from here") { play(segment.startTime) }
         }
     }
 
@@ -548,7 +552,7 @@ struct DesktopMeetingDetail: View {
             Text(verbatim: {
                 switch status {
                 case .failed: "Transcription didn’t finish"
-                case .recorded: "Waiting to be transcribed"
+                case .recorded: appState.transcriptionNeedsModel ? "No transcript yet. Choose how in Settings › AI" : "Waiting to be transcribed"
                 case .processing: "Preparing the transcript"
                 case .completed: "Couldn’t read the transcript"
                 }
@@ -570,9 +574,7 @@ struct DesktopMeetingDetail: View {
 
     private var rail: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.section) {
-            if let summary {
-                forYou(summary.actionItems)
-            }
+
             if let stored {
                 let shares = DesktopStats.talkTime(stored.transcript)
                 if !shares.isEmpty { talkTime(shares) }
@@ -584,13 +586,18 @@ struct DesktopMeetingDetail: View {
     private func forYou(_ items: [ActionItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // The rail has no slabs: its text sits on the content edge.
-            HudGroupHeader(title: "For you", count: items.count, rows: .plain)
-                .padding(.horizontal, -Hud.Layout.rowPad)
+            Text("Action items").hud(.title).padding(.bottom, 10)
             if items.isEmpty {
                 Text("Nothing for you from this meeting.").hudTrimmed(.meta)
             }
-            VStack(alignment: .leading, spacing: HudRowKind.plain.spacing) {
-                ForEach(items) { item in actionRow(item) }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(items) { item in
+                    if let task = appState.tasks.first(where: { $0.sourceMeetingID == meeting.id && $0.sourceActionID == item.id }) {
+                        TaskRowView(task: task, now: Date(), showSource: false)
+                    } else {
+                        actionRow(item).padding(.vertical, 8)
+                    }
+                }
             }
             if let message {
                 HStack(spacing: 12) {
@@ -598,7 +605,7 @@ struct DesktopMeetingDetail: View {
                     Text(verbatim: message).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true).hudTrim(.meta)
                 }
                 .padding(.top, Hud.Layout.item)
-                .transition(.opacity)
+                .transition(.hudFade)
             }
         }
     }
@@ -610,7 +617,7 @@ struct DesktopMeetingDetail: View {
         if let time = item.sourceTime { meta.append(DesktopFormat.length(time)) }
         return HStack(alignment: .top, spacing: 10) {
             Button {
-                if let time = item.sourceTime { player.play(from: time) }
+                if let time = item.sourceTime { play(time) }
             } label: {
                 VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                     Text(verbatim: item.title).hud(.label, imported ? Hud.Ink.ink2 : Hud.Ink.ink1)
@@ -639,10 +646,9 @@ struct DesktopMeetingDetail: View {
                         if case .failed(let text) = result { show(text, failed: true) }
                     }
                 } label: {
-                    HudButtonLabel("Add", glyph: .plus)
+                    HudButtonLabel("Add to Tasks", glyph: .plus)
                 }
                 .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
-                .frame(height: Hud.Style.label.size - 2 * Hud.Style.label.trim)
                 .disabled(importing.contains(item.id) || isProcessing)
                 .accessibilityLabel(Text(verbatim: "Add to tasks: \(item.title)"))
             }
@@ -681,7 +687,7 @@ struct DesktopMeetingDetail: View {
                         Spacer(minLength: 4)
                         Text(verbatim: "\(DesktopFormat.minutes(share.seconds)) · \(Int((share.share * 100).rounded()))%").hudTrimmed(.meta)
                     }
-                    HudTrack(value: share.share, tint: share.index == 0 ? Hud.Ink.ink1 : (share.index == 1 ? Hud.Ink.ink2 : Hud.Ink.ink4),
+                    HudTrack(value: share.share, tint: Hud.Ink.signal,
                              glows: share.index == 0)
                 }
                 .accessibilityElement(children: .combine)
@@ -745,6 +751,7 @@ struct DesktopMeetingDetail: View {
                 .focused($speakerFieldFocused)
                 .hudField(isFocused: speakerFieldFocused)
                 .accessibilityLabel("Speaker name")
+            SpeakerSuggestions(names: guests) { editingSpeakerName = $0 }
             HudActions {
                 if savingSpeaker { HudBusy() }
                 if let message, messageFailed { Text(verbatim: message) }
@@ -766,9 +773,14 @@ struct DesktopMeetingDetail: View {
 
     private func saveSpeaker() {
         guard let speakerID = editingSpeakerID else { return }
+        saveSpeaker(speakerID, name: editingSpeakerName)
+    }
+
+    private func saveSpeaker(_ speakerID: String, name: String) {
+        guard !savingSpeaker else { return }
         savingSpeaker = true
         Task {
-            let result = await actions.analysis.renameSpeaker(content.id, speakerID, editingSpeakerName)
+            let result = await actions.analysis.renameSpeaker(content.id, speakerID, name)
             savingSpeaker = false
             switch result {
             case .succeeded:
@@ -801,7 +813,7 @@ private struct DesktopPlayerWell: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            HudKnob(player.isPlaying ? .pause : .play, help: player.isPlaying ? "Pause" : "Play", action: player.togglePlayback)
+            HudIconButton(player.isPlaying ? .pause : .play, help: player.isPlaying ? "Pause" : "Play", action: player.togglePlayback)
             VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                 HudSegmentDigits(DesktopFormat.length(position), height: 14)
                 Text(verbatim: "of \(DesktopFormat.length(player.duration))").hudTrimmed(.micro)
@@ -812,7 +824,7 @@ private struct DesktopPlayerWell: View {
                     let bars = max(8, Int(proxy.size.width / 3))
                     // Until the file is read (or if it can't be), the bars stay unlit ghosts.
                     HudWaveform(samples: peaks.map { DesktopWaveform.resample($0, to: bars) } ?? [Double](repeating: 0, count: bars),
-                                progress: position / player.duration, headOverhang: (4, 4)) { fraction in
+                                progress: position / max(1, player.duration), headOverhang: (4, 4)) { fraction in
                         scrubTime = fraction * player.duration
                     }
                     .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in
@@ -849,5 +861,54 @@ private struct DesktopPlayerWell: View {
         .frame(height: 78)
         .hudWell()
         .task(id: audioURL) { peaks = await DesktopWaveform.peaks(for: audioURL) }
+    }
+}
+
+extension Notification.Name {
+    static let driveChatRequested = Notification.Name("Crenel.DriveChatRequested")
+}
+
+enum MeetingSection: String, CaseIterable {
+    case notes = "Notes", transcript = "Transcript", details = "Details"
+    static let choices = allCases.map { (value: $0, title: $0.rawValue) }
+
+    var title: String {
+        switch self {
+        case .notes: String(localized: "Notes")
+        case .transcript: String(localized: "Transcript")
+        case .details: String(localized: "Details")
+        }
+    }
+}
+
+struct DriveScreenshots: View {
+    let shots: [MeetingScreenshot]
+    let meetingID: UUID
+    let folder: URL
+    /// The notch shows it on its own page; nil opens a sheet.
+    var onPreview: ((URL) -> Void)?
+    let openChat: () -> Void
+    @Environment(\.crenelActions) private var controls
+    @State private var preview: URL?
+
+    var body: some View {
+        ForEach(Array(shots.enumerated()), id: \.offset) { _, shot in
+            ForEach(shot.fileNames, id: \.self) { name in
+                let url = AgentImageCache.screenshotURL(name, in: folder)
+                AgentScreenshotThumbnail(url: url, caption: TranscriptTextFormatter.timestamp(shot.offset),
+                                         onOpen: { if let onPreview { onPreview(url) } else { preview = url } }, onAsk: {
+                    openChat()
+                    guard let model = controls.meetingChat else { return }
+                    Task {
+                        await model.prepareComposer(for: meetingID)
+                        if let chat = model.currentChat(for: meetingID) { model.attach(name, to: chat.id) }
+                    }
+                })
+            }
+        }.sheet(isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } })) {
+            if let preview {
+                AgentImagePreview(url: preview) { self.preview = nil }.frame(width: 720, height: 460)
+            }
+        }
     }
 }

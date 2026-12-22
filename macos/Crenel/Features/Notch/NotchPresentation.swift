@@ -13,6 +13,8 @@ enum NotchCompactStatus: Equatable {
         case finalizing
         case uploading(progress: Double)
         case transcribing
+        /// On this Mac there is no upload; the transcriber itself says how far it is.
+        case transcribingHere(progress: Double)
         case summarizing
     }
 
@@ -37,6 +39,7 @@ struct NotchStatusResolver {
         agendaItems: [Meeting] = [],
         focusedTask: TaskItem? = nil,
         dictation: DictationState = .idle,
+        uploadsAudio: Bool = true,
         now: Date = Date()
     ) -> NotchCompactStatus {
         // Dictation is short-lived and needs immediate feedback, so it wins over everything.
@@ -57,7 +60,7 @@ struct NotchStatusResolver {
         case .finalizingAudio:
             return .processing(.finalizing)
         case .uploading(let progress):
-            return .processing(.uploading(progress: progress))
+            return .processing(uploadsAudio ? .uploading(progress: progress) : .transcribingHere(progress: progress))
         case .transcribing:
             return .processing(.transcribing)
         case .summarizing:
@@ -107,8 +110,7 @@ struct NotchPanelLayout: Equatable {
     static let minimumWidth: CGFloat = 320
     static let preferredContentHeight: CGFloat = 600
     /// Space between the camera band and the content under it.
-    /// Tab lamp → content: 20 visible (the lamp ends 1 pt above the tab row's bottom).
-    static let bandGap: CGFloat = Hud.Layout.edge - 1
+    static let bandGap: CGFloat = 12
     // The band is the menu-bar row, which the viewport already leaves out. What remains
     // outside the scroll view is the tab row under the band, the gap under it, the bottom
     // padding, and room for one strip line (a prompt arriving while the panel is open).

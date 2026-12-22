@@ -79,6 +79,12 @@ struct TodaySurface: View {
     /// nil: derived from `canRequestCalendarAccess` (older call sites).
     var calendar: TodayCalendarState?
     var fixes: TodayCalendarFixes?
+    /// The call Crenel sees running, with nothing recorded yet.
+    var call: MeetingClientID?
+    /// Opens an event's own page.
+    var onDetails: ((Meeting) -> Void)?
+    /// Asks for system audio before the call; nil when it is already allowed.
+    var onPrepare: (() -> Void)?
     /// A fixed clock, for renders and tests.
     var now: Date?
     /// Sweep the gauge once: only when the panel opens from closed.
@@ -97,6 +103,9 @@ struct TodaySurface: View {
         onStartRecording: @escaping () -> Void,
         calendar: TodayCalendarState? = nil,
         fixes: TodayCalendarFixes? = nil,
+        call: MeetingClientID? = nil,
+        onDetails: ((Meeting) -> Void)? = nil,
+        onPrepare: (() -> Void)? = nil,
         now: Date? = nil,
         ignite: Bool = false,
         previewHover: AnyHashable? = nil
@@ -109,6 +118,9 @@ struct TodaySurface: View {
         self.onStartRecording = onStartRecording
         self.calendar = calendar
         self.fixes = fixes
+        self.call = call
+        self.onDetails = onDetails
+        self.onPrepare = onPrepare
         self.now = now
         self.ignite = ignite
         self.previewHover = previewHover
@@ -131,142 +143,254 @@ struct TodaySurface: View {
     private func content(now: Date) -> some View {
         let agenda = TodayAgenda(events: events, now: now)
         let state = calendar ?? (canRequestCalendarAccess ? .connect : .ready)
-        let console = TodayConsoleModel(focus: agenda.focus, now: now)
-
-        VStack(alignment: .leading, spacing: 0) {
-            if let focus = agenda.focus {
-                TodayHero(
-                    event: focus, now: now, ignite: ignite,
-                    // Record never moves: the console under the hero only carries Join.
-                    onRecord: onStartRecording,
-                    onJoin: console == nil ? join(focus) : nil,
-                    forcedHover: previewHover == Self.heroHoverID
-                )
-                .modifier(EventActions(event: focus, join: join(focus), onStartRecording: onStartRecording))
-                    .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-            }
-            // Without a hero, the row that carries Record moves to the top whenever something
-            // (the console or the agenda) would otherwise sit above it.
-            let recordRowFirst = agenda.focus == nil && (console != nil || agenda.hasRows)
-            if recordRowFirst {
-                recordRow(state: state, now: now, agenda: agenda)
-                    .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
-            }
-            if let console {
-                TodayConsole(
-                    model: console,
-                    onJoin: agenda.focus.flatMap { event in event.meetingURL.map { url in { onOpenMeetingURL(url) } } }
-                )
-                .padding(.top, Hud.Layout.block)
-                .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
-            }
-
-            if agenda.hasRows || agenda.focus != nil {
-                ruler(agenda, now: now)
-                    .padding(.top, agenda.focus == nil && !recordRowFirst ? 0 : TodayLayout.heroToRuler)
-                    .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
-                timetable(agenda, now: now)
-                    .padding(.top, TodayLayout.rulerToLabel)
-                    .hudStagger(3, shown: appeared, reduceMotion: reduceMotion)
-            } else if state == .ready {
-                ruler(agenda, now: now)
-                    .padding(.top, recordRowFirst ? Hud.Layout.block : 0)
-                    .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
-                if !recordRowFirst {
-                    nothingElseRow(agenda, now: now)
-                        .padding(.top, TodayLayout.rulerToLabel - Hud.Layout.rowPad)
-                        .hudStagger(3, shown: appeared, reduceMotion: reduceMotion)
+        VStack(spacing: 17) {
+            DriveAgenda(agenda: agenda, now: now, compact: true, state: state, fixes: fixes ?? .live,
+                        connect: onRequestCalendarAccess, join: onOpenMeetingURL, record: onStartRecording,
+                        call: call, onDetails: onDetails, onPrepare: onPrepare, previewHover: previewHover)
+            HStack {
+                HudButton("Dictate", glyph: .mic, kind: .ghost, action: actions.dictation.toggleHandsFree)
+                    .padding(.leading, -12)
+                Spacer()
+                // In a call the hero already carries the one Record.
+                if call == nil {
+                    HudButton("Record", lamp: .red, action: onStartRecording).hudShortcut("r", modifiers: .command)
                 }
-                if !agenda.later.isEmpty {
-                    group(String(localized: "Later"), agenda.later, now: now, isFirst: false)
-                        .padding(.top, HudRowKind.icon.sectionGap)
-                        .hudStagger(4, shown: appeared, reduceMotion: reduceMotion)
+            }
+        }.padding(.horizontal, 10).padding(.top, 4)
+    }
+
+    @Environment(\.crenelActions) private var actions
+}
+
+struct DriveDial: View {
+    let minutes: Int
+    var active = false
+    var width: CGFloat = 240
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var lit = false
+
+    var body: some View {
+        let scale = minutes > 30 ? 60 : 30
+        let factor = width / 240
+        ZStack(alignment: .top) {
+            Canvas { context, _ in
+                context.scaleBy(x: factor, y: factor)
+                for i in 0...60 {
+                    let angle = Double(i * 4 - 120) * .pi / 180
+                    let major = i % 10 == 0
+                    let on = i * scale <= minutes * 60
+                    func point(_ r: CGFloat) -> CGPoint {
+                        CGPoint(x: 120 + r * sin(angle), y: 111 - r * cos(angle))
+                    }
+                    var tick = Path()
+                    tick.move(to: point(major ? 79 : 85))
+                    tick.addLine(to: point(96))
+                    context.stroke(tick, with: .color(Color(hud: on ? 0xFFB454 : major ? 0xA7A49F : 0x525150)), lineWidth: major ? 2.6 : 2)
+                    if on {
+                        var dot = Path()
+                        dot.move(to: point(99))
+                        dot.addLine(to: point(101))
+                        context.stroke(dot, with: .color(Color(hud: 0xFFAD42)), lineWidth: 4.3)
+                    }
+                    if major {
+                        context.draw(Text("\(i * scale / 60)").font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(Color(hud: on ? 0xFFC37A : 0xAAA7A2)), at: point(67))
+                    }
                 }
-            } else if !recordRowFirst {
-                recordRow(state: state, now: now, agenda: agenda)
-                    .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
+            }.opacity(lit || reduced ? 1 : 0.5)
+            HudSegmentDigits(String(format: "%02d", minutes), height: 50 * factor, color: Color(hud: 0xFFB352))
+                .padding(.top, 82 * factor)
+            Text(active ? "min left" : "min").font(.system(size: 11 * factor, weight: .medium))
+                .foregroundStyle(Color(hud: 0xE4AD6C)).padding(.top, 146 * factor)
+        }.frame(width: width, height: 184 * factor)
+        .onAppear { withAnimation(reduced ? nil : .easeOut(duration: 0.42)) { lit = true } }
+        .accessibilityElement(children: .ignore).accessibilityLabel(active ? "\(minutes) minutes left" : "In \(minutes) minutes")
+    }
+}
+
+struct DriveAgenda: View {
+    let agenda: TodayAgenda
+    let now: Date
+    let compact: Bool
+    let state: TodayCalendarState
+    let fixes: TodayCalendarFixes
+    let connect: () -> Void
+    let join: (URL) -> Void
+    let record: () -> Void
+    var recording = false
+    var call: MeetingClientID?
+    var onDetails: ((Meeting) -> Void)?
+    var onPrepare: (() -> Void)?
+    var previewHover: AnyHashable?
+    @Environment(\.crenelActions) private var actions
+    @State private var detail: Meeting?
+
+    /// Invitations still open; in the notch they get a row of their own.
+    private var invites: [Meeting] { compact ? agenda.today.filter { $0.responseStatus == .pending } : [] }
+    private var rest: [Meeting] { compact ? agenda.today.filter { $0.responseStatus != .pending } : agenda.today }
+
+    private func show(_ event: Meeting) {
+        if let onDetails { onDetails(event) } else { detail = event }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            if !recording {
+                if let event = agenda.focus {
+                    hero(event).driveHero(compact: compact)
+                        .overlay {
+                            if previewHover == TodaySurface.heroHoverID {
+                                RoundedRectangle(cornerRadius: 15).strokeBorder(Hud.Ink.ink3)
+                            }
+                        }
+                        .modifier(EventActions(event: event, join: event.meetingURL.map { url in { join(url) } }, onStartRecording: recording ? nil : record))
+                } else if let call {
+                    callHero(call).driveHero(compact: compact)
+                } else if compact {
+                    TodayBlankHero(state: state, onConnect: connect, fixes: fixes).driveHero(compact: true)
+                } else {
+                    TodayEmptyState(state: state, onConnect: connect, fixes: fixes).driveHero(compact: compact)
+                }
+            }
+            if !invites.isEmpty {
+                VStack(spacing: 10) { ForEach(invites) { invite($0) } }.padding(.top, -3)
+            }
+            if recording, let event = agenda.focus, event.startDate > now {
+                group("Up next", [event])
+            }
+            if !rest.isEmpty { group("Later today", rest) }
+            // Today is what the notch is for; other days are on the desktop.
+            if !compact, !agenda.later.isEmpty {
+                DisclosureGroup("Later · \(agenda.later.count)") { group("Upcoming", agenda.later) }
+                    .hud(.label, Hud.Ink.ink2)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The top row when no meeting is in focus; it ends with the one Record.
-    @ViewBuilder
-    private func recordRow(state: TodayCalendarState, now: Date, agenda: TodayAgenda) -> some View {
-        if state == .ready {
-            nothingElseRow(agenda, now: now)
-        } else {
-            TodayEmptyState(
-                state: state,
-                onConnect: onRequestCalendarAccess,
-                fixes: fixes ?? .live,
-                onRecord: onStartRecording
-            )
+        .popover(item: $detail) { event in
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    HudIconButton(.chevronLeft, help: "Back") { detail = nil }
+                    Text(event.title).hud(.hero)
+                }
+                Text(TodayText.dayAndTime(event, now: now) + " – " + DesktopFormat.clock(event.endDate)).hud(.body)
+                if let location = event.location { Text(location).textSelection(.enabled) }
+                if let calendar = event.calendarTitle { Text(calendar).hud(.meta) }
+                if event.responseStatus == .pending { Text("Awaiting your response").hud(.label, Hud.Ink.signal) }
+                if let organizer = event.organizer { Text("Organizer · \(organizer)").hud(.meta) }
+                if !event.attendees.isEmpty { Text(event.attendees.joined(separator: ", ")).hud(.read).lineLimit(5) }
+                HStack {
+                    HudButton("Open in Calendar", glyph: .calendar) { detail = nil; actions.openInCalendar(event) }
+                    if let url = event.meetingURL {
+                        HudButton("Join meeting", glyph: .video, kind: .primary) { detail = nil; join(url) }
+                    }
+                }
+            }.padding(22).frame(width: 405)
         }
     }
 
-    // MARK: Ruler
-
-    private func ruler(_ agenda: TodayAgenda, now: Date) -> some View {
-        let scale = TodayRulerScale(agenda: agenda, now: now)
-        return HudDayRuler(span: scale.span, now: scale.now, events: scale.events)
-            .padding(.horizontal, Hud.Layout.rowPad)
-    }
-
-    // MARK: Timetable
-
-    @ViewBuilder
-    private func timetable(_ agenda: TodayAgenda, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !agenda.today.isEmpty {
-                group(String(localized: "Today"), agenda.today, now: now, isFirst: true)
-            }
-            if !agenda.later.isEmpty {
-                group(String(localized: "Later"), agenda.later, now: now, isFirst: agenda.today.isEmpty)
-                    .padding(.top, agenda.today.isEmpty ? 0 : HudRowKind.tile.sectionGap)
+    private func hero(_ event: Meeting) -> some View {
+        let active = event.startDate <= now
+        let minutes = TodayText.minutes((active ? event.endDate : event.startDate).timeIntervalSince(now))
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: compact ? 8 : 11) {
+                HStack(spacing: 7) {
+                    HudIcon(call == nil ? .calendar : .video, size: 16, solid: true)
+                    Text(call != nil ? "In a call" : active ? "Happening now" : "Up next")
+                }.hud(.label, Hud.Ink.signal)
+                Text(event.title).font(.system(size: compact ? 19 : 24, weight: .semibold)).tracking(compact ? -0.5 : 0)
+                    .foregroundStyle(.white).lineLimit(1).help(event.title)
+                let venue = DesktopFormat.venue(event) ?? event.location ?? event.calendarTitle
+                let start = Calendar.current.isDate(event.startDate, inSameDayAs: now)
+                    ? DesktopFormat.clock(event.startDate) : TodayText.dayAndTime(event, now: now)
+                Text(start + " – " + DesktopFormat.clock(event.endDate) + (venue.map { "  ·  " + $0 } ?? ""))
+                    .hud(.meta, Hud.Ink.ink2).lineLimit(1)
+                HStack(spacing: 7) {
+                    if call != nil {
+                        recordCall
+                    } else if let url = event.meetingURL {
+                        HudButton(compact ? "Join" : "Join meeting", glyph: .video, kind: .primary) { join(url) }
+                            .hudShortcut("j", modifiers: .command)
+                        if let onPrepare {
+                            HudButton("Prepare to record", action: onPrepare)
+                                .help("Allow system audio before the call starts")
+                        }
+                    } else if compact, event.location != nil {
+                        HudButton("Location", glyph: .place, kind: .primary) { show(event) }
+                    } else {
+                        HudButton("Open in Calendar", glyph: .calendar, kind: .primary) { actions.openInCalendar(event) }
+                    }
+                    HudIconButton(.more, framed: true, help: "Meeting details") { show(event) }
+                }.padding(.top, 6)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if minutes <= 60 {
+                DriveDial(minutes: minutes, active: active, width: compact ? 166 : 240)
+                    .padding(.vertical, compact ? -7 : -22)
+            } else {
+                HudSegmentDigits(DesktopFormat.clock(active ? event.endDate : event.startDate), height: 34, color: Hud.Ink.signal)
             }
         }
     }
 
-    private func group(_ title: String, _ events: [Meeting], now: Date, isFirst: Bool) -> some View {
-        TodayEventGroup(title: title, events: events, now: now, isFirst: isFirst, previewHover: previewHover,
-                        onOpenMeetingURL: onOpenMeetingURL, onStartRecording: onStartRecording)
+    private var recordCall: some View {
+        HudButton("Record the call", glyph: .mic, kind: .primary, action: record).hudShortcut("r", modifiers: .command)
     }
 
-    /// Calendars are connected and today is clear: say so, and name what comes next.
-    private func nothingElseRow(_ agenda: TodayAgenda, now: Date) -> some View {
-        HStack(spacing: 12) {
-            HudLamp(.teal)
-            Text("Nothing else today").hudTrimmed(.body, Hud.Ink.ink2)
+    /// A call that isn't in the calendar.
+    private func callHero(_ call: MeetingClientID) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 8 : 11) {
+            HStack(spacing: 7) {
+                HudIcon(.video, size: 16, solid: true)
+                Text("In a call")
+            }.hud(.label, Hud.Ink.signal)
+            Text(verbatim: NotchClosedText.clientName(call)).font(.system(size: compact ? 19 : 24, weight: .semibold)).foregroundStyle(.white)
+            Text("Not in your calendar.").hud(.meta, Hud.Ink.ink2)
+            recordCall.padding(.top, 6)
+        }
+    }
+
+    /// macOS lets apps read invitations but not answer them, so the answer is one click away.
+    private func invite(_ event: Meeting) -> some View {
+        HStack(spacing: 10) {
+            HudIcon(.calendar, size: 16).foregroundStyle(Hud.Ink.ink2).frame(maxHeight: .infinity, alignment: .top).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: event.title).hud(.label, Hud.Ink.ink1).lineLimit(1)
+                Text(verbatim: "\(event.isAllDay ? String(localized: "All day") : DesktopFormat.clock(event.startDate)) · \(String(localized: "Awaiting your answer"))")
+                    .hud(.meta).lineLimit(1)
+            }
             Spacer(minLength: 8)
-            TodayRecordButton(action: onStartRecording)
+            HudButton("Details", kind: .ghost) { show(event) }
+            HudButton("Answer in Calendar") { actions.openInCalendar(event) }
         }
-        .hudRow(.icon)
+        .fixedSize(horizontal: false, vertical: true).frame(minHeight: 42)
         .accessibilityElement(children: .contain)
     }
 
-    /// Joining is only ever the Join button (or the menu), never a click on the event.
-    private func join(_ event: Meeting) -> (() -> Void)? {
-        event.meetingURL.map { url in { onOpenMeetingURL(url) } }
+    private func group(_ title: LocalizedStringKey, _ events: [Meeting]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: compact ? 15 : 17, weight: .semibold)).foregroundStyle(Hud.Ink.ink1).padding(.bottom, compact ? 10 : 7)
+            ForEach(events) { event in
+                Button { show(event) } label: {
+                    HStack(spacing: 12) {
+                        Text(event.isAllDay ? "All day" : Calendar.current.isDate(event.startDate, inSameDayAs: now) ? DesktopFormat.clock(event.startDate) : TodayText.dayAndTime(event, now: now))
+                            .monospacedDigit().frame(width: Calendar.current.isDate(event.startDate, inSameDayAs: now) ? 46 : 93, alignment: .leading)
+                        let hex = event.calendarColorHex?.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+                        Capsule().fill(Color(hud: UInt32(hex ?? "", radix: 16) ?? 0x86AAFF)).frame(width: 3, height: 17)
+                        Text(event.title).foregroundStyle(Hud.Ink.ink1).lineLimit(1)
+                        if event.responseStatus == .pending { HudIcon(.bell).foregroundStyle(Hud.Ink.signal) }
+                        Spacer(minLength: 2)
+                        if let venue = DesktopFormat.venue(event) ?? event.location ?? event.calendarTitle {
+                            HStack(spacing: 6) {
+                                HudIcon(event.meetingURL == nil ? .place : .video, size: 16)
+                                Text(venue).lineLimit(1).hud(.meta)
+                            }.fixedSize(horizontal: false, vertical: true).layoutPriority(-1)
+                        }
+                    }.font(.system(size: 14)).foregroundStyle(Hud.Ink.ink2).frame(height: compact ? 43 : 46)
+                }.buttonStyle(DriveRowStyle(selected: previewHover == AnyHashable(event.id))).driveRule(event.id != events.last?.id)
+                    .modifier(EventActions(event: event, join: event.meetingURL.map { url in { join(url) } }, onStartRecording: recording ? nil : record))
+            }
+        }
     }
 }
 
-// MARK: - Layout
-
-/// Today's vertical rhythm in visible gaps (measured from the gauge's and the ruler's ink,
-/// not their boxes). The 270° gauge is open at the bottom: its ink ends 15 % above its
-/// box. The ruler's box has 4.4 pt under its hour labels.
-enum TodayLayout {
-    /// Gauge ink → ruler ink: `Hud.Layout.block` (16).
-    static let heroToRuler: CGFloat = Hud.Layout.block - 104 * 0.15 - 1
-    /// Ruler labels → the first section label: `Hud.Layout.section` (28).
-    static let rulerToLabel: CGFloat = Hud.Layout.section - 4.4
-}
-
-// MARK: - Agenda
-
-/// The events split the way the surface shows them. The hero is the next timed event
-/// of today or tomorrow; what is further away is only named in "Later".
 struct TodayAgenda {
     let focus: Meeting?
     let today: [Meeting]
@@ -365,43 +489,13 @@ enum TodayText {
     }
 }
 
-/// One group of the timetable. It owns its hover slab, so hovering a row redraws the
-/// rows and not the hero's gauge and the ruler above them.
-private struct TodayEventGroup: View {
-    let title: String
-    let events: [Meeting]
-    let now: Date
-    let isFirst: Bool
-    let previewHover: AnyHashable?
-    let onOpenMeetingURL: (URL) -> Void
-    let onStartRecording: () -> Void
-
-    @State private var hovered: AnyHashable?
-    @Namespace private var glide
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HudListHeader(title, count: events.count, rows: .tile)
-            VStack(alignment: .leading, spacing: HudRowKind.tile.spacing) {
-                ForEach(events) { event in
-                    let join = event.meetingURL.map { url in { onOpenMeetingURL(url) } }
-                    TodayEventRow(event: event, now: now, isHovered: previewHover == AnyHashable(event.id), onJoin: join)
-                        .modifier(EventActions(event: event, join: join, onStartRecording: onStartRecording))
-                        .hudGlide(event.id, hovered: $hovered, in: glide, forced: previewHover)
-                        .hudTileOutset()
-                }
-            }
-        }
-    }
-}
-
 /// A click on an event does nothing: joining is the Join button that shows on hover.
 /// The context menu holds the rest.
 private struct EventActions: ViewModifier {
     @Environment(\.crenelActions) private var actions
     let event: Meeting
     let join: (() -> Void)?
-    let onStartRecording: () -> Void
+    let onStartRecording: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -414,8 +508,10 @@ private struct EventActions: ViewModifier {
                         NSPasteboard.general.setString(url.absoluteString, forType: .string)
                     }
                     Button("Open in Calendar") { actions.openInCalendar(event) }
-                    Divider()
-                    Button("Record now", action: onStartRecording)
+                    if let onStartRecording {
+                        Divider()
+                        Button("Record now", action: onStartRecording)
+                    }
                 } else {
                     Button("Open in Calendar") { actions.openInCalendar(event) }
                 }
@@ -427,157 +523,13 @@ private struct EventActions: ViewModifier {
                     Button("Join meeting", action: join)
                 }
                 Button("Open in Calendar") { actions.openInCalendar(event) }
-                Button("Record now", action: onStartRecording)
+                if let onStartRecording { Button("Record now", action: onStartRecording) }
             }
     }
 }
 
 /// The one Record on Today. It always ends the top row (the hero's, the empty state's or
 /// "Nothing else today"), with or without a meeting, and stays there when the console opens.
-private struct TodayRecordButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HudButtonLabel("Record", lamp: .red, key: "⌘R")
-        }
-        .buttonStyle(HudButtonStyle(kind: .secondary, size: .small))
-            .hudShortcut("r")
-            .accessibilityLabel("Record")
-    }
-}
-
-/// Join, shown only while its event is hovered. It keeps its place in the layout so
-/// nothing shifts when it appears.
-private struct TodayHoverJoin: View {
-    let shown: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HudButtonLabel("Join")
-        }
-        // The same key face as Record beside it, so the two read as one size.
-        .buttonStyle(HudButtonStyle(kind: .secondary, size: .small))
-            .opacity(shown ? 1 : 0)
-            .allowsHitTesting(shown)
-            .accessibilityHidden(!shown)
-            .accessibilityLabel("Join")
-            // Appears with the pointer, not after it.
-            .transaction { $0.animation = nil }
-    }
-}
-
-// MARK: - Hero
-
-/// The next event as one instrument. The gauge is the last hour before it, one tick
-/// per minute; while it runs, the share that is left.
-private struct TodayHero: View {
-    let event: Meeting
-    let now: Date
-    let ignite: Bool
-    /// nil while the console under the hero is open.
-    var onRecord: (() -> Void)?
-    var onJoin: (() -> Void)?
-    var forcedHover = false
-    @State private var isHovering = false
-
-    private var untilStart: TimeInterval { event.startDate.timeIntervalSince(now) }
-    private var isLive: Bool { untilStart <= 0 }
-    private var isUrgent: Bool { !isLive && untilStart <= 10 * 60 }
-    private var isNear: Bool { !isLive && untilStart <= 60 * 60 }
-    private var isToday: Bool { Calendar.current.isDate(event.startDate, inSameDayAs: now) }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Hud.Layout.edge) {
-            gauge
-                .opacity(isDimmed ? 0.55 : 1)
-            VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                Text(event.title).hudTrimmed(.hero).truncationMode(.tail)
-                HStack(spacing: 6) {
-                    Text(verbatim: timeWord).hudTrimmed(.meta, Hud.Ink.ink2)
-                    if let venue = event.venueWord, !venue.isEmpty {
-                        Text(verbatim: "·").hudTrimmed(.meta, Hud.Ink.ink4)
-                        Text(verbatim: venue).hudTrimmed(.meta, Hud.Ink.ink2)
-                    }
-                }
-                if let people = MeetingPeopleFormatter.short(event.attendees) {
-                    HStack(spacing: 6) {
-                        HudIcon(.people, size: 12).foregroundStyle(Hud.Ink.ink4).padding(.vertical, -2)
-                        Text(verbatim: people).hudTrimmed(.meta).truncationMode(.tail)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                if event.responseStatus == .pending {
-                    HStack(spacing: 6) {
-                        HudStatusShape(.warn).padding(.vertical, -2)
-                        Text("Invite").hudTrimmed(.meta, Hud.Ink.ink2)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .opacity(isDimmed ? 0.55 : 1)
-            HStack(spacing: 6) {
-                if let onJoin {
-                    TodayHoverJoin(shown: isHovering || forcedHover, action: onJoin)
-                }
-                if let onRecord {
-                    TodayRecordButton(action: onRecord)
-                }
-            }
-        }
-        // Gauge, text and Record on the content edge (the panel container sits 10 out).
-        .padding(.horizontal, Hud.Layout.rowPad)
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-    }
-
-    private var isDimmed: Bool { event.isSuggestion || event.responseStatus == .tentative }
-
-    @ViewBuilder
-    private var gauge: some View {
-        if isLive {
-            let length = max(60, event.endDate.timeIntervalSince(event.startDate))
-            let left = max(0, event.endDate.timeIntervalSince(now))
-            HudGauge(value: min(1, left / length), tint: Hud.Ink.signal, ignite: ignite) {
-                HudSegmentDigits("\(TodayText.minutes(left))", height: 24, cells: 2, color: Hud.Ink.signal)
-                Text("min left").hud(.micro, Hud.Ink.signal.opacity(0.7))
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(TodayText.minutes(left)) minutes left")
-        } else if isUrgent {
-            HudGauge(value: min(1, untilStart / 3_600), tint: Hud.Ink.signal, zones: HudGaugeZone.redline, ignite: ignite) {
-                HudSegmentDigits("\(TodayText.minutes(untilStart))", height: 24, cells: 2, color: Hud.Ink.signal)
-                Text("min").hud(.micro, Hud.Ink.signal.opacity(0.7))
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Starts in \(TodayText.minutes(untilStart)) minutes")
-        } else if isNear {
-            HudGauge(value: min(1, untilStart / 3_600), zones: HudGaugeZone.countdown, ignite: ignite) {
-                HudSegmentDigits("\(TodayText.minutes(untilStart))", height: 24, cells: 2)
-                Text("min").hud(.micro, Hud.Ink.ink3)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Starts in \(TodayText.minutes(untilStart)) minutes")
-        } else {
-            HudGauge(value: 0, ignite: ignite) {
-                HudSegmentDigits(HudFormat.clock(event.startDate), height: 17)
-                Text(verbatim: isToday ? TodayText.distance(untilStart) : TodayText.dayWord(event.startDate, now: now))
-                    .hud(.micro, Hud.Ink.ink3)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Starts at \(HudFormat.clock(event.startDate))")
-        }
-    }
-
-    /// One time only: the start, or "Until 11:00" while it runs.
-    private var timeWord: String {
-        if isLive { return "Until \(HudFormat.clock(event.endDate))" }
-        if isToday { return HudFormat.clock(event.startDate) }
-        return "\(HudFormat.day(event.startDate, now: now)) \(HudFormat.clock(event.startDate))"
-    }
-}
-
 // MARK: - Console
 
 /// What the console says and which of the call's two actions it offers.
@@ -601,150 +553,73 @@ struct TodayConsoleModel: Equatable {
     }
 }
 
-/// The console (`.console`): state on the left, Join ⌘J on the right. Record stays on the
-/// row above it.
-private struct TodayConsole: View {
-    let model: TodayConsoleModel
-    let onJoin: (() -> Void)?
+/// The notch's hero with nothing in it: a name, a sentence and, when something is
+/// missing, the one button that fixes it.
+private struct TodayBlankHero: View {
+    let state: TodayCalendarState
+    let onConnect: () -> Void
+    let fixes: TodayCalendarFixes
 
     var body: some View {
-        HudConsole {
-            switch model.note {
-            case .willAsk:
-                HudLamp(.teal)
-                Text("Crenel will ask to record when it starts")
-            case .notRecorded:
-                HudLamp(.off)
-                Text("Not being recorded")
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.system(size: 19, weight: .semibold)).tracking(-0.5).foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                if state == .waiting { HudStatusShape(.warn, loop: .blink) }
+                if state == .reading { HudBusy() }
+                Text(verbatim: sentence).hud(.label, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
             }
-        } buttons: {
-            if model.canJoin, let onJoin {
-                HudButton("Join", key: "⌘J", kind: .primary, size: .small, action: onJoin)
-                    .hudShortcut("j")
-                    .accessibilityLabel("Join")
+            if let fix {
+                HudButton(fix.0, glyph: fix.1, kind: .primary, action: fix.2).hudShortcut(.defaultAction).padding(.top, 10)
             }
         }
         .accessibilityElement(children: .contain)
     }
-}
 
-// MARK: - Row
-
-/// An event in the row language of Recordings: the day tile (with an amber lamp only for
-/// an invite waiting for an answer), the title, and when · where under it; the length at
-/// the trailing edge, which Join replaces while the row is hovered.
-private struct TodayEventRow: View {
-    let event: Meeting
-    let now: Date
-    var isHovered = false
-    var onJoin: (() -> Void)?
-
-    private var isToday: Bool {
-        Calendar.current.isDate(event.startDate, inSameDayAs: now) || event.startDate <= now
-    }
-    private var isDimmed: Bool { event.isSuggestion || event.responseStatus == .tentative }
-    private var isPending: Bool { event.responseStatus == .pending }
-    /// The row's own hover, so Join follows the pointer at once.
-    @State private var hovering = false
-    private var hovered: Bool { isHovered || hovering }
-    private var showsJoin: Bool { hovered && onJoin != nil }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: Hud.Row.gap) {
-            tile
-            VStack(alignment: .leading, spacing: Hud.Layout.pair) {
-                Text(event.title).hudTrimmed(.body).truncationMode(.tail)
-                metaLine
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let length {
-                Text(verbatim: length)
-                    .hudTrimmed(.meta, Hud.Ink.ink2)
-                    .fixedSize()
-                    .opacity(showsJoin ? 0 : 1)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .hudRow(.tile)
-        .contentShape(Rectangle())
-        .opacity(isDimmed ? 0.55 : 1)
-        .overlay(alignment: .trailing) {
-            // Over the row, not in it: the row keeps its height and nothing shifts.
-            if let onJoin {
-                TodayHoverJoin(shown: hovered, action: onJoin)
-                    .padding(.trailing, 6)
-            }
-        }
-        .onHover { hovering = $0 }
-    }
-
-    /// Today: just the start time (or "All day"). Other days: the date and weekday.
-    @ViewBuilder private var tile: some View {
-        let lamp: Hud.LampColor? = isPending ? .amber : nil
-        if isToday {
-            if event.isAllDay {
-                HudDateTile(allDay: now, lamp: lamp)
-            } else {
-                HudDateTile(time: event.startDate, lamp: lamp)
-            }
-        } else {
-            HudDateTile(date: event.isAllDay ? max(event.startDate, now) : event.startDate, caption: .weekday, lamp: lamp)
+    private var title: LocalizedStringKey {
+        switch state {
+        case .ready: "Nothing today"
+        case .failed: "Couldn’t read the calendar"
+        case .noCalendars: "No calendars on this Mac"
+        case .off, .connect, .waiting, .accessOff, .reading: "Today"
         }
     }
 
-    /// Today the tile already says when, so the line starts with the place.
-    @ViewBuilder private var metaLine: some View {
-        let parts = (isToday ? [] : [when]) + [place].compactMap { $0 }
-        if !parts.isEmpty || isPending {
-        HStack(spacing: 6) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                if index > 0 { Text(verbatim: "·").foregroundStyle(Hud.Ink.ink5) }
-                Text(verbatim: part).monospacedDigit()
-            }
-            if isPending {
-                if !parts.isEmpty { Text(verbatim: "·").foregroundStyle(Hud.Ink.ink5) }
-                HStack(spacing: 5) {
-                    HudStatusShape(.warn).scaleEffect(0.8)
-                    Text("Invite").foregroundStyle(Hud.Ink.signal)
-                }
-                .help("Invite, waiting for your answer")
-            }
-        }
-        .hud(.meta)
-        .lineLimit(1)
-        .hudTrim(.meta)
+    private var sentence: String {
+        switch state {
+        case .ready: String(localized: "The rest of the day is free.")
+        case .off, .connect, .accessOff: String(localized: "See your meetings and invitations here.")
+        case .waiting: String(localized: "macOS is asking for calendar access.")
+        case .reading: String(localized: "Reading your calendar…")
+        case .noCalendars: String(localized: "Add an account in Internet Accounts.")
+        case .failed(let last):
+            last.map { String(localized: "Showing what was there at \(HudFormat.clock($0)).") }
+                ?? String(localized: "Your recordings aren’t affected.")
         }
     }
 
-    /// "18:30", or "All day".
-    private var when: String {
-        event.isAllDay ? String(localized: "All day") : HudFormat.clock(event.startDate)
-    }
-
-    /// The call service or place for timed events; the calendar for all-day ones.
-    private var place: String? {
-        let word = event.isAllDay ? event.calendarTitle : event.venueWord
-        return word?.isEmpty == false ? word : nil
-    }
-
-    /// "45m", "1h 30m"; none for all-day events.
-    private var length: String? {
-        guard !event.isAllDay, event.endDate > event.startDate else { return nil }
-        return RecordingsFormat.length(event.endDate.timeIntervalSince(event.startDate))
+    private var fix: (LocalizedStringKey, HudGlyph, () -> Void)? {
+        switch state {
+        case .connect: ("Connect calendar", .calendar, onConnect)
+        case .accessOff: ("Open calendar settings", .calendar, fixes.openPrivacySettings)
+        case .off: ("Turn on calendar", .calendar, fixes.turnOn)
+        case .noCalendars: ("Open accounts", .link, fixes.openAccounts)
+        case .failed: ("Try again", .repeats, fixes.retry)
+        case .ready, .waiting, .reading: nil
+        }
     }
 }
 
-// MARK: - Empty states
 /// One instrument at rest, one sentence, one fix at the trailing edge.
 private struct TodayEmptyState: View {
     let state: TodayCalendarState
     let onConnect: () -> Void
     let fixes: TodayCalendarFixes
-    var onRecord: (() -> Void)?
+
 
     var body: some View {
         HStack(alignment: .center, spacing: Hud.Layout.edge) {
-            HudRestingGauge(status: gaugeStatus)
+
             VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                 Text(title).hudTrimmed(.title)
                 if let detail {
@@ -759,9 +634,7 @@ private struct TodayEmptyState: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             fix
-            if let onRecord {
-                TodayRecordButton(action: onRecord)
-            }
+
         }
         .padding(.horizontal, Hud.Layout.rowPad)
         .accessibilityElement(children: .contain)

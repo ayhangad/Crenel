@@ -1,4 +1,4 @@
-// The prototype's icon sprite (docs/design/crenel-prototype.html), verbatim.
+// The prototype's icon sprite (from the original Crenel prototype, removed; see git history), verbatim.
 export const SPRITE = `
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-calendar" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M4.25 3.25H11.75L13.25 4.75V11.75L11.75 13.25H4.25L2.75 11.75V4.75Z"/><path d="M2.75 6.75H13.25M5.25 1.75V3.25M10.75 1.75V3.25"/><rect x="9.25" y="9.25" width="2.25" height="2.25" fill="currentColor" stroke="none"/></symbol>

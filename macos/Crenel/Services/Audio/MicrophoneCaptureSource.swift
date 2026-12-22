@@ -2,9 +2,16 @@
 import CoreMedia
 import Foundation
 
-final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrophoneGateUpdating, RecordingInputControl {
+final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrophoneGateUpdating, RecordingInputControl,
+    MicrophoneSwitching, LiveAudioProviding {
     let frames = FramePulse()
     private var resumeAfter: TimeInterval = 0
+    /// Guarded by `microphoneGateLock`.
+    private var liveAudio: LiveAudioHandler?
+
+    func setLiveAudio(_ handler: LiveAudioHandler?) {
+        microphoneGateLock.withLock { liveAudio = handler }
+    }
 
     func setPaused(_ paused: Bool) {
         microphoneGateLock.withLock {
@@ -18,7 +25,8 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
     private let captureQueue = DispatchQueue(label: "gad.Crenel.audio.microphone")
     private let session = AVCaptureSession()
     private let output = AVCaptureAudioDataOutput()
-    private let selectedDeviceID: String?
+    /// Read and written on `captureQueue` once the session is prepared.
+    private var selectedDeviceID: String?
     private let notificationCenter: NotificationCenter
     private let microphoneGateLock = NSLock()
     private var microphoneGate: MeetingMicrophoneGate?
@@ -219,6 +227,27 @@ final class MicrophoneCaptureSource: NSObject, AudioCaptureSource, MeetingMicrop
         }
     }
 
+    func switchDevice(to deviceID: String?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            captureQueue.async { [self] in
+                let previous = selectedDeviceID
+                selectedDeviceID = deviceID
+                guard !isStopped, let device = resolvedDevice() else {
+                    selectedDeviceID = previous
+                    continuation.resume(returning: false)
+                    return
+                }
+                let changed = device.uniqueID == activeDeviceID || replaceInput(with: device)
+                if changed {
+                    onConnectionStateChange?(.ready)
+                } else {
+                    selectedDeviceID = previous
+                }
+                continuation.resume(returning: changed)
+            }
+        }
+    }
+
     private func handleConnectedDevice(id: String) {
         captureQueue.async { [weak self] in
             guard let self, !self.isStopped else { return }
@@ -276,11 +305,28 @@ extension MicrophoneCaptureSource: AVCaptureAudioDataOutputSampleBufferDelegate 
         from connection: AVCaptureConnection
     ) {
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        let gateState: MeetingMicrophoneState = microphoneGateLock.withLock {
-            guard resumeAfter == 0 || time > resumeAfter else { return .closed }
-            return microphoneGate?.state ?? .closed
+        let (gateState, liveAudio): (MeetingMicrophoneState, LiveAudioHandler?) = microphoneGateLock.withLock {
+            guard resumeAfter == 0 || time > resumeAfter else { return (.closed, nil) }
+            return (microphoneGate?.state ?? .closed, self.liveAudio)
         }
         writer?.append(sampleBuffer, microphoneGateState: gateState)
+        // Muted, paused and dictated words never reach the live lines either.
+        if gateState == .open, let liveAudio, let copy = Self.copy(sampleBuffer) {
+            liveAudio(.microphone, copy)
+        }
         onLevelChange?(gateState == .open ? AudioLevelMeter.normalizedLevel(from: sampleBuffer) : 0)
+    }
+
+    private static func copy(_ sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
+        guard let description = CMSampleBufferGetFormatDescription(sampleBuffer) else { return nil }
+        let format = AVAudioFormat(cmAudioFormatDescription: description)
+        let frames = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames))
+        else { return nil }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(
+            sampleBuffer, at: 0, frameCount: Int32(frames), into: buffer.mutableAudioBufferList
+        )
+        return status == noErr ? buffer : nil
     }
 }

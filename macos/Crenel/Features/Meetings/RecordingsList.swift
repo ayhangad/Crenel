@@ -32,10 +32,8 @@ struct RecentMeetingsList: View, Equatable {
     var forcedHover: UUID?
 
     @State private var hovered: AnyHashable?
-    @State private var appeared = false
     @StateObject private var playback = RecordingInlinePlayback()
     @Namespace private var glide
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         meetings: [StoredMeeting],
@@ -77,38 +75,17 @@ struct RecentMeetingsList: View, Equatable {
             if let recovery {
                 RecordingsRecoveryNotice(summary: recovery, onOpenRecovery: onOpenRecovery, onDismiss: onDismissRecovery)
                     .padding(.bottom, Hud.Layout.section)
-                    .hudStagger(0, shown: appeared, reduceMotion: reduceMotion)
             }
             if meetings.isEmpty {
                 emptyState
-                    .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
             } else {
-                let week = RecordingsWeek(meetings: weekMeetings ?? meetings, now: now)
-                if week.total > 0 {
-                    RecordingsWeekMeter(week: week)
-                        .padding(.horizontal, Hud.Layout.rowPad)
-                        .padding(.bottom, Hud.Layout.section)
-                        .hudStagger(1, shown: appeared, reduceMotion: reduceMotion)
-                }
-                let groups = RecordingsMonth.groups(meetings, now: now)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(groups) { group in
-                        HudListHeader(group.title, count: group.meetings.count, rows: .tile)
-
-                        VStack(alignment: .leading, spacing: RecordingRow.spacing) {
-                            ForEach(group.meetings) { meeting in
-                                row(meeting)
-                                    .hudGlide(meeting.id, hovered: $hovered, in: glide, forced: forcedHover.map(AnyHashable.init))
-                                    .hudTileOutset()
-                            }
-                        }
-                        .padding(.bottom, group.id == groups.last?.id ? 0 : HudRowKind.tile.sectionGap)
+                LazyVStack(spacing: 0) {
+                    ForEach(meetings) { meeting in
+                        row(meeting).driveRule(meeting.id != meetings.last?.id)
                     }
                 }
-                .hudStagger(2, shown: appeared, reduceMotion: reduceMotion)
             }
-        }
-        .onAppear { appeared = true }
+        }.padding(.horizontal, 10)
         .onDisappear { playback.stop() }
         .modifier(StopPlaybackWhenHidden(playback: playback))
     }
@@ -126,10 +103,10 @@ struct RecentMeetingsList: View, Equatable {
 
     private func row(_ meeting: StoredMeeting) -> some View {
         let attention = RecordingAttention(meeting)
-        return RecordingRow(meeting: meeting, forcedHover: forcedHover == meeting.id, playback: playback) {
+        return RecordingRow(meeting: meeting, now: now, forcedHover: forcedHover == meeting.id, playback: playback) {
             onOpen(meeting)
         }
-        .onTapGesture { onOpen(meeting) }
+
         .contextMenu {
             Button("Open meeting") { onOpen(meeting) }
             if meeting.processingStatus == .failed {

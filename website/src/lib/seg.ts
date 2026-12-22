@@ -1,4 +1,4 @@
-// Segment numerals (drawSeg in docs/design/crenel-prototype.html): a 10×18 cell, 2-unit
+// Segment numerals (drawSeg in the original Crenel prototype, removed; see git history): a 10×18 cell, 2-unit
 // strokes, hexagonal segments with a 0.55 gap, 7° italic, ghost "8" behind every digit.
 // Shared by the Astro component (static) and the live notch script (browser).
 const G = 0.55;

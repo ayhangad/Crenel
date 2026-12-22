@@ -31,6 +31,7 @@ final class SettingsGalleryTests: XCTestCase {
     private func fixture(_ category: SettingsCategory, state: AppState? = nil) -> Fixture {
         let state = state ?? AppState()
         state.updateDictationAvailability(.ready)
+        state.localModels = [.meetingLanguage: .ready, .liveLanguage: .ready, .dictationLanguage: .ready, .speakers: .ready]
         state.updateAccessibilityPermission(granted: true)
         state.updateTaskStorageStatus(.reminders(listTitle: "Crenel"))
         state.updateCalendarAccessState(.authorized)
@@ -74,6 +75,28 @@ final class SettingsGalleryTests: XCTestCase {
 
     func testGeneralPage() throws {
         try export(fixture(.general), "s-general")
+    }
+
+    /// The rows Drive v2 added, tall enough to see whole pages.
+    func testConnectionPages() async throws {
+        let library = MeetingLibrary(repository: FileMeetingRepository(rootURL: FileManager.default.temporaryDirectory.appending(path: "gallery-\(UUID())")))
+        let access = AgentAccess(library: library, port: UInt16.random(in: 50_000...59_000), tokens: GalleryKeys())
+        access.apply(true)
+        await access.settle()
+        defer { access.apply(false) }
+        var actions = CrenelActions(agentAccess: access)
+        actions.permissions.isGranted = { [.calendar, .microphone].contains($0) }
+        actions.permissions.isUnasked = { $0 != .accessibility }
+        let page = VStack(alignment: .leading) { SettingsCard { AgentAccessGroup(isOn: .constant(true)) } }
+            .padding(20).background(Hud.Layer.sheet).environment(\.crenelActions, actions).preferredColorScheme(.dark)
+        try render(page, folder: "settings", name: "s2-agent-on", size: CGSize(width: 700, height: 330))
+        for category in [SettingsCategory.general, .recording, .data, .dictation, .ai] {
+            var item = fixture(category)
+            item.preferences.agentAccess = true
+            item.preferences.notesFolder = NSHomeDirectory() + "/Notes/Meetings"
+            try render(view(item).environment(\.crenelActions, actions), folder: "settings", name: "s2-\(category.rawValue)",
+                       size: CGSize(width: Self.settingsSize.width, height: 1_250))
+        }
     }
 
     func testDictationPages() throws {
@@ -129,6 +152,10 @@ final class SettingsGalleryTests: XCTestCase {
         localVoice.preferences.agent.provider = .claudeCode
         localVoice.preferences.meetingProcessing.transcription = .onDevice
         try export(localVoice, "s-ai-voice-local")
+
+        let optional = fixture(.ai)
+        optional.state.localModels = [.meetingLanguage: .missing, .speakers: .downloading(0.4)]
+        try export(optional, "s-ai-voice-optional")
 
         var onDevice = fixture(.ai)
         onDevice.preferences.agent.provider = .onDevice
@@ -204,39 +231,6 @@ final class SettingsGalleryTests: XCTestCase {
         XCTAssertEqual(SettingsDataFolder(path: "", bytes: 0).readout.digits, "0")
     }
 
-    // MARK: Onboarding
-
-    func testOnboardingStates() throws {
-        let partly: [SetupCapability: SetupGrant] = [.calendar: .granted, .reminders: .granted, .microphone: .granted,
-                                                      .accessibility: .blocked]
-        try renderOnboarding(setup(partly), step: .welcome, name: "ob-welcome")
-        try renderOnboarding(setup(partly), step: .setup, name: "ob-setup")
-
-        // "Turn on all" with a prompt that never answers: the turning state.
-        let turning = SetupCoordinator(system: SetupSystem(
-            grant: { partly[$0] ?? .notAsked },
-            request: { _ in try? await Task.sleep(for: .seconds(30)) },
-            open: { _ in }
-        ))
-        let running = Task { await turning.requestAll() }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        XCTAssertTrue(turning.isRunningAll)
-        try renderOnboarding(turning, step: .setup, name: "ob-turning")
-        running.cancel()
-
-        let all = Dictionary(uniqueKeysWithValues: SetupCapability.allCases.map { ($0, SetupGrant.granted) })
-        try renderOnboarding(setup(all), step: .setup, name: "ob-done")
-    }
-
-    private func setup(_ grants: [SetupCapability: SetupGrant]) -> SetupCoordinator {
-        SetupCoordinator(system: SetupSystem(grant: { grants[$0] ?? .notAsked }, request: { _ in }, open: { _ in }))
-    }
-
-    private func renderOnboarding(_ setup: SetupCoordinator, step: OnboardingView.Step, name: String) throws {
-        let view = OnboardingView(setup: setup, onComplete: {}, initialStep: step).environmentObject(AppState())
-        try render(view, folder: "onboarding", name: name, size: OnboardingView.windowSize)
-    }
-
     // MARK: Rendering
 
     private func render(_ view: some View, folder: String, name: String, size: CGSize) throws {
@@ -261,4 +255,10 @@ final class SettingsGalleryTests: XCTestCase {
         try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: path)
     }
+}
+
+private actor GalleryKeys: APIKeyRepository {
+    func apiKey() async throws -> String? { "token" }
+    func saveAPIKey(_ apiKey: String) async throws {}
+    func deleteAPIKey() async throws {}
 }

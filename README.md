@@ -153,7 +153,7 @@ open Crenel.xcodeproj
 ```
 
 `macos/project.yml` is the single source of the Xcode project. The full developer guide
-(architecture, storage, the processing queue, tests and the release pipeline) is in
+(build, tests and the release pipeline) is in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 The repository is a monorepo:
@@ -161,7 +161,7 @@ The repository is a monorepo:
 | Folder | What's inside |
 |---|---|
 | `macos/` | The Mac app: project, sources, tests, scripts |
-| `docs/` | Design language, the clickable prototype, release notes |
+| `docs/` | Product, roadmap, design language, developer guide, release notes |
 | `promo/` | The Remotion source of the video above |
 | `website/` | The Astro site, with the release timeline built from `docs/releases` |
 

@@ -88,7 +88,7 @@ enum DictationFailure: Error, Equatable, Sendable {
         case .accessibilityPermissionMissing:
             return "Couldn’t insert text without Accessibility access. Copied to clipboard."
         case .speechAssetsMissing:
-            return "The on-device speech model for this language isn’t installed. Download started."
+            return "This language isn’t on this Mac yet. Download it to dictate."
         case .speechAssetsDownloading:
             return "Downloading the speech model. Try again when it finishes."
         case .unsupportedLocale(let localeIdentifier):

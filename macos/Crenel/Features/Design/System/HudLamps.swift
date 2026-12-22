@@ -247,7 +247,7 @@ struct HudCells: View {
                     .frame(maxWidth: flexible ? .infinity : nil)
             }
         }
-        .animation(.easeOut(duration: 0.25), value: states.map { "\($0)" })
+        .animation(Hud.Motion.touch, value: states.map { "\($0)" })
         .accessibilityHidden(true)
     }
 }
@@ -566,7 +566,7 @@ struct HudTelltale: View {
             if paren {
                 let scale = canvasSize.height / 16
                 context.stroke(HudGlyphArt.paren.applying(CGAffineTransform(scaleX: scale, y: scale)), with: .color(color),
-                               style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .square, lineJoin: .miter, miterLimit: 4))
+                               style: StrokeStyle(lineWidth: HudGlyphArt.lineWidth(at: canvasSize.height), lineCap: .square, lineJoin: .miter, miterLimit: 4))
             }
             var glyphContext = context
             glyphContext.translateBy(x: origin.x, y: origin.y)
@@ -600,7 +600,7 @@ struct HudTelltaleTile: View {
 
     var body: some View {
         let amber = color == .amber
-        HudIcon(glyph, size: size >= 18 ? 12 : 11, solid: true)
+        HudIcon(glyph, size: 12, solid: true)
             .foregroundStyle(.black)
             .hudSurface(color.color)
             .frame(width: size, height: size)
@@ -613,35 +613,44 @@ struct HudTelltaleTile: View {
 
 // MARK: - Task state mark
 
-/// Task state as a chamfered square whose fill level says the state — empty frame, amber
-/// half, red bar, dark full. Never a tick (`m-open`, `m-progress`, `m-blocked`, `m-done`).
+/// Task state as a ring with the icons' own line: empty, half full, a bar across, or a
+/// full disc with the tick cut out.
 struct HudStateMark: View {
     let state: TaskStatus
     var size: CGFloat = 16
 
-    private static let frame = HudSVGPath.path("M4.75 2.25H11.25L13.75 4.75V11.25L11.25 13.75H4.75L2.25 11.25V4.75Z")
-    private static let half = HudSVGPath.path("M8 5H10L11 6V10L10 11H8Z")
-    private static let full = HudSVGPath.path("M6 5H10L11 6V10L10 11H6L5 10V6Z")
-
     var body: some View {
-        Canvas { context, canvas in
-            let transform = CGAffineTransform(scaleX: canvas.width / 16, y: canvas.width / 16)
-            let color: Color = switch state {
-            case .open: Hud.Ink.ink3
-            case .inProgress: Hud.Ink.signal
-            case .blocked: Hud.Ink.live
-            case .completed: Hud.Ink.ink4
+        let tint: Color = switch state {
+        case .open: Hud.Ink.ink2
+        case .inProgress: Hud.Ink.signal
+        case .blocked: Hud.Ink.live
+        case .completed: Hud.Ink.ok
+        }
+        Canvas { context, box in
+            let line = HudGlyphArt.lineWidth(at: size)
+            let unit = box.width / 16
+            func draw(_ d: String, _ context: inout GraphicsContext) {
+                context.stroke(HudSVGPath.path(d).applying(CGAffineTransform(scaleX: unit, y: unit)), with: .color(tint),
+                               style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
             }
-            context.stroke(Self.frame.applying(transform), with: .color(color),
-                           style: StrokeStyle(lineWidth: 1.5 * canvas.width / 16, lineJoin: .miter, miterLimit: 4))
-            switch state {
-            case .open: break
-            case .inProgress: context.fill(Self.half.applying(transform), with: .color(color))
-            case .blocked: context.fill(HudSVGPath.rect(5, 7.25, 6, 1.5).applying(transform), with: .color(color))
-            case .completed: context.fill(Self.full.applying(transform), with: .color(color))
+            let disc = CGRect(origin: .zero, size: box).insetBy(dx: unit, dy: unit)
+            if state == .completed {
+                context.fill(Path(ellipseIn: disc), with: .color(tint))
+                context.blendMode = .destinationOut
+                draw("M4.9 8.2L7.1 10.4L11.2 5.8", &context)
+                return
+            }
+            context.stroke(Path(ellipseIn: disc.insetBy(dx: line / 2, dy: line / 2)), with: .color(tint), lineWidth: line)
+            if state == .inProgress {
+                var half = Path()
+                half.addArc(center: CGPoint(x: 8 * unit, y: 8 * unit), radius: 4 * unit, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                half.closeSubpath()
+                context.fill(half, with: .color(tint))
+            } else if state == .blocked {
+                draw("M5.4 8H10.6", &context)
             }
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        .frame(width: size, height: size).accessibilityHidden(true)
     }
+
 }

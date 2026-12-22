@@ -1,5 +1,5 @@
 // React ports of the instruments the prototype engine draws from data attributes
-// (docs/design/crenel-prototype.html: drawSeg, drawGauge, drawRamp, drawRuler, the
+// (original Crenel prototype, removed; see git history: drawSeg, drawGauge, drawRamp, drawRuler, the
 // telltales, VU meters, ladder, chart recorder) plus the dot orb from CrenelShaders.metal.
 // Everything is a pure function of the frame, so renders are deterministic.
 import React from 'react';
