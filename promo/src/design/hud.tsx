@@ -39,13 +39,13 @@ export const FireLamp: React.FC<{ on: string; at: number; dot?: boolean } & Cls>
 };
 
 // ── Segment numerals (drawSeg).
-const SEGS = (() => {
+export const SEGS = (() => {
   const g = 0.55;
   const H = (x1: number, x2: number, y: number) => `${x1},${y} ${x1 + 1},${y - 1} ${x2 - 1},${y - 1} ${x2},${y} ${x2 - 1},${y + 1} ${x1 + 1},${y + 1}`;
   const V = (x: number, y1: number, y2: number) => `${x},${y1} ${x + 1},${y1 + 1} ${x + 1},${y2 - 1} ${x},${y2} ${x - 1},${y2 - 1} ${x - 1},${y1 + 1}`;
   return { a: H(1 + g, 9 - g, 1), b: V(9, 1 + g, 9 - g), c: V(9, 9 + g, 17 - g), d: H(1 + g, 9 - g, 17), e: V(1, 9 + g, 17 - g), f: V(1, 1 + g, 9 - g), g: H(1 + g, 9 - g, 9) } as Record<string, string>;
 })();
-const SEGMAP: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
+export const SEGMAP: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
 
 export const Seg: React.FC<{ text: string; h?: number; cells?: number } & Cls> = ({ text, h = 14, cells = 0, className = '', style }) => {
   if (cells && text.length < cells) text = ' '.repeat(cells - text.length) + text;

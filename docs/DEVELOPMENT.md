@@ -197,11 +197,43 @@ Klavye testleri: `npm run test:keyboard`. Ayrıntı: [`../website/README.md`](..
 
 ## Tanıtım videosu
 
+X için hazırlanan sessiz tasarım döngüsünü `promo/` içinde Node 24 ve FFmpeg ile üret.
+
 ```sh
-cd promo
-npm install
-npm run studio   # Remotion Studio
-npm run render   # MP4, GIF ve poster
+npm ci
+npm run render:loop       # out/crenel-redesign.mp4
+npm run render:blueprint  # out/crenel-blueprint.mp4
 ```
 
-Çıktılar `promo/out/` altına yazılır. README'deki görseller `docs/media/` altındadır.
+`src/DesignLoop.tsx`, 1.8.1 sürümündeki `website/public/media/panel-today.webp` ile yeni Mac galerisindeki `next/today.png` üst şeridini ve `today/o-today.png` takvimini kullanır. Açık çentiğin görselleri `public/loop/`, kompakt hali `public/redesign/c-meeting-later.webp` altındadır. İmleç ve sürüm seçici videoya aittir. Çentik kapalıyken ilk sürüme dönülür.
+
+Studio'da önizlemek için `DesignLoop` kompozisyonunu aç. `src/DesignLoop.tsx` içinde `tabsAt`, `cardAt`, `todayAt` ve `upcomingAt` her bölümün başlangıç karesini belirler. Sekmeler ve kart değişirken alttaki takvim sabit kalır. Davet ve sonraki günler ayrı adımlarda güncellenir.
+
+`src/LoopElements.tsx` sekmeleri ve `TodaySurface.swift` içindeki kompakt `DriveDial` ölçüleriyle yeni kadranı çizer. Uygulama, toplantıya en fazla 60 dakika kaldığında bu kadranı gösterir. Videoda `meetingMinutes` değeri 33'tür. İki kadran, zaman cetvelindeki 13.57 işareti ve kapalı çentik bu değeri paylaşır. Rakamların segmentleri `src/design/hud.tsx` dosyasından gelir. `src/LoopAgenda.tsx` etkinlik başlığı, saat ve konum için ayrı geçişler kullanır.
+
+`scripts/render-loop.sh`, hareket bulanıklığı için `DesignLoopShutter` kompozisyonundan kare başına dört örnek alır. FFmpeg bu örnekleri harmanladıktan sonra 1320 × 1500 çözünürlükte, 60 fps hızında 9,5 saniyelik sessiz MP4 üretir.
+
+`src/Blueprint.tsx` aynı görselleri altı katman halinde ayırır. Ölçü çizgileri çentiğin nokta cinsinden boyutlarını izler. Çıktı 1200 × 1200, 60 fps ve 350 karedir.
+
+Masaüstü döngüsü için `promo/` içinde [storyboard-animation](https://github.com/moguzbulbul/storyboard-animation/tree/35bbaa64f59e5809326998386d0b0b8fecdf6480) paketinin dizinini `SKILL_DIR` olarak ayarla. Python 3 ortamında paketin `requirements.txt` bağımlılıklarını yükle. Araçlar mevcut dosyaların üzerine yazmaz. Her çalıştırmada yeni çıktı adları seç.
+
+```sh
+mkdir -p out
+python3 "$SKILL_DIR/scripts/motion.py" scripts/storyboard_scene.py out/crenel-storyboard.mp4 --seconds 6 --width 1600 --height 1200 --fps 60 --crf 15
+python3 "$SKILL_DIR/scripts/audit.py" out/crenel-storyboard.mp4 out/storyboard-proof.jpg --times 0 1.2 2.05 2.18 2.4 3.34 4.5 5.8 6
+```
+
+Ayrı 34 saniyelik sürüm videosu için Node 24, FFmpeg ve Playwright Chromium kullanılır. İşlemler depo kökünden başlar.
+
+```sh
+(cd website && npm ci && npx playwright install chromium)
+cd promo
+npm ci
+npm run render:update   # out/crenel-redesigned.mp4 ve out/crenel-redesigned.png
+```
+
+Remotion Studio’da düzenlemek için ilk çalıştırmada `npm run prepare:update`, ardından `npm run studio` çalıştır ve `CrenelUpdate` kompozisyonunu seç. Sahne geçişleri `src/update/timing.ts`, başlıklar ve masaüstü `Film.tsx`, çentik içeriği `Panel.tsx` içindedir. Film 30 fps, 1920 × 1080 ve 34 saniyedir. FFmpeg proje müziğini son aşamada ekler.
+
+`promo/public/redesign/` altında Mac uygulamasının örnek verilerle alınmış ekranları bulunur. Bunlar `macos/artifacts/ui-audit/` içindeki `next`, `notch-shell` ve `desktop` galerilerinden aynı adla kayıpsız WebP’ye çevrilmiştir. Filmdeki bazı örnek metinler ve sayaçlar ayrıca canlandırılır. Önceki arayüz için özgün `TodayPanel`, `MeetingEars` ve `desktop-today.png` kullanılır.
+
+`prepare:update`, sitenin duvar kâğıdını ve kayıt panelini, `crenel-next.html` içindeki sayacı ve sitenin WebGL ışıklarını `promo/public/update/` altına hazırlar. Bu klasör yeniden üretilebilir. Eski tanıtım filmi, GIF ve poster için `npm run render` kullanılabilir. README'deki görseller `docs/media/` altındadır.

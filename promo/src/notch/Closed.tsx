@@ -33,10 +33,10 @@ const Scanner: React.FC<{ at: number }> = ({ at }) => {
 };
 
 // ── 1 · Next meeting, 8 minutes out: amber, with the bottom edge as a fuse.
-export const MeetingEars: React.FC = () => (
+export const MeetingEars: React.FC<{ minutes?: number }> = ({minutes = 8}) => (
   <Ears w={W_MEETING}
     l={<><Telltale name="video" st="a" /><span className="ear-t text-ink-1">Design review</span></>}
-    r={<span className="flex items-baseline text-signal"><Seg text="8" cells={2} h={13} /><span className="unit !text-signal/70">min</span></span>} />
+    r={<span className="flex items-baseline text-signal"><Seg text={String(minutes)} cells={2} h={13} /><span className="unit !text-signal/70">min</span></span>} />
 );
 
 // ── 3 · Dictation.

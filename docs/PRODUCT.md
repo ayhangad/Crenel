@@ -174,6 +174,10 @@ Ana sayfada [Drive v2 prototipinden](design/crenel-next.html) alınan örnek ver
 
 Gizlilik bölümünde yerel depolamayı ışıklı disk, kayıt kontrollerini kırmızı düğme, isteğe bağlı sağlayıcıları bağlantı noktaları simgeler. Sık sorulan sorular yumuşak geçişle açılıp kapanır. “Hareketi Azalt” açıkken yanıtlar anında gösterilir ve gizlenir. GitHub depo bağlantıları yeni sekmede açılır.
 
+## Crenel Redesigned
+
+Sürüm karşılaştırması 9,5 saniyelik sessiz bir döngüdür. İmleç yalnızca videoda yer alan seçicide 1.8.1’den 1.9.1’e geçer. Önce Today sekmesinin alt çizgisi genişler ve sekme simgeleri çizilir. Her iki sürümde de 14.30 toplantısına 33 dakika vardır. Soldaki eski kadranda başlayan ışık zaman cetvelini ve kartın kenarını izler. Sağdaki yeni kadranın çizgileri ve rakamları sırayla yanar. Takvimde yanıt bekleyen Partner call daveti öne çıkar. Diğer etkinliklerin saatleri ve konumları yeni sütunlarına yerleşir. Son olarak Dictate ve Record düğmeleriyle Upcoming bölümü yerleşir. İmleç Join’e bastığında çentik daralır ve döngü yeniden başlar. [Üretim adımları](DEVELOPMENT.md#tanıtım-videosu) geliştirme belgesindedir.
+
 ## Crenel Pocket
 
 Crenel Pocket, iPhone için ayrı ve kapalı kaynak bir uygulamadır. Transkripsiyon odaklıdır, abonelikle çalışır ve kendi sunucusunu kullanır. Mac uygulamasıyla senkron yoktur, kod paylaşmaz. Bu repoda Pocket geliştirilmez. Yalnız web sitesinde Pocket sayfası yer alabilir.

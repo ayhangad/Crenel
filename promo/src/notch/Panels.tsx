@@ -16,7 +16,7 @@ const Stagger: React.FC<{ at: number; i: number; children: React.ReactNode; clas
 const TABS = ['Today', 'Recordings', 'Tasks'];
 
 /** The camera band (mark, tools) and the tab row with its sliding lamp. */
-const Band: React.FC<{ tab: number; from?: number; at?: number }> = ({ tab, from = tab, at = 0 }) => {
+export const Band: React.FC<{ tab: number; from?: number; at?: number }> = ({ tab, from = tab, at = 0 }) => {
   const f = useF();
   const refs = useRef<(HTMLSpanElement | null)[]>([]);
   const [pos, setPos] = useState<{ x: number; w: number }[] | null>(null);
@@ -65,7 +65,7 @@ const Row: React.FC<{ time: string; icon: string; title: string; meta: string; e
   </div>
 );
 
-export const TodayPanel: React.FC = () => {
+export const TodayPanel: React.FC<{ minutes?: number }> = ({minutes = 8}) => {
   const f = useF(), at = T.open1;
   return (
     <Panel>
@@ -74,8 +74,8 @@ export const TodayPanel: React.FC = () => {
         <Stagger at={at} i={0}>
           <div className="hero">
             <div className="gauge-box bleed text-signal">
-              <Gauge id="g-today" v={ignite(f, at + 6, 0.133)} zones="0-2:r" className="text-signal" />
-              <div className="gauge-c"><Seg text="8" cells={2} h={24} className="text-signal" /><span className="t-micro !text-signal/70">min</span></div>
+              <Gauge id="g-today" v={ignite(f, at + 6, minutes / 60)} zones="0-2:r" className="text-signal" />
+              <div className="gauge-c"><Seg text={String(minutes)} cells={2} h={24} className="text-signal" /><span className="t-micro !text-signal/70">min</span></div>
             </div>
             <div className="flex-1 min-w-0 flex flex-col gap-1.5">
               <span className="t-hero truncate">Design review</span>
