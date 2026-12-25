@@ -3587,7 +3587,7 @@ function endPause(){if(rec?.pauses.length)rec.pauses.at(-1).seconds=Math.max(1,M
 function progressView(){return '<div class="stack" style="padding:12px 0"><h3>'+esc(notes[0].name)+'</h3><div class="row steps">'+['Ses kaydediliyor','Metne çevriliyor','Notlar yazılıyor'].map((s,i)=>'<span class="grow '+(i<=readyPhase?'amber':'muted')+'">'+s+'</span>').join('')+'</div><small>'+(readyPhase?'Ses bu Mac’te saklandı.':'Kayıt saklanıyor…')+'</small></div>'}
 
 let clockMin=588,joined=false,callIndex=0,collapseDelay
-let page='Today',selected=0,tab='Notes',expanded=false,rec=null,processed=false,voice='',draft='',dictText='',q='',pos=0,playing=false,speed=1,light=false,settings='General',words=['Crenel','Ayhan','Karaköy'],preferences={Calendar:true,'Voice commands':true,Work:true,Personal:true,Family:true,Reminders:true,Dictation:true,'Meeting reminders':true,'Clean up dictation':true,'Follow meeting mute':true,'Keep audio':true,'Launch at login':true,'Meeting screenshots':true},values={'Writing and commands':'Claude Code',Model:'Sonnet'}
+let page='Today',selected=0,tab='Notes',expanded=false,rec=null,processed=false,voice='',draft='',dictText='',q='',pos=0,playing=false,speed=1,light=false,settings='General',words=['Crenel','Alex','Karaköy'],preferences={Calendar:true,'Voice commands':true,Work:true,Personal:true,Family:true,Reminders:true,Dictation:true,'Meeting reminders':true,'Clean up dictation':true,'Follow meeting mute':true,'Keep audio':true,'Launch at login':true,'Meeting screenshots':true},values={'Writing and commands':'Claude Code',Model:'Sonnet'}
 seed()
 const on=k=>!!preferences[k]
 const segments=(opts,cur,cmd)=>'<div class="segs">'+opts.map(v=>btn(cmd+':'+v,v,cur===v?'sel':'')).join('')+'</div>'

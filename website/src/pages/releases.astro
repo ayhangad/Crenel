@@ -4,10 +4,9 @@ import Base from '../layouts/Base.astro';
 import Seg from '../components/Seg.astro';
 import Lamp from '../components/Lamp.astro';
 import Icon from '../components/Icon.astro';
-import XLogo from '../components/XLogo.astro';
 import { getReleases, formatDate } from '../lib/releases';
 import { releasesGraph } from '../lib/schema';
-import { REPO, X_HANDLE, X_URL, releaseUrl } from '../lib/site';
+import { EMAIL, REPO, releaseUrl } from '../lib/site';
 
 // Each note starts with its own h1; on this page it is one section of many.
 const releases = (await getReleases()).map((r) => ({ ...r, html: r.entry.rendered!.html.replace(/<(\/?)h([1-5])/g, (_, end, level) => `<${end}h${Number(level) + 1}`) }));
@@ -50,7 +49,7 @@ const description = `What’s new in every version of Crenel, the MacBook notch 
             </div>
           </article>
         ))}
-        <p class="rel-foot reveal">Something broken or missing? Tell me on X, <a href={X_URL}><XLogo size={13} />{X_HANDLE}</a>, or <a href={`${REPO}/issues`}>open an issue</a>.</p>
+        <p class="rel-foot reveal">Something broken or missing? Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or <a href={`${REPO}/issues`}>open an issue</a>.</p>
       </div>
     </section>
   </main>

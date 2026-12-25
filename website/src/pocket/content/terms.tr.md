@@ -1,7 +1,7 @@
 # Crenel Pocket kullanım koşulları
 
 Yürürlük tarihi · {{effectiveDate}}  
-Hizmeti sunan · {{operator}}
+İletişim · {{operator}}
 
 Uygulamanın lisansı [Apple Standart Son Kullanıcı Lisans Sözleşmesi](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) kapsamındadır. Bu sayfa Pocket hizmetini ve kullanım sınırlarını açıklar. Tüketici olarak kanuni hakların saklıdır.
 

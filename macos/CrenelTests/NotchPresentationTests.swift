@@ -288,7 +288,7 @@ final class NotchPresentationTests: XCTestCase {
                         segments: [
                             TranscriptSegment(
                                 speakerID: "speaker_0",
-                                speakerName: "Ayhan",
+                                speakerName: "Alex",
                                 startTime: 12,
                                 endTime: 24,
                                 text: "Tüm yüzeyler ortak Figma token sistemini kullanacak."

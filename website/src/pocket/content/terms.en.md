@@ -1,7 +1,7 @@
 # Crenel Pocket terms of use
 
 Effective date · {{effectiveDate}}  
-Service provider · {{operator}}
+Contact · {{operator}}
 
 The [Apple Standard End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) governs the app license. This page explains the Pocket service and its limits. Your statutory consumer rights remain unaffected.
 

@@ -2,7 +2,7 @@
 //  CrenelApp.swift
 //  Crenel
 //
-//  Created by Aykhan Gadirli on 14.07.26.
+//  Created on 14.07.26.
 //
 
 import SwiftUI

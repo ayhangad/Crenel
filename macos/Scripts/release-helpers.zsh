@@ -74,10 +74,7 @@ prune_earlier_release_assets() {
 # release is public. Configure CRENEL_DOKPLOY_URL, CRENEL_DOKPLOY_API_KEY, and
 # CRENEL_DOKPLOY_APP_ID via environment variables or a local env file
 # (CRENEL_RELEASE_ENV, default ~/.config/crenel/release.env; falls back to
-# ~/.config/dokploy/.env matched by CRENEL_DOKPLOY_HOST). Without overrides, the
-# host.gad.works instance and the Crenel website app are used.
-crenel_default_dokploy_host="host.gad.works"
-crenel_default_dokploy_app_id="GaZUfqz9xrA_0kQ06yb1z"
+# ~/.config/dokploy/.env matched by CRENEL_DOKPLOY_HOST).
 
 dokploy_config() {
     local url="${CRENEL_DOKPLOY_URL:-}" key="${CRENEL_DOKPLOY_API_KEY:-}" app_id="${CRENEL_DOKPLOY_APP_ID:-}" host="${CRENEL_DOKPLOY_HOST:-}"
@@ -96,17 +93,13 @@ dokploy_config() {
         done < "${release_env}"
     fi
 
-    # Defaults for the live site: the Dokploy instance on host.gad.works and its app.
-    [[ -z "${host}" ]] && host="${crenel_default_dokploy_host}"
-    [[ -z "${app_id}" ]] && app_id="${crenel_default_dokploy_app_id}"
-
-    if [[ ( -z "${url}" || -z "${key}" ) && -f "${dokploy_env}" ]]; then
+    if [[ -n "${host}" && ( -z "${url}" || -z "${key}" ) && -f "${dokploy_env}" ]]; then
         local matched_url="" matched_key=""
         while IFS= read -r line; do
             case "${line}" in
                 DOKPLOY_URL=*) candidate="${line#DOKPLOY_URL=}" ;;
                 DOKPLOY_API_KEY=*)
-                    if [[ -z "${host}" || "${candidate}" == *"${host}"* ]]; then
+                    if [[ "${candidate}" == *"${host}"* ]]; then
                         matched_url="${candidate}"
                         matched_key="${line#DOKPLOY_API_KEY=}"
                     fi

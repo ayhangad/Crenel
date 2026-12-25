@@ -1,7 +1,7 @@
 # Nutzungsbedingungen für Crenel Pocket
 
 Gültig ab · {{effectiveDate}}  
-Anbieter · {{operator}}
+Kontakt · {{operator}}
 
 Für die App gilt die [Standard-Lizenzvereinbarung von Apple](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/). Hier erklären wir den Dienst und seine Nutzungsgrenzen. Deine gesetzlichen Verbraucherrechte bleiben unberührt.
 

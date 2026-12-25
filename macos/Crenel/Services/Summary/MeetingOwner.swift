@@ -5,7 +5,7 @@ import Foundation
 /// identification is done; ownership comes from what the transcript already knows — the
 /// on-device microphone track ("You"), names the user gave speakers, and the account name.
 struct MeetingOwner: Equatable, Sendable {
-    /// Lower-cased names that refer to the owner ("ayhan", "ayhan gad", "you", …).
+    /// Lower-cased names that refer to the owner ("alex", "alex kaya", "you", …).
     var names: [String]
     /// Transcript speaker IDs that are the owner (the local microphone track).
     var speakerIDs: [String]
@@ -27,7 +27,7 @@ struct MeetingOwner: Equatable, Sendable {
         return MeetingOwner(names: [trimmed, first])
     }
 
-    /// The account name to show the model ("Ayhan Gad"), without the generic self references.
+    /// The account name to show the model ("Alex Kaya"), without the generic self references.
     var displayName: String? {
         names.first { !Self.selfReferences.contains($0) }?
             .split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")

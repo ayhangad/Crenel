@@ -2,7 +2,7 @@
 
 Yürürlük tarihi · {{effectiveDate}}
 
-Bu metin iPhone için Pocket uygulamasını ve Pocket destek sayfalarını kapsar. Veri sorumlusu ve iletişim bilgileri · {{operator}}
+Bu metin iPhone için Pocket uygulamasını ve Pocket destek sayfalarını kapsar. İletişim · {{operator}}
 
 ## Telefonunda neler kalır?
 

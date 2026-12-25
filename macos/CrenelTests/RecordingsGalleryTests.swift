@@ -232,11 +232,11 @@ final class RecordingsGalleryTests: XCTestCase {
 
     private var transcript: Transcript {
         Transcript(text: "", languageCode: "en", segments: [
-            TranscriptSegment(speakerID: "speaker_0", speakerName: "Ayhan", startTime: 12, endTime: 31,
+            TranscriptSegment(speakerID: "speaker_0", speakerName: "Alex", startTime: 12, endTime: 31,
                               text: "Let’s start with the notch. I want the closed state to be readable in one glance."),
             TranscriptSegment(speakerID: "speaker_1", speakerName: "Deniz", startTime: 31, endTime: 47,
                               text: "Agreed. Two ears, one value each side, nothing else."),
-            TranscriptSegment(speakerID: "speaker_0", speakerName: "Ayhan", startTime: 48, endTime: 52,
+            TranscriptSegment(speakerID: "speaker_0", speakerName: "Alex", startTime: 48, endTime: 52,
                               text: "And the open panel should never jump when I hover a row."),
             TranscriptSegment(speakerID: "speaker_2", speakerName: "Ece", startTime: 52, endTime: 60, text: "Works for me.")
         ])

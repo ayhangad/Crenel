@@ -2,7 +2,7 @@
 
 Gültig ab · {{effectiveDate}}
 
-Diese Erklärung gilt für Pocket auf dem iPhone und die zugehörigen Supportseiten. Verantwortlicher und Kontaktdaten · {{operator}}
+Diese Erklärung gilt für Pocket auf dem iPhone und die zugehörigen Supportseiten. Kontakt · {{operator}}
 
 ## Was bleibt auf dem iPhone?
 

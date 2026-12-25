@@ -148,7 +148,7 @@ struct DesktopDictationPage: View {
             }
             if addingWord {
                 HStack(spacing: 6) {
-                    TextField("", text: $newTerm, prompt: Text(verbatim: "Crenel, SwiftUI, Ayhan").foregroundStyle(Hud.Ink.ink3))
+                    TextField("", text: $newTerm, prompt: Text(verbatim: "Crenel, SwiftUI").foregroundStyle(Hud.Ink.ink3))
                         .textFieldStyle(.plain)
                         .hud(.body)
                         .focused($termFocused)

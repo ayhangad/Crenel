@@ -2,7 +2,7 @@
 
 Effective date · {{effectiveDate}}
 
-This policy covers Pocket for iPhone and its support pages. Data controller and contact details · {{operator}}
+This policy covers Pocket for iPhone and its support pages. Contact · {{operator}}
 
 ## What stays on your phone?
 

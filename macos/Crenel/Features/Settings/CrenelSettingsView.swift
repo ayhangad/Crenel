@@ -127,7 +127,7 @@ struct DictationSettingsView: View {
                 }
                 if showsWords {
                     SettingsFieldRow {
-                        HudTextField(text: $newTerm, prompt: "Crenel, SwiftUI, Ayhan", onSubmit: addTerm)
+                        HudTextField(text: $newTerm, prompt: "Crenel, SwiftUI", onSubmit: addTerm)
                             .accessibilityLabel("New dictionary term")
                         HudButton("Add", glyph: .plus, action: addTerm)
                             .disabled(newTerm.trimmingCharacters(in: .whitespaces).isEmpty)

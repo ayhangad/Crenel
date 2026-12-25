@@ -1,10 +1,9 @@
 ---
 // The footer of every page. Without props it is the Mac site's; the Pocket pages pass their own.
 import { appIcon } from '../lib/brandAssets';
-import XLogo from './XLogo.astro';
 import { pocketPublished } from '../pocket/pocket';
-import { EMAIL, LATEST_DMG, REPO, X_HANDLE, X_URL } from '../lib/site';
-type Link = { text: string; href: string; x?: boolean; current?: boolean };
+import { EMAIL, LATEST_DMG, REPO } from '../lib/site';
+type Link = { text: string; href: string; current?: boolean };
 interface Props { brand?: string; home?: string; about?: string; label?: string; note?: string; columns?: { head: string; links: Link[] }[] }
 const {
   brand = 'Crenel', home = '/', about = 'A free, open-source assistant for your Mac.', label = 'Footer', note = 'Made for the notch, on a Mac.',
@@ -14,7 +13,7 @@ const {
       ...(pocketPublished ? [{ text: 'Crenel Pocket', href: '/pocket' }] : []),
     ] },
     { head: 'Open source', links: [{ text: 'GitHub', href: REPO }, { text: 'Report a bug', href: `${REPO}/issues` }, { text: 'MIT license', href: `${REPO}/blob/main/LICENSE` }] },
-    { head: 'Contact', links: [{ text: EMAIL, href: `mailto:${EMAIL}` }, { text: X_HANDLE, href: X_URL, x: true }] },
+    { head: 'Contact', links: [{ text: EMAIL, href: `mailto:${EMAIL}` }] },
   ],
 } = Astro.props as Props;
 ---
@@ -29,11 +28,11 @@ const {
         {columns.map(({ head, links }) => (
           <div>
             <span class="head">{head}</span>
-            {links.map(({ text, href, x, current }) => <a href={href} class:list={{ x }} aria-current={current ? 'page' : undefined}>{x && <XLogo size={14} />}{text}</a>)}
+            {links.map(({ text, href, current }) => <a href={href} aria-current={current ? 'page' : undefined}>{text}</a>)}
           </div>
         ))}
       </nav>
     </div>
-    <div class="bottom"><span>© {new Date().getFullYear()} Ayhan Gad</span><span>{note}</span></div>
+    <div class="bottom"><span>© {new Date().getFullYear()} Crenel</span><span>{note}</span></div>
   </div>
 </footer>

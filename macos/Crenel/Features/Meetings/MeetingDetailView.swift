@@ -859,7 +859,7 @@ private struct NotchScreenshot: View {
         segments: [
             TranscriptSegment(
                 speakerID: "speaker_0",
-                speakerName: "Ayhan",
+                speakerName: "Alex",
                 startTime: 12,
                 endTime: 29,
                 text: "Let’s use the meeting detail inside the notch as the main results surface."

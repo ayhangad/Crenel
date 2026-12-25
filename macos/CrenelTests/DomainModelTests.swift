@@ -34,7 +34,7 @@ final class DomainModelTests: XCTestCase {
             segments: [
                 TranscriptSegment(
                     speakerID: "speaker_0",
-                    speakerName: "Ayhan",
+                    speakerName: "Alex",
                     startTime: 0,
                     endTime: 1.2,
                     text: "Merhaba."

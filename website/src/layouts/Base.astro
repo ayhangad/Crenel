@@ -60,7 +60,6 @@ const og = Astro.site ? new URL(image.path, Astro.site).href : image.path;
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content={image.alt} />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:creator" content="@ayhangad" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={og} />
@@ -68,7 +67,7 @@ const og = Astro.site ? new URL(image.path, Astro.site).href : image.path;
     <slot name="head" />
   </head>
   <body class={bodyClass}>
-    <!-- Cloudflare would otherwise hide the email address from visitors without JavaScript. -->
+    <!-- Keeps the email address readable without JavaScript. -->
     <!--email_off-->
     <a href="#main" class="skip-link">{skip}</a>
     <Sprite />

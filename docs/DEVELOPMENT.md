@@ -191,7 +191,7 @@ npm run dev      # yerel geliştirme
 npm run build    # üretim derlemesi
 ```
 
-Site crenel.ayhan.fyi adresinde, Dokploy (host.gad.works) üzerinde çalışır. `main`'e her
+Site crenel.ayhan.fyi adresinde, Dokploy üzerinde çalışır. `main`'e her
 push otomatik dağıtılır. Sürüm zaman çizelgesi `docs/releases` dosyalarından üretilir.
 Testler: `npm test`. Pocket sayfalarını yerelde görmek için `npm run preview:pocket`. Ayrıntı: [`../website/README.md`](../website/README.md).
 

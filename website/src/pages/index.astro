@@ -12,7 +12,7 @@ import GitHubLogo from '../components/GitHubLogo.astro';
 import Icon from '../components/Icon.astro';
 import Lamp from '../components/Lamp.astro';
 import LightGuides from '../components/LightGuides.astro';
-import { EMAIL, LATEST_DMG, REPO, REQUIREMENTS, X_HANDLE, X_URL } from '../lib/site';
+import { EMAIL, LATEST_DMG, REPO, REQUIREMENTS } from '../lib/site';
 import LivePhone from '../components/pocket/LivePhone.astro';
 import PocketBridge from '../components/pocket/PocketBridge.astro';
 import { pocketPublished } from '../pocket/pocket';
@@ -100,7 +100,7 @@ const graph = macGraph(current);
     ]}>
       <a class="source" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={17} />Read the source<Icon id="i-link" size={13} /></a>
     </Privacy>
-    <Faq tag="FAQ" title="Questions?" items={faqs}>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or ask me on X, <a href={X_URL}>{X_HANDLE}</a>.</Faq>
+    <Faq tag="FAQ" title="Questions?" items={faqs}>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</Faq>
     <Final title="Put your notch to work." meta={REQUIREMENTS}><MacLinks /></Final>
   </main>
 </Base>
