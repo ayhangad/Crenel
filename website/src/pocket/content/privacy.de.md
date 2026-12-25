@@ -35,7 +35,7 @@ Die Verarbeitung kann im Ausland erfolgen. Wir verlangen von Dienstleistern eine
 
 Wir erhalten Daten elektronisch aus deinen Einstellungen, Aufnahmen und Dateien, von deinem Gerät und von Zahlungsdiensten. Zwecke und Rechtsgrundlagen · {{legalBases}}
 
-Wenn du uns eine E-Mail schreibst, verarbeiten wir deine Adresse und deine Nachricht zur Bearbeitung der Anfrage. {{supportProcessing}}
+Wenn du uns eine E-Mail schreibst, verarbeiten wir deine Adresse und deine Nachricht zur Bearbeitung der Anfrage.
 
 Wenn du dich über die Verarbeitung deiner Daten beschweren möchtest, [schreib uns](/pocket/support#privacy-request). Wir bestätigen den Eingang, prüfen dein Anliegen und teilen dir das Ergebnis mit. Bitte sende keine Aufnahmen, Transkripte, Passwörter, Bestätigungscodes oder Zahlungsbelege.
 

@@ -35,7 +35,7 @@ Pocket API ses, transkript veya sohbet arşivi tutmaz. Saatlik temizlik, 24 saat
 
 Bilgileri uygulamadaki seçimlerinden, kayıt ve dosyalardan, cihazdan ve satın alma hizmetlerinden elektronik olarak alırız. İşleme amaçları ve hukuki dayanaklar · {{legalBases}}
 
-Bize e-posta gönderirsen adresini ve mesajını talebini yanıtlamak için işleriz. {{supportProcessing}}
+Bize e-posta gönderirsen adresini ve mesajını talebini yanıtlamak için işleriz.
 
 Verilerinin nasıl işlendiğiyle ilgili bir şikâyetin varsa [bize yazabilirsin](/pocket/support#privacy-request). Başvurunu aldığımızı bildirir, konuyu inceler ve sonucu sana iletiriz. Ses kaydı, transkript, şifre, doğrulama kodu veya ödeme belgesi gönderme.
 

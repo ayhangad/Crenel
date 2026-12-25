@@ -16,18 +16,13 @@
     "de": "Deine Einwilligung für Transkripte, Zusammenfassungen und Fragen. Unser Vertrag mit dir für Abo, Kontingent und Support. Unser berechtigtes Interesse für Sicherheit und Missbrauchsschutz. Unsere gesetzlichen Pflichten für Datenschutzanfragen."
   },
   "transfers": {
-    "tr": "Deepgram, Anthropic, RevenueCat, Cloudflare, Google ve Apple ABD merkezlidir. Bilgilerin ABD’de ve bu şirketlerin çalıştığı diğer ülkelerde işlenebilir.",
-    "en": "Deepgram, Anthropic, RevenueCat, Cloudflare, Google and Apple are based in the United States. Your information may be processed there and in other countries where they operate.",
-    "de": "Deepgram, Anthropic, RevenueCat, Cloudflare, Google und Apple haben ihren Sitz in den USA. Deine Daten können dort und in anderen Ländern verarbeitet werden, in denen diese Unternehmen tätig sind."
+    "tr": "Deepgram, Anthropic, RevenueCat, Cloudflare ve Apple ABD merkezlidir. Bilgilerin ABD’de ve bu şirketlerin çalıştığı diğer ülkelerde işlenebilir.",
+    "en": "Deepgram, Anthropic, RevenueCat, Cloudflare and Apple are based in the United States. Your information may be processed there and in other countries where they operate.",
+    "de": "Deepgram, Anthropic, RevenueCat, Cloudflare und Apple haben ihren Sitz in den USA. Deine Daten können dort und in anderen Ländern verarbeitet werden, in denen diese Unternehmen tätig sind."
   },
   "retention": {
     "tr": "Apple ve RevenueCat kendi kayıtlarını kendi politikalarına göre saklar.",
     "en": "Apple and RevenueCat keep their own records under their own policies.",
     "de": "Apple und RevenueCat bewahren ihre eigenen Aufzeichnungen nach ihren eigenen Richtlinien auf."
-  },
-  "supportProcessing": {
-    "tr": "Cloudflare e-postanı Google’daki gelen kutumuza iletir. Yazışmayı silmemizi istediğin zaman isteyebilirsin.",
-    "en": "Cloudflare forwards your email to our mailbox at Google. You can ask us to delete the conversation at any time.",
-    "de": "Cloudflare leitet deine E-Mail an unser Postfach bei Google weiter. Du kannst uns jederzeit bitten, die Korrespondenz zu löschen."
   }
 }

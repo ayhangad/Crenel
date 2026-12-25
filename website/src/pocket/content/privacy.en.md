@@ -35,7 +35,7 @@ Processing may take place abroad. We require service providers to protect your i
 
 We obtain information electronically from your choices, recordings and files, device and purchase services. Purposes and legal grounds · {{legalBases}}
 
-If you email us, we process your address and message to handle your request. {{supportProcessing}}
+If you email us, we process your address and message to handle your request.
 
 To raise a complaint about how we handle your information, [email us](/pocket/support#privacy-request). We will acknowledge your complaint, investigate it and tell you the outcome. Please do not send audio, transcripts, passwords, verification codes or payment documents.
 
