@@ -157,7 +157,8 @@ struct NotchPanelView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .top)
-                .hudPage(page)
+                // Tabs cross-fade on their own (`PanelTabVisibility`).
+                .hudPage(page.hasPrefix("tab.") ? "tab" : page)
                 // Content containers sit 10 from the walls; rows add their own 10, so ink is at 20.
                 .padding(.horizontal, Hud.Notch.openInset)
             }
@@ -322,7 +323,8 @@ struct NotchPanelView: View {
 
 /// A built tab that is not selected: no height, invisible, no clicks, and its loops and
 /// shortcuts (`hudShortcut`) paused. `.disabled` is not used: it would re-resolve every
-/// button in the tab on each switch. `hudPage` fades the page in; this only swaps it.
+/// button in the tab on each switch. The two fade into each other,
+/// while the panel's height already follows the new one.
 private struct PanelTabVisibility: ViewModifier {
     let isActive: Bool
     /// One per tab for the life of the panel; only its flag flips.
@@ -331,8 +333,10 @@ private struct PanelTabVisibility: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.hudVisibility, visibility)
+            // Its own height in both states, so its text never re-wraps while it fades.
+            .fixedSize(horizontal: false, vertical: true)
             .frame(height: isActive ? nil : 0, alignment: .top)
-            .opacity(isActive ? 1 : 0)
+            .animation(Hud.Motion.page) { $0.opacity(isActive ? 1 : 0) }
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
             .onAppear { visibility.isHidden = !isActive }

@@ -383,7 +383,7 @@ enum Hud {
 
     /// The whole app moves in three ways. Pick by what happens, never by taste:
     /// something already on screen changes place or size: `move`; something appears or
-    /// leaves: `.hudFade` (or `hudPage` for a page), where it stands; the pointer acts:
+    /// leaves: `.hudFade` (`HudPages` for pages), where it stands; the pointer acts:
     /// `touch`. Nothing slides in from a side. Lights, gauges and loops are not motion of
     /// the interface and keep their own periods.
     enum Motion {
@@ -396,6 +396,9 @@ enum Hud {
         static let appearDuration: Double = 0.2
         /// Leaving is twice as quick, so old and new are never read together.
         static let vanish = Animation.easeOut(duration: 0.1)
+        /// One page into another in the same place: both fade together, so the window
+        /// never goes dark between them.
+        static let page = Animation.easeInOut(duration: 0.22)
         /// Hover, press, focus, selection colour.
         static let touch = Animation.easeOut(duration: 0.14)
 
@@ -551,8 +554,8 @@ extension View {
         }
     }
 
-    /// The page change of every window and of the notch: the old page is gone, the new one
-    /// fades in at its place. The first page just stands.
+    /// A page change inside the notch, whose shape follows the page: the old page is gone,
+    /// the new one fades in at its place. The first page just stands. Windows use `HudPages`.
     func hudPage(_ id: String) -> some View { modifier(HudPageChange(id: id)) }
 
     /// What this value adds, removes or resizes moves with everything around it.
@@ -566,9 +569,27 @@ extension View {
 }
 
 extension AnyTransition {
+    /// A window's page into the next one (`HudPages`).
+    static var hudPage: AnyTransition { .opacity.animation(Hud.Motion.page) }
+
     /// The only way things appear and leave.
     static var hudFade: AnyTransition {
         .asymmetric(insertion: .opacity.animation(Hud.Motion.appear), removal: .opacity.animation(Hud.Motion.vanish))
+    }
+}
+
+/// Pages that replace each other in one place: the old one fades out while the new one
+/// fades in over it. A page is rebuilt when `id` changes, so what must outlive it belongs
+/// to its parent.
+struct HudPages<Content: View>: View {
+    let id: AnyHashable
+    var alignment = Alignment.top
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            content.id(id).transition(.hudPage)
+        }
     }
 }
 

@@ -26,10 +26,7 @@ enum DesktopSection: String, CaseIterable, Identifiable {
 
 @MainActor
 final class DesktopNavigation: ObservableObject {
-    @Published var section: DesktopSection = .today {
-        didSet { if oldValue != .settings { previousSection = oldValue } }
-    }
-    private(set) var previousSection: DesktopSection = .today
+    @Published var section: DesktopSection = .today
     @Published var selectedMeeting: UUID? {
         didSet { if oldValue != selectedMeeting { meetingSection = .notes } }
     }
@@ -187,8 +184,7 @@ struct DesktopWorkspaceView: View {
                 DesktopSidebar(actions: actions, navigation: navigation, openSettings: openSettings)
                     .transition(.hudFade)
             }
-            page
-                .hudPage(pageID)
+            HudPages(id: navigation.section) { page }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, navigation.sidebarHidden ? 30 : 0)
                 .background(Hud.Layer.window)
@@ -228,17 +224,9 @@ struct DesktopWorkspaceView: View {
                 }
             }.opacity(0).accessibilityHidden(true)
         }
-        .sheet(isPresented: Binding(get: { navigation.section == .settings }, set: {
-            if !$0 && navigation.section == .settings { navigation.section = navigation.previousSection }
-        })) {
-            HStack(alignment: .top, spacing: 0) {
-                actions.settings(navigation.settingsCategory).id(navigation.settingsCategory)
-                HudIconButton(.close, help: "Close settings") { navigation.section = navigation.previousSection }
-                    .keyboardShortcut(.cancelAction).padding(.top, 16)
-            }.padding(.trailing, 16).frame(width: 900, height: 620).background(Hud.Layer.sheet)
-        }
         .sheet(isPresented: $navigation.searching) {
             DriveSearch(navigation: navigation, index: index)
+                .closesOnClickOutside { navigation.searching = false }
         }
         .sheet(isPresented: $navigation.creatingTask) {
             TaskEditCard(task: TaskItem(title: "", dueDate: Calendar.current.startOfDay(for: Date())),
@@ -271,14 +259,8 @@ struct DesktopWorkspaceView: View {
         return result
     }
 
-    /// Settings open over the page and leave it as it is; a meeting is a page of its own.
-    private var pageID: String {
-        let section = navigation.section == .settings ? navigation.previousSection : navigation.section
-        return "\(section)" + (section == .meetings && navigation.selectedMeeting != nil ? ".meeting" : "")
-    }
-
     @ViewBuilder private var page: some View {
-        switch navigation.section == .settings ? navigation.previousSection : navigation.section {
+        switch navigation.section {
         case .today:
             DesktopTodayPage(actions: actions, navigation: navigation)
         case .meetings:
@@ -289,7 +271,7 @@ struct DesktopWorkspaceView: View {
         case .dictation:
             DesktopDictationPage(actions: actions, preferences: preferences, openSettings: openSettings)
         case .settings:
-            EmptyView()
+            actions.settings($navigation.settingsCategory)
         }
     }
 

@@ -55,7 +55,7 @@ final class DesktopWorkspaceTests: XCTestCase {
         ])
         let navigation = DesktopNavigation()
         let minimum = CGSize(width: DesktopWindowController.minimumSize.width, height: DesktopWindowController.minimumSize.height)
-        for section in DesktopSection.allCases where section != .settings {
+        for section in DesktopSection.allCases {
             navigation.section = section
             try render(AnyView(DesktopWorkspaceView(delegate: delegate, navigation: navigation)
                 .environmentObject(delegate.appState)), name: section.rawValue, size: minimum)
@@ -64,6 +64,64 @@ final class DesktopWorkspaceTests: XCTestCase {
             try render(AnyView(SettingsView(initialCategory: category).environmentObject(AppState())),
                 name: "settings-\(category.id)", size: CGSize(width: 754, height: 500))
         }
+    }
+
+    /// A link to a section works while Settings is open, and leaves it as the window's choice.
+    @MainActor
+    func testSettingsFollowsTheWindowsCategory() {
+        var category = SettingsCategory.data
+        let view = SettingsView(category: Binding(get: { category }, set: { category = $0 }))
+        XCTAssertEqual(view.category, .data)
+        category = .calendar
+        XCTAssertEqual(view.category, .calendar)
+        view.category = .ai
+        XCTAssertEqual(category, .ai)
+    }
+
+    /// Popups close on a click beside them and never keep the app from quitting.
+    @MainActor
+    func testAClickBesideASheetClosesIt() throws {
+        let delegate = AppDelegate()
+        let navigation = DesktopNavigation()
+        var saved: [String] = []
+        var controls = CrenelActions()
+        controls.tasks.save = { saved.append($0.title) }
+        let host = NSHostingView(rootView: DesktopWorkspaceView(delegate: delegate, navigation: navigation)
+            .environment(\.crenelActions, controls).environmentObject(delegate.appState))
+        host.sizingOptions = []
+        // Outside every screen.
+        let window = NSWindow(contentRect: CGRect(x: -9_000, y: -9_000, width: 1_060, height: 746), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        func wait(_ done: () -> Bool) {
+            let end = Date().addingTimeInterval(4)
+            while !done(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        func click(_ target: NSWindow) throws {
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 8, y: 8), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+        wait { window.isVisible }
+
+        navigation.searching = true
+        wait { window.attachedSheet != nil }
+        let search = try XCTUnwrap(window.attachedSheet)
+        wait { !search.preventsApplicationTerminationWhenModal }
+        XCTAssertFalse(search.preventsApplicationTerminationWhenModal)
+        try click(window)
+        XCTAssertFalse(navigation.searching)
+        wait { window.attachedSheet == nil }
+        XCTAssertNil(window.attachedSheet)
+
+        // A changed task is kept, an unchanged one just closes.
+        navigation.editingTask = TaskItem(title: "Unchanged")
+        wait { window.attachedSheet != nil && window.attachedSheet?.preventsApplicationTerminationWhenModal == false }
+        try click(window)
+        XCTAssertNil(navigation.editingTask)
+        XCTAssertEqual(saved, [])
+        wait { window.attachedSheet == nil }
     }
 
     @MainActor

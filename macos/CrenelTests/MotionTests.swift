@@ -90,6 +90,38 @@ final class MotionTests: XCTestCase {
         try film("close") { withAnimation(Hud.Motion.move) { model.presentation = .compact } }
     }
 
+    /// Window pages and settings sections cross-fade: the pictures in between are neither page.
+    func testWindowPagesCrossFade() throws {
+        let delegate = AppDelegate()
+        let navigation = DesktopNavigation()
+        let host = NSHostingView(rootView: DesktopWorkspaceView(delegate: delegate, navigation: navigation).environmentObject(delegate.appState))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: .init(x: -9_000, y: -9_000, width: 1_060, height: 746), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        settle(0.8)
+        for (name, change) in [("window-tasks", { navigation.section = .tasks }), ("window-settings", { navigation.section = .settings }),
+                               ("window-data", { navigation.settingsCategory = .data })] as [(String, () -> Void)] {
+            let start = Date()
+            change()
+            var frames: [(time: Double, image: CGImage)] = []
+            while Date().timeIntervalSince(start) < 0.7 {
+                settle(0.012)
+                if let image = Self.picture(of: window) { frames.append((Date().timeIntervalSince(start), image)) }
+            }
+            try XCTSkipIf(frames.isEmpty, "no window picture on this Mac")
+            let last = try XCTUnwrap(frames.last?.image.dataProvider?.data as Data?)
+            let between = frames.filter { ($0.image.dataProvider?.data as Data?) != last }
+            XCTAssertGreaterThan(between.count, 2, "\(name) jumps")
+            XCTAssertLessThan(between.last?.time ?? 0, 0.65, "\(name) is slow")
+            if FileManager.default.fileExists(atPath: "/tmp/CrenelExportUIAudit") {
+                for (step, frame) in frames.prefix(14).enumerated() { try export(NSBitmapImageRep(cgImage: frame.image), String(format: "%@-%02d-%03dms", name, step, Int(frame.time * 1000))) }
+            }
+        }
+    }
+
     func testTheEarSaysHowLongIsLeft() {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         func text(_ minutes: Double) -> String {

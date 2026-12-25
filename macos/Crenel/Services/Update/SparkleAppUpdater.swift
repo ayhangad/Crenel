@@ -19,8 +19,12 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
     private var version: AppUpdateVersion?
     private var expectedLength: UInt64 = 0
     private var receivedLength: UInt64 = 0
+    /// The size in the feed, for a server that doesn't say it.
+    private var announcedLength: UInt64 = 0
     /// Sparkle's question "install and relaunch now?", answered by Restart.
     private var installReply: ((SPUUserUpdateChoice) -> Void)?
+    /// The installer is waiting for Crenel to quit; asks it to quit once more.
+    private var retryQuit: (() -> Void)?
 
     /// Starts the updater: scheduled checks follow `SUEnableAutomaticChecks` (daily).
     func start() throws {
@@ -41,6 +45,7 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
 
     func installAndRelaunch() {
         guard let reply = installReply else {
+            if let retryQuit { return retryQuit() }
             version = nil
             publish(.idle)
             return
@@ -84,6 +89,7 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
             releaseNotesURL: CrenelReleaseNotes.url(for: appcastItem.displayVersionString)
         )
         version = found
+        announcedLength = appcastItem.contentLength
         switch state.stage {
         case .installing:
             // Already unpacked and waiting: the next "install" quits and relaunches.
@@ -111,30 +117,36 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
         endUserCheck(.failed)
         version = nil
         installReply = nil
+        retryQuit = nil
         publish(.idle)
         acknowledgement()
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        expectedLength = 0
+        expectedLength = announcedLength
         receivedLength = 0
     }
 
     func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
-        expectedLength = expectedContentLength
+        if expectedContentLength > 0 { expectedLength = expectedContentLength }
     }
 
     func showDownloadDidReceiveData(ofLength length: UInt64) {
         receivedLength += length
         guard let version, expectedLength > 0 else { return }
-        publish(.downloading(version, progress: min(1, Double(receivedLength) / Double(expectedLength))))
+        publish(.downloading(version, progress: Self.percent(Double(receivedLength) / Double(expectedLength))))
     }
 
     func showDownloadDidStartExtractingUpdate() {
         if let version { publish(.preparing(version)) }
     }
 
-    func showExtractionReceivedProgress(_ progress: Double) {}
+    func showExtractionReceivedProgress(_ progress: Double) {
+        if let version { publish(.preparing(version, progress: Self.percent(progress))) }
+    }
+
+    /// Whole percents: the data comes in many small pieces, the screen changes a hundred times.
+    static func percent(_ fraction: Double) -> Double { (min(1, max(0, fraction)) * 100).rounded(.down) / 100 }
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         installReply = reply
@@ -143,6 +155,7 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
         if let version { publish(.restarting(version)) }
+        retryQuit = retryTerminatingApplication
         if !applicationTerminated {
             retryTerminatingApplication()
         }
@@ -157,6 +170,7 @@ final class SparkleAppUpdater: NSObject, AppUpdater, SPUUserDriver {
     func dismissUpdateInstallation() {
         // Sparkle only calls this when the update session ends; clear any stale reply so UI never sticks.
         installReply = nil
+        retryQuit = nil
         version = nil
         publish(.idle)
     }

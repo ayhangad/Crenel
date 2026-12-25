@@ -30,7 +30,7 @@ struct DesktopActions {
     var loadPreferences: () async -> CrenelPreferences = { .default }
     var savePreferences: (CrenelPreferences) async -> SettingsActionResult = { _ in .succeeded() }
     var openReminders: () -> Void = {}
-    var settings: (SettingsCategory) -> AnyView = { AnyView(SettingsView(initialCategory: $0)) }
+    var settings: (Binding<SettingsCategory>) -> AnyView = { AnyView(SettingsView(category: $0)) }
 }
 
 extension DesktopActions {
@@ -622,10 +622,11 @@ extension View {
         }
     }
 
-    func driveHero(compact: Bool) -> some View {
+    /// `hugs`: a card with only a line or two is as tall as they are.
+    func driveHero(compact: Bool, hugs: Bool = false) -> some View {
         padding(.vertical, compact ? 12 : 28)
             .padding(.leading, compact ? 18 : 28).padding(.trailing, compact ? 15 : 28)
-            .frame(maxWidth: .infinity, minHeight: compact ? 164 : 184, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: hugs ? nil : compact ? 164 : 184, alignment: .leading)
             .background {
                 LinearGradient(colors: compact ? [Color(hud: 0x121212), Color(hud: 0x101010)] :
                                 [Color(hud: 0x292A2D), Color(hud: 0x171719), Color(hud: 0x141416)],
@@ -634,6 +635,52 @@ extension View {
             .clipShape(.rect(cornerRadius: compact ? 19 : 20))
             .overlay(RoundedRectangle(cornerRadius: compact ? 19 : 20).strokeBorder(.white.opacity(0.09)))
             .environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - Sheets
+
+extension View {
+    /// The content of a sheet: a click on the window behind it calls `close`, and the open
+    /// sheet never keeps Crenel from quitting for an update.
+    func closesOnClickOutside(_ close: @escaping () -> Void) -> some View {
+        background(SheetClickMonitor(close: close).accessibilityHidden(true))
+    }
+}
+
+struct SheetClickMonitor: NSViewRepresentable {
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.close = close }
+    static func dismantleNSView(_ view: Probe, coordinator: ()) { view.stop() }
+
+    final class Probe: NSView {
+        var close: () -> Void = {}
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard let window else { return }
+            window.preventsApplicationTerminationWhenModal = false
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard let self, isOutside(event) else { return event }
+                close()
+                return nil
+            }
+        }
+
+        /// On the window this sheet hangs from, with nothing open above the sheet.
+        func isOutside(_ event: NSEvent) -> Bool {
+            guard let sheet = window, let parent = sheet.sheetParent else { return false }
+            return event.window === parent && sheet.attachedSheet == nil
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
     }
 }
 

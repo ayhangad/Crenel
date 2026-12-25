@@ -219,7 +219,8 @@ Arayüz üç şekilde hareket eder. Hangisinin kullanılacağını olan iş beli
 | --- | --- |
 | Ekrandaki bir şey yer ya da boyut değiştiriyor (`move`, `.hudMove(value)`) | tek yay: 0.36 sn, sönüm 0.88. Notch'un şekli, sekme zemini, açılan satır, liste, anahtar ve ilerleme çizgisi aynı yayla başlar ve aynı anda durur |
 | Bir şey beliriyor ya da gidiyor (`.transition(.hudFade)`) | bulunduğu yerde 0.2 sn'de belirir, 0.1 sn'de gider |
-| Sayfa değişiyor (`.hudPage(id)`) | eski sayfa hemen gider, yenisi yerinde 0.2 sn'de belirir. %30'dan başlar, arada boş kare kalmaz |
+| Pencerede sayfa, ayar bölümü ya da toplantı sekmesi değişiyor (`HudPages`), notch'ta sekme değişiyor | eskisi ve yenisi aynı yerde 0.22 sn'de birbirine geçer, ekran arada kararmaz |
+| Notch'ta başka bir sayfa açılıyor (`.hudPage(id)`) | eski sayfa hemen gider, yenisi yerinde 0.2 sn'de belirir. %30'dan başlar, arada boş kare kalmaz |
 | İmleç geliyor ya da basıyor (`touch`, `.hudTouch`) | 0.14 sn. Buton, hap ve karolar basınca %3 küçülür; tam genişlikte satırlar yalnız aydınlanır |
 
 Hiçbir şey yandan, yukarıdan ya da silinerek gelmez. Notch açılırken içerik kameranın altında ortada durur, şekil onun üzerinde büyür. Bölümler sırayla girmez. Hareketi Azalt açıkken yalnız belirme kalır.
@@ -234,9 +235,11 @@ Kontak panel kapalıdan açılınca bir kez olur, sekme değişiminde olmaz. Mas
 
 Varsayılan boyut 1060 × 746, köşe 12. Açık ve koyu görünüm kenar çubuğundaki düğmeyle ve Settings › General altından seçilir.
 
-- Kenar çubuğu (232 pt): marka, arama (`⌘K`), Today, Meetings, Tasks, Dictation, son üç toplantı. Altta sistem şeridi ya da kayıt sürerken kayıt kartı, en altta Settings ve görünüm düğmesi. Seçili öğenin ikonu dolu hale geçer ve amber yanar.
+- Kenar çubuğu (232 pt): marka, arama (`⌘K`), Today, Meetings, Tasks, Dictation, son üç toplantı. Altta sistem şeridi ya da kayıt sürerken kayıt kartı, en altta Settings ve görünüm düğmesi. Seçili öğenin ikonu dolu hale geçer ve amber yanar. Seçim zemini tektir ve yeni seçime kayar (`hudPlate`); ayar rayı ve segmentler de böyledir.
 - Sistem şeridi altı ikondur: Calendar, Reminders, Microphone, Call audio, Mute sync, Keyboard. Açık olan yeşil, kullanıcı bekleyen amber yanar. Tıklayınca durum paneli açılır, her satır kendi ayar sayfasına gider.
 - Araç çubuğu 60 pt. Toplantı listesi 300 pt, detay rayı 232 pt, ayar rayı 200 pt.
+- Settings bir sayfadır, popup değildir. Güncelleme satırı General'ın en altında, Permissions'tan sonradır.
+- Boş gün kartının sabit yüksekliği yoktur, içeriği kadardır.
 - Notch'ta olmayan işler burada durur: uzun okuma, transkript ve konuşmacı düzenleme, Agent sohbeti, ayrıntılı ayarlar, geçmiş ve arama.
 
 Prototipte ayrı tasarımı olmayan durumların listesi: [design/crenel-drive-native.md](design/crenel-drive-native.md).

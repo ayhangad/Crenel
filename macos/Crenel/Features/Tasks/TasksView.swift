@@ -44,7 +44,7 @@ struct DriveTaskList: View {
                 HStack(spacing: 8) {
                     HudIconButton(.chevronLeft, help: "Back to tasks") { onLeaveHistory.map { $0() } ?? (history = false) }
                         .hudShortcut(.cancelAction).padding(.leading, -8)
-                    Text("Done and archived").hud(mode == .desktop ? .page : .hero)
+                    Text("Archived").hud(mode == .desktop ? .page : .hero)
                     Spacer()
                     if !finished.isEmpty {
                         HudButton("Clear history", kind: .ghost) { clearing = true }
@@ -63,8 +63,8 @@ struct DriveTaskList: View {
                 if finished.isEmpty {
                     Text("Nothing here yet.").hud(.meta).frame(maxWidth: .infinity).padding(.vertical, mode == .compact ? 20 : 0)
                 }
+                if !archived.isEmpty { rows(archived) }
                 if !prior.isEmpty { group("Done", prior) }
-                if !archived.isEmpty { group("Archived", archived) }
             } else if mode == .today {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -122,7 +122,7 @@ struct DriveTaskList: View {
     }
 
     private var archive: some View {
-        HudButton("Done and archived", glyph: .archive, kind: .ghost) {
+        HudButton("Archived", glyph: .archive, kind: .ghost) {
             if mode == .compact { appState.notchRoute = .archive } else { history = true }
         }
         .padding(.trailing, -12)

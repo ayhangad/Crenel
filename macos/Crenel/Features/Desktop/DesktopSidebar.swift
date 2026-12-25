@@ -27,9 +27,12 @@ struct DesktopSidebar: View {
             }.buttonStyle(DriveRowStyle(contained: true))
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach([DesktopSection.today, .meetings, .tasks, .dictation]) { section in
-                        item(section)
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach([DesktopSection.today, .meetings, .tasks, .dictation]) { section in
+                            item(section, onPlate: true).hudPlateItem(section)
+                        }
                     }
+                    .hudPlate(navigation.section, in: RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous))
                     if !appState.storedMeetings.isEmpty {
                         Text("Recent meetings").hud(.meta).padding(.leading, 12).padding(.top, 21)
                         ForEach(appState.storedMeetings.prefix(3)) { meeting in
@@ -65,7 +68,8 @@ struct DesktopSidebar: View {
         .overlay(alignment: .trailing) { Rectangle().fill(Hud.Layer.ring).frame(width: 1) }
     }
 
-    private func item(_ section: DesktopSection) -> some View {
+    /// `onPlate`: the list draws the selection, one plate that moves between its items.
+    private func item(_ section: DesktopSection, onPlate: Bool = false) -> some View {
         let selected = navigation.section == section
         return Button {
             if section == .meetings { navigation.selectedMeeting = nil }
@@ -78,7 +82,8 @@ struct DesktopSidebar: View {
                 Spacer(minLength: 0)
                 if section == .tasks { Text("\(appState.activeTaskCount)").hud(.meta) }
             }.padding(.horizontal, 12).frame(height: 38)
-        }.buttonStyle(DriveRowStyle(selected: selected, contained: true))
+        }.buttonStyle(DriveRowStyle(selected: selected && !onPlate, contained: true))
+            .animation(Hud.Motion.touch, value: selected)
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

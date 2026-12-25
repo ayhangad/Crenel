@@ -665,7 +665,9 @@ struct CrenelNotchRootView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactSize: CGSize = .zero
-    @State private var expandedSize: CGSize = CGSize(width: Hud.Notch.openWidth, height: 300)
+    /// Starts at the shortest page: the outline sets off before the first page is measured,
+    /// and from here it only ever grows on.
+    @State private var expandedSize: CGSize = CGSize(width: Hud.Notch.openWidth, height: 200)
     @State private var closedTraits = CrenelNotchClosedTraits()
     @State private var bounce = false
     @State private var light: NotchLight?

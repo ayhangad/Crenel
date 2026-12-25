@@ -406,13 +406,12 @@ struct SettingsRail: View {
                     .padding(.horizontal, Hud.Layout.rowPad)
                     .frame(height: Hud.Window.railItem)
                     .background {
-                        let shape = RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
-                        if isSelected {
-                            shape.fill(Hud.Ink.selected)
-                        } else if hovered == item {
-                            shape.fill(Color(white: 1, opacity: 0.04))
+                        if !isSelected, hovered == item {
+                            RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous)
+                                .fill(Color(white: 1, opacity: 0.04))
                         }
                     }
+                    .hudPlateItem(item)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -421,6 +420,8 @@ struct SettingsRail: View {
                 .accessibilityValue(Text(verbatim: status(item).accessibilityValue))
             }
         }
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: selection)
+        .hudPlate(selection, in: RoundedRectangle(cornerRadius: Hud.Layout.hitRadius, style: .continuous))
         // Slabs 10 in from the window, so the icon ink lands on the window's 20 pt edge
         // with the toolbar title; the rail's first slab shares the page's top line.
         .padding(.horizontal, Hud.Layout.edge - Hud.Layout.rowPad)

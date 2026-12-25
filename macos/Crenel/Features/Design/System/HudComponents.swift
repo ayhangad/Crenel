@@ -459,6 +459,50 @@ extension View {
     }
 }
 
+// MARK: - Selection plate
+
+private struct HudPlateBoundsKey: PreferenceKey {
+    static let defaultValue: [AnyHashable: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [AnyHashable: Anchor<CGRect>], nextValue: () -> [AnyHashable: Anchor<CGRect>]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// The one plate behind the chosen item of a list or a segmented control. It moves to the
+/// new choice; a choice outside the list leaves it to fade where it stands.
+private struct HudPlate<S: Shape>: ViewModifier {
+    let selection: AnyHashable
+    let shape: S
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.backgroundPreferenceValue(HudPlateBoundsKey.self) { anchors in
+            GeometryReader { proxy in
+                if let anchor = anchors[selection] {
+                    let rect = proxy[anchor]
+                    shape.fill(Hud.Ink.selected)
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .animation(reduceMotion ? nil : Hud.Motion.move, value: selection)
+                        .transition(.hudFade)
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    /// The list's plate stands behind the item whose `hudPlateItem` is `selection`.
+    func hudPlate(_ selection: some Hashable, in shape: some Shape) -> some View {
+        modifier(HudPlate(selection: AnyHashable(selection), shape: shape))
+    }
+
+    func hudPlateItem(_ id: some Hashable) -> some View {
+        anchorPreference(key: HudPlateBoundsKey.self, value: .bounds) { [AnyHashable(id): $0] }
+    }
+}
+
 // MARK: - Tabs
 
 private struct HudLampBoundsKey: PreferenceKey {
@@ -918,7 +962,8 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
                     .lineLimit(1)
                     .padding(.horizontal, 12)
                     .frame(height: 26)
-                    .background(Capsule().fill(isSelected ? Hud.Ink.selected : hovered == item.value ? Hud.Ink.hover : .clear))
+                    .background(Capsule().fill(!isSelected && hovered == item.value ? Hud.Ink.hover : .clear))
+                    .hudPlateItem(item.value)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -926,9 +971,10 @@ struct HudSegmented<Value: Hashable, Leading: View>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .animation(reduceMotion ? nil : Hud.Motion.touch, value: selection)
+        .hudPlate(selection, in: Capsule())
         .padding(3)
         .background(Capsule().fill(Hud.Ink.field))
-        .animation(reduceMotion ? nil : Hud.Motion.touch, value: selection)
     }
 }
 

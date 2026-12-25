@@ -115,6 +115,43 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertTrue(coordinator.canRestart)
     }
 
+    func testRestartComesBackWhenCrenelDidNotQuit() async {
+        final class Updater: AppUpdater {
+            var onPhaseChange: ((AppUpdatePhase) -> Void)?
+            var installs = 0
+            func checkForUpdates() {}
+            func installAndRelaunch() { installs += 1 }
+        }
+        let state = AppState(initialFlow: .idle)
+        let updater = Updater()
+        let coordinator = AppUpdateCoordinator(appState: state, waitForQuit: {
+            XCTAssertEqual(state.updatePhase, .restarting(self.version))
+        }, waitBeforeRestart: {})
+        coordinator.attach(updater)
+        state.updateUpdatePhase(.ready(version))
+        await coordinator.restartToUpdate()?.value
+        XCTAssertEqual(state.updatePhase, .ready(version))
+        await coordinator.restartToUpdate()?.value
+        XCTAssertEqual(updater.installs, 2)
+    }
+
+    func testAnOpenSheetDoesNotKeepCrenelFromQuitting() {
+        let window = NSWindow(contentRect: .init(x: -9_000, y: -9_000, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        let sheet = NSWindow(contentRect: .init(x: 0, y: 0, width: 100, height: 80), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        sheet.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        window.beginSheet(sheet)
+        defer { window.endSheet(sheet); window.orderOut(nil) }
+        XCTAssertTrue(sheet.preventsApplicationTerminationWhenModal)
+        AppUpdateCoordinator.letOpenSheetsQuit()
+        XCTAssertFalse(sheet.preventsApplicationTerminationWhenModal)
+    }
+
+    func testProgressCountsWholePercents() {
+        XCTAssertEqual([-1, 0, 0.429, 0.999, 1, 3].map(SparkleAppUpdater.percent), [0, 0, 0.42, 0.99, 1, 1])
+    }
+
     func testRestartIsRefusedDuringARecording() {
         let appState = AppState(initialFlow: .recording(startedAt: Date()))
         let coordinator = AppUpdateCoordinator(appState: appState)

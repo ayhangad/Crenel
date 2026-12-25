@@ -45,7 +45,7 @@ struct DesktopMeetingsPage: View {
 
     var body: some View {
         DesktopClock { now in
-            if selected != nil {
+            ZStack { if selected != nil {
                 sheet
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .overlay(alignment: .topLeading) {
@@ -53,6 +53,7 @@ struct DesktopMeetingsPage: View {
                             HudIconButton(.chevronLeft, help: "Back to meetings") { selection = nil }.padding(24)
                         }
                     }
+                    .transition(.hudPage)
             } else {
                 DrivePage {
                     DesktopToolbar(title: "Meetings") {
@@ -96,7 +97,8 @@ struct DesktopMeetingsPage: View {
                     }
                     list(now: now)
                 }
-            }
+                .transition(.hudPage)
+            } }
         }
         .task(id: requestID) { await loadSelection() }
         .onChange(of: appState.storedMeetings.map(\.id)) { _, ids in

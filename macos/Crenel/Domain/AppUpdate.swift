@@ -29,8 +29,8 @@ enum AppUpdatePhase: Equatable, Sendable {
     case idle
     /// Downloading in the background, 0…1.
     case downloading(AppUpdateVersion, progress: Double)
-    /// Verifying and unpacking the download.
-    case preparing(AppUpdateVersion)
+    /// Verifying and unpacking the download, 0…1; nil until the first report.
+    case preparing(AppUpdateVersion, progress: Double? = nil)
     /// Ready to install on restart.
     case ready(AppUpdateVersion)
     /// Restart was chosen; Crenel is about to quit and be replaced.
@@ -39,7 +39,7 @@ enum AppUpdatePhase: Equatable, Sendable {
     var version: AppUpdateVersion? {
         switch self {
         case .idle: nil
-        case .downloading(let version, _), .preparing(let version), .ready(let version), .restarting(let version): version
+        case .downloading(let version, _), .preparing(let version, _), .ready(let version), .restarting(let version): version
         }
     }
 

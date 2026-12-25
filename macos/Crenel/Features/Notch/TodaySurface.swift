@@ -249,9 +249,9 @@ struct DriveAgenda: View {
                 } else if let call {
                     callHero(call).driveHero(compact: compact)
                 } else if compact {
-                    TodayBlankHero(state: state, onConnect: connect, fixes: fixes).driveHero(compact: true)
+                    TodayBlankHero(state: state, onConnect: connect, fixes: fixes).driveHero(compact: true, hugs: true)
                 } else {
-                    TodayEmptyState(state: state, onConnect: connect, fixes: fixes).driveHero(compact: compact)
+                    TodayEmptyState(state: state, onConnect: connect, fixes: fixes).driveHero(compact: compact, hugs: true)
                 }
             }
             if !invites.isEmpty {

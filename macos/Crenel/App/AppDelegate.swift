@@ -389,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func desktopSettings(category: SettingsCategory = .general) -> some View {
+    func desktopSettings(category: Binding<SettingsCategory>) -> some View {
             SettingsView(
                 onRefreshPermissions: {
                     self.refreshAudioPermissions()
@@ -418,7 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openAISettings: self.openAISettingsActions,
                 crenelSettings: self.crenelSettingsActions,
                 notificationService: self.meetingNotifications,
-                initialCategory: category
+                category: category
             )
             .environmentObject(self.appState)
     }

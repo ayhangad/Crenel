@@ -133,8 +133,11 @@ Performans:
 - Açılışta yalnız notch başlar; pencere kendiliğinden geri yüklenmez.
 - `DesktopWindowController` kullanıcı aksiyonuyla tek, yeniden kullanılan bir NSWindow açar.
   1060 × 746 pt açılır, en az 1030 × 680 pt'dir. 232 pt kenar çubuğu gizlenebilir.
-- Ana sayfalar Today, Meetings, Tasks ve Dictation'dır. Arama, görev kartı ve Settings açık
-  sayfanın üstünde sunulur. Ayarlar ayrı bir Settings scene'i değildir.
+- Sayfalar Today, Meetings, Tasks, Dictation ve Settings'tir. Settings kendi bölüm çubuğuyla
+  sayfa alanında açılır, seçili bölüm `DesktopNavigation.settingsCategory`'dedir. Ayrı bir
+  Settings scene'i ya da sheet'i yoktur. Arama ve görev kartı açık sayfanın üstünde sheet'tir.
+- Her sheet'in içeriği `closesOnClickOutside` alır: arkadaki pencereye tıklanınca kapanır ve
+  uygulamanın kapanmasını engellemez.
 - Pencere koyu temayla başlar; açık tema `driveLight` tercihidir. Notch ve toplantı
   göstergesi her zaman koyudur.
 - `DesktopWindowHost` ve `AgentWindowHost` pencere kapanınca içeriği unmount eder;
@@ -448,6 +451,10 @@ yapılır. Yeniden transkripsiyon yeni metin üretilene kadar eskisini korur.
 
 `AppUpdateCoordinator` ve `SparkleAppUpdater` Sparkle 2 ile çalışır. Feed
 `SUFeedURL` olarak `macos/project.yml` içindedir. Yayın akışı `docs/DEVELOPMENT.md`'dedir.
+AppKit, sheet açıkken başka bir process'ten gelen quit isteğini reddeder ve Sparkle Crenel'i
+böyle kapatır. Bu yüzden Restart önce açık sheet'lerin
+`preventsApplicationTerminationWhenModal` değerini kapatır. Crenel 12 saniye sonra hâlâ
+açıksa aşama yeniden `ready` olur.
 
 ## Tasarım sistemi
 

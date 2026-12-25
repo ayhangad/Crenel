@@ -19,17 +19,23 @@ final class AppUpdateCoordinator {
     static let updatedNoticeDuration: TimeInterval = 6
     /// Restarting shows this long before Crenel quits, so the moment is seen.
     static let restartingDelay: TimeInterval = 0.9
+    /// Quitting takes a second or two; still here after this long, Restart comes back.
+    static let quitTimeout: TimeInterval = 12
 
     private let appState: AppState
     private var updater: AppUpdater?
     private var clearUpdated: Task<Void, Never>?
 
     private let waitBeforeRestart: @MainActor () async -> Void
+    private let waitForQuit: @MainActor () async -> Void
 
-    init(appState: AppState, waitBeforeRestart: @escaping @MainActor () async -> Void = {
+    init(appState: AppState, waitForQuit: @escaping @MainActor () async -> Void = {
+        try? await Task.sleep(for: .seconds(AppUpdateCoordinator.quitTimeout))
+    }, waitBeforeRestart: @escaping @MainActor () async -> Void = {
         try? await Task.sleep(for: .seconds(AppUpdateCoordinator.restartingDelay))
     }) {
         self.waitBeforeRestart = waitBeforeRestart
+        self.waitForQuit = waitForQuit
         self.appState = appState
     }
 
@@ -63,14 +69,25 @@ final class AppUpdateCoordinator {
     func restartToUpdate() -> Task<Void, Never>? {
         guard case .ready(let version) = appState.updatePhase, !audioIsBusy else { return nil }
         appState.updateUpdatePhase(.restarting(version))
-        return Task { [weak self, waitBeforeRestart] in
+        return Task { [weak self, waitBeforeRestart, waitForQuit] in
             await waitBeforeRestart()
             guard let self, appState.updatePhase == .restarting(version) else { return }
             guard !audioIsBusy else {
                 appState.updateUpdatePhase(.ready(version))
                 return
             }
+            Self.letOpenSheetsQuit()
             updater?.installAndRelaunch()
+            await waitForQuit()
+            // Quitting was cancelled or refused: offer Restart again.
+            if appState.updatePhase == .restarting(version) { appState.updateUpdatePhase(.ready(version)) }
+        }
+    }
+
+    /// AppKit refuses the installer's request to quit while a sheet is open.
+    static func letOpenSheetsQuit() {
+        for window in NSApp?.windows ?? [] where window.isSheet || window.isModalPanel {
+            window.preventsApplicationTerminationWhenModal = false
         }
     }
 
@@ -136,9 +153,11 @@ final class SimulatedAppUpdater: AppUpdater {
                 onPhaseChange?(.downloading(version, progress: Double(step) / 40))
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            onPhaseChange?(.preparing(version))
-            try? await Task.sleep(for: .seconds(1.6))
-            guard !Task.isCancelled else { return }
+            for step in 0...16 {
+                guard !Task.isCancelled else { return }
+                onPhaseChange?(.preparing(version, progress: Double(step) / 16))
+                try? await Task.sleep(for: .milliseconds(100))
+            }
             onPhaseChange?(.ready(version))
         }
     }

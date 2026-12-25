@@ -216,11 +216,31 @@ final class DesktopGalleryTests: XCTestCase {
         }
     }
 
+    /// Settings is a page of the window: the app's sidebar stays, its own rail is beside it.
+    func testGalleryRendersSettingsInTheWindow() async throws {
+        let audio = try makeAudio(seconds: 1, speechLike: true)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        for category in SettingsCategory.allCases {
+            try await render("d-settings-\(category.rawValue)", section: .settings, samples: [], audio: audio) { _, navigation in
+                navigation.settingsCategory = category
+            }
+        }
+        try await render("d-settings-min", section: .settings, samples: [], audio: audio, size: DesktopWindowController.minimumSize)
+        try await render("d-settings-wide", section: .settings, samples: [], audio: audio, size: CGSize(width: 1_600, height: 900))
+        let next = AppUpdateVersion(shortVersion: "1.11")
+        let phases: [(String, AppUpdatePhase)] = [("idle", .idle), ("downloading", .downloading(next, progress: 0.42)),
+                                                  ("unpacking", .preparing(next, progress: 0.7)), ("ready", .ready(next)), ("restarting", .restarting(next))]
+        for (name, phase) in phases {
+            try await render("d-update-\(name)", section: .settings, samples: [], audio: audio, light: name == "ready",
+                             size: CGSize(width: 1_060, height: 1_180)) { state, _ in state.updateUpdatePhase(phase) }
+        }
+    }
+
     private enum Load { case works, never, fails }
 
     private func render(_ name: String, section: DesktopSection, selected: Int? = nil, samples: [Sample], audio: URL,
                         recording: Bool = false, load: Load = .works, light: Bool = false,
-                        questions: MeetingQuestionModel? = nil,
+                        questions: MeetingQuestionModel? = nil, size: CGSize = Hud.Window.size,
                         arrange: (AppState, DesktopNavigation) -> Void = { _, _ in }) async throws {
         let state = AppState(initialFlow: recording ? .recording(startedAt: now.addingTimeInterval(-754)) : .idle)
         allOn(state)
@@ -275,7 +295,6 @@ final class DesktopGalleryTests: XCTestCase {
             .environment(\.crenelActions, CrenelActions(meetingChat: model))
             .environment(\.desktopFixedNow, now)
 
-        let size = Hud.Window.size
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         host.appearance = NSAppearance(named: light ? .aqua : .darkAqua)

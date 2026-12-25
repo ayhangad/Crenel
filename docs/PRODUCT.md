@@ -62,6 +62,8 @@ Notch'taki toplantı notunda özet, kararlar ve görevler görünür. Görev sat
 
 Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
 
+Settings pencerenin sağ alanında açılır, uygulamanın kenar çubuğu yerinde kalır ve bölümler kendi alt çubuğundadır. Arama, görev kartı, kayıt düzenleme, konuşmacı adı ve ekran görüntüsü popup olarak açılır, yanlarındaki boşluğa tıklanınca kapanır. Görev kartında ve konuşmacı adında yazılan değişiklik bu tıklamayla kaydedilir. Kayıt düzenlemede değişiklik varsa popup açık kalır.
+
 Meetings sayfasındaki tek alan hem arar hem soru sorar. Yazdıkça liste süzülür, Ask düğmesi ya da ⌘↩ yazılanı bütün toplantılara soru olarak gönderir. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
 
 ### Takvim
@@ -164,7 +166,7 @@ Her toplantı kendi klasöründedir: `meeting.md`, `transcript.json`, ses, `scre
 
 ### Güncellemeler
 
-Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurulmaz. Debug build `gad.Crenel.dev` kimliğiyle ayrı çalışır, yayın sürümünün izinlerini ezmez.
+Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurulmaz. Sürüm ve güncelleme Settings → General sayfasının en altındadır: indirme ve paketi açma yüzdeyle görünür, hazır olunca Restart to update düğmesi çıkar. Crenel kapanamazsa düğme geri gelir. Debug build `gad.Crenel.dev` kimliğiyle ayrı çalışır, yayın sürümünün izinlerini ezmez.
 
 ## Bilerek yapılmayanlar
 

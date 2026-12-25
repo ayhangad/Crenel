@@ -37,7 +37,13 @@ struct SettingsView: View {
     @StateObject var crenel = CrenelSettingsModel()
 
     @AppStorage("driveLight") var driveLight = false
-    @State var category = SettingsCategory.general
+    @State private var ownCategory: SettingsCategory
+    /// The desktop window's choice, so a link to a section works while Settings is open.
+    private let windowCategory: Binding<SettingsCategory>?
+    var category: SettingsCategory {
+        get { windowCategory?.wrappedValue ?? ownCategory }
+        nonmutating set { if let windowCategory { windowCategory.wrappedValue = newValue } else { ownCategory = newValue } }
+    }
     @State var query = ""
     @State var hoveredResult: AnyHashable?
     @Namespace var resultSpace
@@ -116,11 +122,13 @@ struct SettingsView: View {
         openAISettings: OpenAISettingsActions = OpenAISettingsActions(),
         crenelSettings: CrenelSettingsActions = CrenelSettingsActions(),
         notificationService: MeetingNotificationService? = nil,
+        category: Binding<SettingsCategory>? = nil,
         initialCategory: SettingsCategory = .general,
         onLoadDataFolder: (() async -> SettingsDataFolder?)? = nil,
         initialQuery: String = ""
     ) {
-        _category = State(initialValue: initialCategory)
+        windowCategory = category
+        _ownCategory = State(initialValue: initialCategory)
         _query = State(initialValue: initialQuery)
         self.notificationService = notificationService
         self.openAISettings = openAISettings
@@ -154,31 +162,33 @@ struct SettingsView: View {
                     set: { category = $0; query = "" }
                 ))
                 .frame(width: Hud.Window.settingsRailWidth)
+                .padding(.leading, Self.pageEdge - Hud.Layout.edge)
 
-                ScrollView {
+                HudPages(id: trimmedQuery.isEmpty ? category : nil, alignment: .topLeading) { ScrollView {
                     Group {
                         if trimmedQuery.isEmpty {
                             SettingsPage { page }
-                                .id(category)
                         } else {
                             searchResults
                         }
                     }
-                    .hudPage("\(category)")
                     .frame(maxWidth: SettingsLayout.contentWidth, alignment: .leading)
                     // The title's ascenders reach above its trimmed line.
                     .padding(.top, 8)
                     .padding(.leading, Hud.Layout.edge)
-                    .padding(.trailing, Hud.Layout.edge)
-                    .padding(.bottom, Hud.Layout.edge)
+                    .padding(.trailing, Self.pageEdge)
+                    .padding(.bottom, Self.pageEdge)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .scrollIndicators(.hidden)
+                .scrollIndicators(.hidden) }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Hud.Layer.sheet)
-        .hudSurface(Hud.Layer.sheet)
+        // In a wide window the whole of Settings stands in the middle, like every page.
+        .frame(maxWidth: Self.pageEdge * 2 + Hud.Window.settingsRailWidth + SettingsLayout.contentWidth)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Hud.Layer.window)
+        .hudSurface(Hud.Layer.window)
+        .onChange(of: category) { query = "" }
         .foregroundStyle(Hud.Ink.ink1)
         .font(Hud.Style.body.font)
         .tint(Hud.Ink.ink2)
@@ -226,19 +236,20 @@ struct SettingsView: View {
     // MARK: Chrome
 
     private var toolbar: some View {
-        // The title's ink and the rail's icon ink share the window's 20 pt leading edge;
-        // the search field ends on the window's 20 pt trailing edge. The band is the
-        // app's toolbar height; the rail and the page both start right under it.
-        HStack(spacing: 8) {
-            Text("Settings").font(.system(size: 21, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
+        // The title stands where every page's title does; the rail's icon ink shares its
+        // leading edge and the page ends with the search field.
+        DesktopToolbar(title: "Settings") {
             HudSearchField(text: $query, prompt: "Search settings")
                 .frame(width: 220)
                 .accessibilityLabel("Search settings")
         }
-        .padding(.horizontal, Hud.Layout.edge)
-        .frame(height: Hud.Window.toolbarHeight)
+        .padding(.horizontal, Self.pageEdge)
+        .padding(.top, 38)
+        .padding(.bottom, 22)
     }
+
+    /// `DrivePage`'s side padding.
+    private static let pageEdge: CGFloat = 48
 
     @ViewBuilder private var page: some View {
         switch category {
@@ -599,7 +610,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     var searchTitles: [String] {
         switch self {
         case .general: ["Appearance", "Light", "Dark", "Open at login", "First run", "View setup", "Permissions",
-                          "Calendar", "Reminders", "Microphone", "System audio", "Screen recording", "Accessibility", "Input monitoring"]
+                          "Calendar", "Reminders", "Microphone", "System audio", "Screen recording", "Accessibility", "Input monitoring",
+                          "Updates", "Version", "Check for Updates"]
         case .dictation: ["Dictation", "Input Monitoring", "Shortcut", "Mode", "Double-tap for hands-free",
                           "Language", "Speech model", "Words to know", "Try dictation"]
         case .tasks: ["Keep tasks in", "Reminders"]
@@ -609,7 +621,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
                          "Meeting notifications", "Calendars"]
         case .recording: ["Microphone", "Level", "Mute tracking", "Live transcript", "Transcription", "Transcript language",
                           "ElevenLabs", "Deepgram", "Apple Speech", "Whisper", "Speaker names", "Delete audio after transcript"]
-        case .data: ["Data folder", "Notes folder", "Obsidian", "Keep meetings", "Report a problem", "Delete all data", "Version", "Check for Updates"]
+        case .data: ["Data folder", "Notes folder", "Obsidian", "Keep meetings", "Report a problem", "Delete all data"]
         }
     }
 }

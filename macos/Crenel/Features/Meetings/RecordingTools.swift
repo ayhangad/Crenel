@@ -35,6 +35,7 @@ struct IssueReportButton: View {
                 }
             }
             .padding(24).frame(width: 450).preferredColorScheme(.dark)
+            .closesOnClickOutside { showing = false }
         }
     }
 }
@@ -158,6 +159,10 @@ struct RecordingEditor: View {
         _event = State(initialValue: meeting.sourceMeeting)
     }
 
+    private var changed: Bool {
+        !selected.isEmpty || title != meeting.title || event?.id != meeting.sourceMeeting?.id
+    }
+
     private var valid: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 180
     }
@@ -202,7 +207,9 @@ struct RecordingEditor: View {
         .hudMove(failure)
         .hudMove(choices?.count)
         .hudMove(candidates.count)
-        .holdsNotchOpen(saving || !selected.isEmpty || title != meeting.title || event?.id != meeting.sourceMeeting?.id)
+        .holdsNotchOpen(saving || changed)
+        // Saving may join recordings, so a click beside the sheet never decides it.
+        .closesOnClickOutside { if !saving, !changed { onCancel() } }
         .disabled(saving)
         .interactiveDismissDisabled(saving)
         .frame(width: inNotch ? nil : 425)

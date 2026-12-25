@@ -232,7 +232,7 @@ struct DesktopMeetingDetail: View {
                     DesktopPlayerWell(player: player, audioURL: content.audioURL,
                                       lane: stored.map { DesktopStats.lane($0.transcript, duration: meeting.duration) } ?? [])
                 }
-                ScrollViewReader { scroll in ScrollView {
+                ScrollViewReader { scroll in HudPages(id: section) { ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         switch section {
                         case .notes: notes
@@ -245,7 +245,7 @@ struct DesktopMeetingDetail: View {
                             screenshots(meeting.screenshots ?? [])
                         }
                     }.padding(.vertical, 10)
-                }.scrollIndicators(.never).id(section).hudPage(String(describing: section))
+                }.scrollIndicators(.never) }
                 .task(id: moment) { await showMoment(scroll) }
                 }
             }
@@ -770,7 +770,16 @@ struct DesktopMeetingDetail: View {
         .frame(width: 380)
         .background(Color.black)
         .preferredColorScheme(.dark)
+        .closesOnClickOutside(closeRenameFromOutside)
         .onAppear { speakerFieldFocused = true }
+    }
+
+    /// A click beside the sheet keeps a new name; Cancel drops it.
+    private func closeRenameFromOutside() {
+        guard !savingSpeaker else { return }
+        let name = editingSpeakerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let old = stored?.transcript.segments.first { $0.speakerID == editingSpeakerID }?.speakerName ?? ""
+        if name.isEmpty || name == old || isProcessing { editingSpeakerID = nil } else { saveSpeaker() }
     }
 
     private func saveSpeaker() {
@@ -910,6 +919,7 @@ struct DriveScreenshots: View {
         }.sheet(isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } })) {
             if let preview {
                 AgentImagePreview(url: preview) { self.preview = nil }.frame(width: 720, height: 460)
+                    .closesOnClickOutside { self.preview = nil }
             }
         }
     }

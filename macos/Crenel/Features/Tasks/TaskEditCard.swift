@@ -31,7 +31,7 @@ struct TaskEditCard: View {
     }
 
     var body: some View {
-        if inNotch { page.hudMove(deleting).holdsNotchOpen(draft != task) } else { card }
+        if inNotch { page.hudMove(deleting).holdsNotchOpen(draft != task) } else { card.closesOnClickOutside(closeFromOutside) }
     }
 
     private var card: some View {
@@ -275,6 +275,12 @@ struct TaskEditCard: View {
         let day = draft.dueDate ?? now
         let hour = calendar.isDate(day, inSameDayAs: now) ? min(23, calendar.component(.hour, from: now) + 1) : 9
         draft.setDue(calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), hasTime: true)
+    }
+
+    /// A click beside the sheet keeps what was typed; Close drops it.
+    private func closeFromOutside() {
+        let changed = draft != task || reason != (task.blockedReason ?? "")
+        if changed, canSave { save(archive: false) } else { onClose() }
     }
 
     private func save(archive: Bool) {

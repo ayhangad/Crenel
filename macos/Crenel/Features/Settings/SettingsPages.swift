@@ -27,6 +27,7 @@ extension SettingsView {
                 SettingsMessage(message: dataMessage, failed: dataFailed)
             }
             SettingsPermissions()
+            SettingsUpdates()
         }
     }
 
@@ -349,37 +350,6 @@ extension SettingsView {
                 SettingsMessage(message: dataMessage, failed: dataFailed)
             }
         }
-
-        HStack(spacing: Hud.Row.gap) {
-            HudAppTile(size: 22)
-            Text(verbatim: versionLine).hudTrimmed(.meta)
-            Spacer(minLength: 8)
-            switch (appState.updatePhase, appState.updateCheck) {
-            case (.ready(let version), _):
-                HudButton("Restart to update to \(version.shortVersion)", lamp: .teal, size: .small,
-                          action: appActions.restartToUpdate)
-            case (.downloading(let version, _), _), (.preparing(let version), _), (.restarting(let version), _):
-                HStack(spacing: 8) {
-                    HudSpinner()
-                    Text("Downloading \(version.shortVersion)").hud(.label, Hud.Ink.ink2)
-                }
-            case (.idle, .checking):
-                HStack(spacing: 8) {
-                    HudSpinner()
-                    Text("Checking").hud(.label, Hud.Ink.ink2)
-                }
-            case (.idle, .upToDate):
-                HudStatusWord(.ok, "Up to date")
-            case (.idle, .failed):
-                HudStatusWord(.err, "Couldn’t check")
-                HudButton("Try again", size: .small, action: appActions.checkForUpdates)
-            case (.idle, .idle):
-                HudButton("Check for Updates", size: .small, action: appActions.checkForUpdates)
-            }
-        }
-        // Tile and key on the card's content edges.
-        .padding(.horizontal, Hud.Layout.edge)
-        .accessibilityElement(children: .contain)
     }
 
     private var dataReadout: [SettingsReadoutWell.Value] {
@@ -390,12 +360,6 @@ extension SettingsView {
         }
         values.append(.init(digits: "\(appState.storedMeetings.count)", label: "meetings"))
         return values
-    }
-
-    private var versionLine: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown"
-        return "Crenel \(version)"
     }
 
     // MARK: Transcription (Recording page)
@@ -725,4 +689,76 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
 /// What the Recording › Level test listens to; a change restarts it.
 struct MicLevelTestKey: Equatable {
     let deviceID: String?
+}
+
+// MARK: - Updates
+
+/// Settings › General › Updates: this version, and where the next one is.
+struct SettingsUpdates: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.crenelActions) private var actions
+
+    var body: some View {
+        SettingsGroup("Updates") {
+            HStack(spacing: Hud.Row.gap) {
+                HudAppTile(size: 22).frame(width: SettingsLayout.iconColumn)
+                VStack(alignment: .leading, spacing: Hud.Layout.pair) {
+                    Text(verbatim: Self.versionLine).hudTrimmed(.body)
+                    detail.hudTrimmed(.meta)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                state
+            }
+            .hudRow(.icon)
+            .frame(minHeight: 48)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var detail: Text {
+        switch appState.updatePhase {
+        case .idle: Text("Checks for updates every day")
+        case .downloading(let version, _): Text("Downloading \(version.shortVersion)")
+        case .preparing(let version, _): Text("Unpacking \(version.shortVersion)")
+        case .ready(let version):
+            appState.meetingFlow.isRecording ? Text("\(version.shortVersion) can be installed after the recording")
+                : Text("\(version.shortVersion) is ready to install")
+        case .restarting(let version): Text("Restarting to install \(version.shortVersion)")
+        }
+    }
+
+    @ViewBuilder private var state: some View {
+        switch (appState.updatePhase, appState.updateCheck) {
+        case (.downloading(_, let progress), _): bar(progress)
+        case (.preparing(_, let progress), _): bar(progress)
+        case (.ready, _):
+            HudButton("Restart to update", lamp: .teal, size: .small, action: actions.restartToUpdate)
+                .disabled(appState.meetingFlow.isRecording)
+        case (.restarting, _), (.idle, .checking): HudSpinner()
+        case (.idle, .upToDate): HudStatusWord(.ok, "Up to date")
+        case (.idle, .failed):
+            HudStatusWord(.err, "Couldn’t check")
+            HudButton("Try again", size: .small, action: actions.checkForUpdates)
+        case (.idle, .idle): HudButton("Check for Updates", size: .small, action: actions.checkForUpdates)
+        }
+    }
+
+    @ViewBuilder private func bar(_ progress: Double?) -> some View {
+        if let progress {
+            HStack(spacing: 12) {
+                HudTrack(value: progress, tint: Hud.Ink.signal).frame(width: 150).hudMove(progress)
+                Text(progress, format: .percent.precision(.fractionLength(0)))
+                    .hud(.label, Hud.Ink.ink2).frame(width: 40, alignment: .trailing)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Update progress")
+            .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
+        } else {
+            HudSpinner()
+        }
+    }
+
+    private static let versionLine: String = {
+        "Crenel \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Unknown")"
+    }()
 }
