@@ -167,7 +167,8 @@ struct DesktopMeetingDetail: View {
     @Environment(\.crenelActions) private var controls
     @Binding private var section: MeetingSection
     @Binding private var moment: DesktopMoment?
-    @State private var showChat = true
+    /// Closed until it is asked for, then as it was left.
+    @AppStorage("meetingChatOpen") private var showChat = false
     @State private var showPlayer = false
     @StateObject private var player: DesktopAudioPlayer
     @State private var copied = false
@@ -414,9 +415,14 @@ struct DesktopMeetingDetail: View {
                 Text(failure).hud(.meta, Hud.Ink.signal)
                 HudButton("AI settings") { openSettings(.ai) }
             }
+            summaryHeader(stored).padding(.horizontal, -10)
+            if let summary {
+                Text(summary.overview.isEmpty ? "The transcript doesn’t have enough content to summarize." : summary.overview)
+                    .hud(.read).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
             if let summary {
                 if !summary.decisions.isEmpty {
-                    Text("Decisions").hud(.title)
+                    Text("Decisions").hud(.title).padding(.top, 10)
                     ForEach(Array(summary.decisions.enumerated()), id: \.offset) { _, decision in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("•")
@@ -425,11 +431,6 @@ struct DesktopMeetingDetail: View {
                     }
                 }
                 if !summary.actionItems.isEmpty { forYou(summary.actionItems).padding(.top, 10) }
-            }
-            summaryHeader(stored).padding(.horizontal, -10)
-            if let summary {
-                Text(summary.overview.isEmpty ? "The transcript doesn’t have enough content to summarize." : summary.overview)
-                    .hud(.read).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
         } else { pendingRow }
     }
@@ -552,7 +553,7 @@ struct DesktopMeetingDetail: View {
             Text(verbatim: {
                 switch status {
                 case .failed: "Transcription didn’t finish"
-                case .recorded: appState.transcriptionNeedsModel ? "No transcript yet. Choose how in Settings › AI" : "Waiting to be transcribed"
+                case .recorded: appState.transcriptionNeedsModel ? "No transcript yet. Choose how in Settings › Recording" : "Waiting to be transcribed"
                 case .processing: "Preparing the transcript"
                 case .completed: "Couldn’t read the transcript"
                 }
@@ -586,7 +587,7 @@ struct DesktopMeetingDetail: View {
     private func forYou(_ items: [ActionItem]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // The rail has no slabs: its text sits on the content edge.
-            Text("Action items").hud(.title).padding(.bottom, 10)
+            Text("Tasks").hud(.title).padding(.bottom, 10)
             if items.isEmpty {
                 Text("Nothing for you from this meeting.").hudTrimmed(.meta)
             }
@@ -745,6 +746,7 @@ struct DesktopMeetingDetail: View {
     private var renameSheet: some View {
         VStack(alignment: .leading, spacing: Hud.Layout.block) {
             Text("Rename speaker").hudTrimmed(.title)
+            if let id = editingSpeakerID, let quote = SpeakerQuote(speakerID: id, in: stored?.transcript) { SpeakerQuoteView(quote: quote) }
             TextField("", text: $editingSpeakerName, prompt: Text("Name").foregroundStyle(Hud.Ink.ink3))
                 .textFieldStyle(.plain)
                 .hud(.body)

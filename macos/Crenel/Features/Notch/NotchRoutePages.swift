@@ -157,6 +157,7 @@ struct NotchSearchPage: View {
 
     private struct Result: Identifiable {
         let id: String
+        let group: String
         let glyph: HudGlyph
         let title: String
         let run: () -> Void
@@ -179,6 +180,11 @@ struct NotchSearchPage: View {
             .hudField(isFocused: focused)
             VStack(spacing: 0) {
                 ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                    if index == 0 || results[index - 1].group != result.group {
+                        Text(verbatim: result.group).hud(.section).accessibilityAddTraits(.isHeader)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.top, index == 0 ? 0 : 14).padding(.bottom, 6)
+                    }
                     Button(action: result.run) {
                         HStack(spacing: 10) {
                             HudIcon(result.glyph, size: 16).foregroundStyle(Hud.Ink.ink2)
@@ -187,7 +193,7 @@ struct NotchSearchPage: View {
                         }
                         .padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
                     }
-                    .buttonStyle(NotchLineStyle(isChosen: index == selected && !query.isEmpty))
+                    .buttonStyle(NotchLineStyle(isChosen: index == selected))
                 }
                 if results.isEmpty { Text("No results").hud(.meta).frame(maxWidth: .infinity).padding(.vertical, 18) }
             }
@@ -206,18 +212,18 @@ struct NotchSearchPage: View {
         let text = query.trimmingCharacters(in: .whitespaces)
         func matches(_ title: String) -> Bool { text.isEmpty || title.localizedStandardContains(text) }
         let pages: [Result] = AppState.PanelTab.allCases.filter { matches($0.bandTitle) }.map { tab in
-            Result(id: "page.\(tab.rawValue)", glyph: tab == .meetings ? .gauge : tab == .recordings ? .people : .queue, title: tab.bandTitle) {
+            Result(id: "page.\(tab.rawValue)", group: String(localized: "Pages"), glyph: tab == .meetings ? .gauge : tab == .recordings ? .people : .queue, title: tab.bandTitle) {
                 appState.notchRoute = nil
                 appState.selectedTab = tab
             }
         }
         let meetings = DesktopMeetingSearch.filter(appState.storedMeetings, query: text).prefix(6).map { meeting in
-            Result(id: "meeting.\(meeting.id)", glyph: .transcript, title: meeting.title) { onOpenMeeting(meeting) }
+            Result(id: "meeting.\(meeting.id)", group: String(localized: "Meetings"), glyph: .transcript, title: meeting.title) { onOpenMeeting(meeting) }
         }
         let tasks = appState.tasks.filter { !$0.isArchived && $0.status != .completed && matches($0.title) }.prefix(5).map { task in
-            Result(id: "task.\(task.id)", glyph: .queue, title: task.title) {
-                appState.notchRoute = nil
+            Result(id: "task.\(task.id)", group: String(localized: "Tasks"), glyph: .queue, title: task.title) {
                 appState.selectedTab = .tasks
+                appState.notchRoute = .task(task.id)
             }
         }
         return pages + meetings + tasks

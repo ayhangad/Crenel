@@ -153,6 +153,14 @@ struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         dueHasTime = date == nil ? false : hasTime
     }
 
+    /// Another day, at the same time of day.
+    mutating func moveDue(to day: Date?, keepsTime: Bool = true, calendar: Calendar = .current) {
+        guard let day else { return setDue(nil, hasTime: false) }
+        guard keepsTime, dueHasTime, let dueDate else { return setDue(calendar.startOfDay(for: day), hasTime: false) }
+        let time = calendar.dateComponents([.hour, .minute], from: dueDate)
+        setDue(calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: day), hasTime: true)
+    }
+
     /// Completing a recurring task records the finished occurrence and moves the task to
     /// its next due date, like Apple Reminders does.
     func completingRecurrence(

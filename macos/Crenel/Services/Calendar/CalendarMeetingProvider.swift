@@ -102,7 +102,10 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
             meetings: meetings,
             sources: sourceSummaries(for: allCalendars),
             scannedEventCount: events.count,
-            calendars: allCalendars.map { CalendarChoice(id: $0.calendarIdentifier, title: $0.title) }
+            calendars: allCalendars.map {
+                CalendarChoice(id: $0.calendarIdentifier, title: $0.title, account: summary(of: $0.source, count: 0).title)
+            }.sorted { ($0.account ?? "", $0.title) < ($1.account ?? "", $1.title) },
+            hasOwnEvents: events.contains { $0.calendar.type != .subscription && $0.calendar.type != .birthday }
         )
     }
 
@@ -164,19 +167,38 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
             }),
             organizer: event.organizer.flatMap { organizer in
                 organizer.isCurrentUser ? nil : CalendarEventClassifier.participantName(name: organizer.name, url: organizer.url)
-            }
+            },
+            webURL: isFromGoogle(event) ? GoogleCalendarLink.url(day: startDate, account: event.calendar.source.title) : nil
         )
     }
 
-    private func sourceSummaries(for calendars: [EKCalendar]) -> [CalendarSourceSummary] {
-        let counts = calendars.reduce(into: [CalendarAccountKind: Int]()) { result, calendar in
-            result[accountKind(for: calendar.source), default: 0] += 1
+    /// Accounts added under a work address carry only that address as their name; the
+    /// event's own identifier still says Google.
+    private func isFromGoogle(_ event: EKEvent) -> Bool {
+        guard let source = event.calendar.source else { return false }
+        return switch accountKind(for: source) {
+        case .google: true
+        case .calDAV: source.title.contains("@") && event.calendarItemExternalIdentifier?.contains("@google.com") == true
+        default: false
         }
+    }
 
-        return CalendarAccountKind.allCases.compactMap { kind in
-            guard let count = counts[kind], count > 0 else { return nil }
-            return CalendarSourceSummary(kind: kind, calendarCount: count)
-        }
+    private func sourceSummaries(for calendars: [EKCalendar]) -> [CalendarSourceSummary] {
+        let order = CalendarAccountKind.allCases
+        return Dictionary(grouping: calendars.filter { $0.source != nil }) { $0.source.sourceIdentifier }
+            .values.compactMap { group in group.first.map { summary(of: $0.source, count: group.count) } }
+            .sorted { lhs, rhs in
+                let left = order.firstIndex(of: lhs.kind) ?? 0, right = order.firstIndex(of: rhs.kind) ?? 0
+                return left == right ? lhs.title < rhs.title : left < right
+            }
+    }
+
+    private func summary(of source: EKSource?, count: Int) -> CalendarSourceSummary {
+        guard let source else { return CalendarSourceSummary(kind: .other, calendarCount: count) }
+        let kind = accountKind(for: source)
+        // macOS names its own sources "Default" and "Other"; those say less than the kind.
+        let isAccount = [.google, .iCloud, .exchange, .calDAV].contains(kind)
+        return CalendarSourceSummary(kind: kind, calendarCount: count, name: isAccount ? source.title.nonEmpty : nil)
     }
 
     private func accountKind(for source: EKSource) -> CalendarAccountKind {
@@ -187,6 +209,8 @@ actor EventKitMeetingProvider: CalendarMeetingProviding {
         if normalizedTitle.contains("google") || normalizedTitle.contains("gmail") {
             return .google
         }
+        // EventKit reports iCloud as CalDAV.
+        if normalizedTitle == "icloud" { return .iCloud }
 
         return switch source.sourceType {
         case .local: .local

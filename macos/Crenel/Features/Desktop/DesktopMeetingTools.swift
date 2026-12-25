@@ -37,40 +37,17 @@ final class MeetingQuestionModel: ObservableObject {
     }
 }
 
-/// "Ask your meetings": the field, the answer and the meetings it came from.
-struct DesktopMeetingQuestion: View {
+/// What came of a question: the answer and the meetings it came from.
+struct DesktopMeetingAnswer: View {
     @ObservedObject var model: MeetingQuestionModel
     let ask: (String) async throws -> MeetingAnswer
     let open: (MeetingAnswer.Source) -> Void
     let openSettings: () -> Void
-    @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Ask your meetings").font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                Text("Searches every meeting. Matching passages go to your AI when you send the question.").hud(.meta)
-            }
-            HStack(spacing: 8) {
-                TextField("", text: $model.draft, prompt: Text("Ask your meetings").foregroundStyle(Hud.Ink.ink3))
-                    .textFieldStyle(.plain).hud(.body).focused($isFocused)
-                    .onSubmit(send)
-                    .accessibilityLabel("Ask your meetings")
-                if model.isAsking {
-                    HudBusy()
-                    HudIconButton(.close, help: "Stop", action: model.clear)
-                } else {
-                    HudIconButton(.arrowRight, help: "Send", action: send)
-                        .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding(.leading, 16).padding(.trailing, 5)
-            .frame(height: 40)
-            .background(isFocused ? Hud.Ink.hover : Hud.Ink.field, in: Capsule())
-            result
-        }
-        .animation(reduceMotion ? nil : Hud.Motion.move, value: model.state)
+        result.frame(maxWidth: .infinity, alignment: .leading)
+            .animation(reduceMotion ? nil : Hud.Motion.move, value: model.state)
     }
 
     private func send() { model.send(ask) }
@@ -81,7 +58,11 @@ struct DesktopMeetingQuestion: View {
         case .asking(let question):
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: question).hud(.title)
-                Text("Reading your meetings").hud(.meta)
+                HStack(spacing: 8) {
+                    HudBusy()
+                    Text("Reading your meetings").hud(.meta)
+                    HudIconButton(.close, help: "Stop", action: model.clear)
+                }
             }
         case .failed(let question, let message):
             VStack(alignment: .leading, spacing: 8) {

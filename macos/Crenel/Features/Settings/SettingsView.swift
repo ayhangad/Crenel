@@ -7,12 +7,6 @@ struct SettingsView: View {
     @EnvironmentObject var appState: AppState
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    let onRequestMicrophoneAccess: () -> Void
-    let onRequestSystemAudioAccess: () -> Void
-    let onRequestAccessibilityAccess: () -> Void
-    let onOpenAccessibilitySettings: () -> Void
-    let onOpenSystemSettings: (AudioSourceKind) -> Void
-    let onRelaunchApplication: () -> Void
     let onRefreshPermissions: () -> Void
     let onRequestCalendarAccess: () -> Void
     let onRefreshCalendar: () -> Void
@@ -41,7 +35,6 @@ struct SettingsView: View {
     var crenelSettings = CrenelSettingsActions()
 
     @StateObject var crenel = CrenelSettingsModel()
-    @State var screenRecordingGranted = CGPreflightScreenCaptureAccess()
 
     @AppStorage("driveLight") var driveLight = false
     @State var category = SettingsCategory.general
@@ -88,12 +81,6 @@ struct SettingsView: View {
     @State var transcriptionSettingsFailed = false
 
     init(
-        onRequestMicrophoneAccess: @escaping () -> Void = {},
-        onRequestSystemAudioAccess: @escaping () -> Void = {},
-        onRequestAccessibilityAccess: @escaping () -> Void = {},
-        onOpenAccessibilitySettings: @escaping () -> Void = {},
-        onOpenSystemSettings: @escaping (AudioSourceKind) -> Void = { _ in },
-        onRelaunchApplication: @escaping () -> Void = {},
         onRefreshPermissions: @escaping () -> Void = {},
         onRequestCalendarAccess: @escaping () -> Void = {},
         onRefreshCalendar: @escaping () -> Void = {},
@@ -138,12 +125,6 @@ struct SettingsView: View {
         self.notificationService = notificationService
         self.openAISettings = openAISettings
         self.crenelSettings = crenelSettings
-        self.onRequestMicrophoneAccess = onRequestMicrophoneAccess
-        self.onRequestSystemAudioAccess = onRequestSystemAudioAccess
-        self.onRequestAccessibilityAccess = onRequestAccessibilityAccess
-        self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
-        self.onOpenSystemSettings = onOpenSystemSettings
-        self.onRelaunchApplication = onRelaunchApplication
         self.onRefreshPermissions = onRefreshPermissions
         self.onRequestCalendarAccess = onRequestCalendarAccess
         self.onRefreshCalendar = onRefreshCalendar
@@ -203,7 +184,6 @@ struct SettingsView: View {
         .tint(Hud.Ink.ink2)
 
         .onAppear {
-            screenRecordingGranted = CGPreflightScreenCaptureAccess()
             onRefreshPermissions()
             Task {
                 async let general = onLoadGeneralSettings()
@@ -217,7 +197,6 @@ struct SettingsView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            screenRecordingGranted = CGPreflightScreenCaptureAccess()
         }
         .onChange(of: appState.availableMicrophones) { _, devices in
             availableMicrophones = devices
@@ -267,10 +246,7 @@ struct SettingsView: View {
         case .dictation: DictationSettingsView(actions: crenelSettings, model: crenel)
         case .tasks: TaskStorageSettingsView(actions: crenelSettings, model: crenel)
         case .ai:
-            AgentSettingsView(actions: crenelSettings, openAI: openAISettings, model: crenel) {
-                voiceGroup
-                localVoiceGroup
-            }
+            AgentSettingsView(actions: crenelSettings, openAI: openAISettings, model: crenel)
         case .calendar: calendarPage
         case .recording: recordingPage
         case .data: dataPage
@@ -628,13 +604,11 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
                           "Language", "Speech model", "Words to know", "Try dictation"]
         case .tasks: ["Keep tasks in", "Reminders"]
         case .ai: ["General AI", "Provider", "Model", "Clean up dictation", "Voice commands on selected text",
-                   "Anthropic", "OpenAI", "Voice", "ElevenLabs", "Deepgram", "Whisper", "Transcript language",
-                   "Agent access", "MCP server"]
+                   "Anthropic", "OpenAI", "Agent access", "MCP server"]
         case .calendar: ["Show meetings in the notch", "Heads-up", "Connection", "Accounts",
                          "Meeting notifications", "Calendars"]
-        case .recording: ["Microphone", "Level", "Microphone permission", "System audio", "Mute tracking",
-                          "Report a problem", "Automatic mute", "Mute in Crenel", "Delete audio after transcript",
-                          "Screenshots", "Live transcript"]
+        case .recording: ["Microphone", "Level", "Mute tracking", "Live transcript", "Transcription", "Transcript language",
+                          "ElevenLabs", "Deepgram", "Apple Speech", "Whisper", "Speaker names", "Delete audio after transcript"]
         case .data: ["Data folder", "Notes folder", "Obsidian", "Keep meetings", "Report a problem", "Delete all data", "Version", "Check for Updates"]
         }
     }

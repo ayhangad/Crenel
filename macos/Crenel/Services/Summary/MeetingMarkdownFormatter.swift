@@ -27,7 +27,7 @@ enum MeetingMarkdownFormatter {
     ) -> String {
         let language = transcription.transcript.languageCode?.uppercased() ?? "Auto"
         return [
-            "- Date: \(meeting.startedAt.formatted(Date.FormatStyle(date: .long, time: .shortened, locale: AppLanguage.locale)))",
+            "- Date: \(ClockText.dateAndTime(meeting.startedAt, style: .long))",
             "- Duration: \(TranscriptTextFormatter.timestamp(meeting.duration))",
             "- Language: \(language)"
         ].joined(separator: "\n")

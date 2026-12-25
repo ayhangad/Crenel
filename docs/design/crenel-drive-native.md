@@ -24,8 +24,8 @@ Aşağıdaki durumlar macOS uygulamasında var. HTML'de bazılarının temel ekr
 - Pencerede açık ve koyu görünüm seçimi kenar çubuğunda ve Settings → General altında bulunur. Kamera çevresi ve ana gösterge koyu kalır. Ayarlar açılan sayfayı koruyan bir macOS panelidir.
 - Notch'taki Meetings ve Tasks aynı depolardaki veriyi kullanır. Toplantıdan eklenmiş bir görev, notlar içinden de düzenlenir. Arşivden geri yükleme görevin durumunu değiştirmez.
 - Görev alanında Return yazıldığı gibi kaydeder. Tab gösterilen tarih, tekrar ve öncelik önerilerini uygular. ⌘N yeni görev formunu, toplantı detayında ise yeni sohbeti açar.
-- Önceki ana sayfadaki günlük cetvelin yerini sıralı takvim aldı. Haftalık kayıt sürelerine ve dikte sayılarına kenar çubuğunun altındaki sistem simgelerinden ulaşılır.
-- Kayıt adı, takvim bağlantısı ve birleştirme Details → Edit recording altında bulunur. Transkript dili Settings → AI altında yönetilir. Sorun raporunun önizlemesi Settings → Data altında açılır.
+- Önceki ana sayfadaki günlük cetvelin yerini sıralı takvim aldı. Haftalık kayıt sürelerine ve dikte sayılarına kenar çubuğunun altındaki sistem durumu satırından ulaşılır.
+- Kayıt adı, takvim bağlantısı ve birleştirme Details → Edit recording altında bulunur. Transkript dili Settings → Recording altında yönetilir. Sorun raporunun önizlemesi Settings → Data altında açılır.
 - Dikte geçmişinden metni başka bir uygulamaya taşımak için ok simgesinden sürükleme veya kopyalama kullanılır. Kısayol, macOS uygulamasındaki dikte tercihinden gelir.
 - Kurulumdan çıkmak kayıt ya da dikte başlatmaz. Notları açmak modele istek göndermez. Kullanıcı mesaj gönderdiğinde veya Agent'ta devam etmeyi seçtiğinde oturum başlar.
 - HTML'nin masaüstü duvar kâğıdı, tarayıcı kısayolları, örnek verileri sıfırlama ve senaryo seçicisi yalnızca tanıtım içindir. Pencere kontrolleri, dosya seçimi ve sistem izinleri macOS'a aittir.

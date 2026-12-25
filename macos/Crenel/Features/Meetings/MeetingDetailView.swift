@@ -430,11 +430,11 @@ struct MeetingBrief: View {
                 if importedIDs.contains(item.id) {
                     NotchWord(.good, String(localized: "In Tasks"))
                 } else {
-                    HudButton("Task", glyph: .plus, kind: .ghost, size: .small) {
+                    HudButton("Add to Tasks", glyph: .plus, kind: .ghost, size: .small) {
                         guard adding.insert(item.id).inserted else { return }
                         Task { await onAdd(item); adding.remove(item.id) }
                     }
-                    .disabled(adding.contains(item.id)).help("Add to Tasks").padding(.trailing, -8)
+                    .disabled(adding.contains(item.id)).padding(.trailing, -8)
                 }
             }
             .frame(minHeight: 43)
@@ -603,7 +603,7 @@ struct MeetingDetailView: View {
                 } else if !hasAudio {
                     HStack(spacing: 10) {
                         HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
-                        Text("Audio deleted after the transcript was saved")
+                        Text(content.storedTranscription == nil ? "The audio file is missing" : "Audio deleted after the transcript was saved")
                             .hudTrimmed(.meta, Hud.Ink.ink3)
                         Spacer(minLength: 0)
                     }
@@ -672,7 +672,7 @@ struct MeetingDetailView: View {
                         }
                     }
                 } else {
-                    MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus)) {
+                    MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus), hasAudio: hasAudio) {
                         onRetry(content.meeting)
                     }
                     .padding(.top, Hud.Layout.section)
@@ -717,6 +717,7 @@ struct MeetingDetailView: View {
                 isSaving: savingSpeaker,
                 message: analysisFailure,
                 isDisabled: isProcessing,
+                quote: speakerQuote,
                 suggestions: guests,
                 onCancel: { state.wrappedValue.tool = nil },
                 onSave: saveSpeakerName
@@ -724,6 +725,11 @@ struct MeetingDetailView: View {
         case .screenshot(let url):
             NotchScreenshot(url: url)
         }
+    }
+
+    /// Who is being renamed: the name so far and the first thing they said.
+    private var speakerQuote: SpeakerQuote? {
+        editingSpeakerID.flatMap { SpeakerQuote(speakerID: $0, in: content.storedTranscription?.transcript) }
     }
 
     private var guests: [String] {

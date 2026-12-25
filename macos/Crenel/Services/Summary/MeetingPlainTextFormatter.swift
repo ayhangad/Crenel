@@ -79,7 +79,7 @@ enum MeetingPlainTextFormatter {
 
     static func blocks(meeting: StoredMeeting, transcription: StoredTranscription) -> [Block] {
         var blocks: [Block] = [.title(meeting.title.trimmingCharacters(in: .whitespacesAndNewlines))]
-        let date = meeting.startedAt.formatted(Date.FormatStyle(date: .long, time: .shortened, locale: AppLanguage.locale))
+        let date = ClockText.dateAndTime(meeting.startedAt, style: .long)
         blocks.append(.meta("\(date) · \(TranscriptTextFormatter.timestamp(meeting.duration))"))
 
         if let summary = transcription.summary {

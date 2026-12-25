@@ -170,7 +170,10 @@ struct RecordingEditor: View {
             calendar
             if hasAudio { recordings }
             if let failure {
-                Text(verbatim: failure).hud(.meta, Hud.Ink.signal).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HudStatusShape(.err)
+                    Text(verbatim: failure).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if confirm {
                 VStack(alignment: .leading, spacing: 12) {
@@ -180,16 +183,16 @@ struct RecordingEditor: View {
                     HStack(spacing: 8) {
                         Spacer(minLength: 0)
                         if saving { HudSpinner() }
-                        HudButton("Back", kind: .ghost) { confirm = false }
-                        HudButton("Combine and transcribe", kind: .primary, action: save)
+                        HudButton("Back", key: "esc") { confirm = false }.hudShortcut(.cancelAction)
+                        HudButton("Combine and transcribe", key: "↩", kind: .primary, action: save).hudShortcut(.defaultAction)
                     }
                 }
             } else {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     if saving { HudSpinner() }
-                    HudButton("Cancel", kind: .ghost, action: onCancel).hudShortcut(.cancelAction)
-                    HudButton(selected.isEmpty ? "Save changes" : "Combine \(selected.count + 1) recordings…", kind: .primary) {
+                    HudButton("Cancel", key: "esc", action: onCancel).hudShortcut(.cancelAction)
+                    HudButton(selected.isEmpty ? "Save" : "Combine \(selected.count + 1) recordings…", key: "↩", kind: .primary) {
                         if selected.isEmpty { save() } else { confirm = true }
                     }.disabled(!valid).hudShortcut(.defaultAction)
                 }
@@ -237,7 +240,7 @@ struct RecordingEditor: View {
                 }
             } }
             if let event {
-                Text(verbatim: event.startDate.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.locale))).hud(.meta)
+                Text(verbatim: ClockText.dateAndTime(event.startDate)).hud(.meta)
             }
             if !loading && (choices ?? []).isEmpty {
                 Text(choices == nil ? "Enable Calendar access in Settings to link an event." : "No events for this day.")
@@ -255,7 +258,7 @@ struct RecordingEditor: View {
     }
 
     private func name(of item: Meeting) -> String {
-        "\(item.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))  \(item.title)"
+        "\(ClockText.string(item.startDate))  \(item.title)"
     }
 
     private func link(_ item: Meeting) {
@@ -294,7 +297,7 @@ struct RecordingEditor: View {
                             })) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: item.title).lineLimit(1)
-                                    Text(verbatim: item.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: AppLanguage.locale))
+                                    Text(verbatim: ClockText.dateAndTime(item.startedAt)
                                          + " · " + TranscriptTextFormatter.timestamp(item.duration)).hud(.meta)
                                 }
                             }.toggleStyle(.checkbox)

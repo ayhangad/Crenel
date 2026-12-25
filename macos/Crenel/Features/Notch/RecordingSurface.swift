@@ -123,7 +123,7 @@ struct RecordingSurface: View {
                     let micOff = isPaused || microphone == .closed || microphone == .unknown
                     meter(missingMic ? "No input" : micOff && !isPaused ? "Mic off" : "Mic",
                           level: micOff || missingMic ? 0 : microphoneLevel)
-                    meter("System", level: isPaused || callFailed || isMicOnly ? 0 : callLevel)
+                    meter("Call", level: isPaused || callFailed || isMicOnly ? 0 : callLevel)
                 }
                 .frame(maxWidth: 230)
             }
@@ -193,17 +193,19 @@ struct RecordingSurface: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let inputStatus {
-                Text(verbatim: inputStatus)
-                    .hud(.meta, !isPaused && (missingMic || callFailed) ? Hud.Ink.signal : Hud.Ink.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !isPaused, missingMic || callFailed {
+                    warning(.init(status: .warn, text: inputStatus))
+                } else {
+                    Text(verbatim: inputStatus).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             switch systemAudioNote {
             case .micOnly(let canAsk):
                 NotchLine(.speaker, String(localized: "Mic only"), String(localized: "The call’s audio isn’t in this recording.")) {
-                    HudButton(canAsk ? "Add system audio" : "Open Settings", size: .small, action: onEnableSystemAudio)
+                    HudButton(canAsk ? "Add call audio" : "Open Settings", size: .small, action: onEnableSystemAudio)
                 }
             case .joined(let offset):
-                NotchWord(.good, String(localized: "System audio added at \(HudFormat.stamp(offset))."))
+                NotchWord(.good, String(localized: "Call audio added at \(HudFormat.stamp(offset))."))
             case nil: EmptyView()
             }
             if let onEnableMuteSync {
@@ -324,7 +326,7 @@ extension RecordingSurface {
         case .recovered(let deviceName):
             warnings.append(Warning(status: .warn, text: "Microphone changed. Recording continues with \(deviceName)."))
         case .pipelineStalled, .writerFailed, .pipelineReconnecting:
-            warnings.append(Warning(status: .err, text: "The mic’s audio stream dropped. Stopping to keep what’s recorded."))
+            warnings.append(Warning(status: .err, text: "The microphone stopped. Stopping to keep what’s recorded."))
         case .pipelineRecovered, .preparing, .ready:
             break
         }
@@ -334,9 +336,9 @@ extension RecordingSurface {
                 warnings.append(Warning(status: .warn, text: message))
             }
         case .pipelineStalled, .disconnected:
-            warnings.append(Warning(status: .err, text: "The call’s audio stream dropped. Stopping to keep what’s recorded."))
+            warnings.append(Warning(status: .err, text: "Call audio stopped. Stopping to keep what’s recorded."))
         case .pipelineRecovered, .recovered:
-            warnings.append(Warning(status: .warn, text: "The call’s audio stream is back."))
+            warnings.append(Warning(status: .warn, text: "Call audio is back."))
         case .preparing, .ready:
             break
         }

@@ -19,7 +19,8 @@ final class DictationCoordinator {
 
     /// Setup's trial: the words, or why there are none.
     var onPractice: ((String?, String?) -> Void)?
-    var onPracticeBegan: (() -> Void)?
+    /// The practice started or stopped listening.
+    var onPracticeListening: ((Bool) -> Void)?
     private var isPracticing = false
 
     init(
@@ -112,6 +113,13 @@ final class DictationCoordinator {
         controller.cancel()
     }
 
+    /// Until `endPractice` the dictation key listens without typing anywhere.
+    func armPractice() {
+        isPracticing = true
+        controller.onPractice = { [weak self] text in self?.onPractice?(text, nil) }
+        startMonitoringIfPermitted()
+    }
+
     /// Listens without typing anywhere. Until `endPractice` the dictation key does the same.
     func beginPractice() {
         isPracticing = true
@@ -158,7 +166,7 @@ final class DictationCoordinator {
             .dropFirst()
             .sink { [weak self] listening in
                 self?.onListeningChange?(listening)
-                if listening, self?.isPracticing == true { self?.onPracticeBegan?() }
+                if self?.isPracticing == true { self?.onPracticeListening?(listening) }
             }
             .store(in: &cancellables)
         controller.$state

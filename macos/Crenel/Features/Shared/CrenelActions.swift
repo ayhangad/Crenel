@@ -50,6 +50,9 @@ struct CrenelActions {
         var isGranted: (SetupCapability) -> Bool = { _ in false }
         /// macOS was never asked for it, so its own dialog can still appear.
         var isUnasked: (SetupCapability) -> Bool = { _ in true }
+        /// Opens setup with only what was left for later, or stops offering it.
+        var resumeSetup: () -> Void = {}
+        var dismissSetup: () -> Void = {}
     }
 
     struct NotesFolderActions {

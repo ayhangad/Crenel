@@ -11,7 +11,7 @@ enum HudGlyph: String, CaseIterable, Sendable {
     case link, bell, place, transcript, sliders, shield, warning, people, keyboard
     case edit, copy, trash, more, play, pause, waveform, search, archive, accessibility
     case sun, gauge, clock, globe, share, download, camera, screenshot
-    case agent, ai, check, folder, expand, wait, arrowUp
+    case agent, ai, check, folder, app, wait, arrowUp
     case sidebar, moon
 
     /// True when the glyph has a lit, solid form (`f-*`).
@@ -151,7 +151,11 @@ enum HudGlyphArt {
             stroke("M3.25 8.5L6.5 11.75L12.75 4.75")
         ],
         .folder: [stroke("M1.75 3.25H6L7.5 5.25H14.25V13.25H1.75Z")],
-        .expand: [stroke("M9.5 2.25H13.75V6.5M13.25 2.75L9.25 6.75M6.5 13.75H2.25V9.5M2.75 13.25L6.75 9.25")],
+        // The desktop app: its window, with the traffic lights and the sidebar.
+        .app: [
+            stroke("M1.75 2.25H14.25V13.75H1.75ZM1.75 6H14.25M6.25 6V13.75"),
+            rect(3.25, 3.5, 1.25, 1.25), rect(5.25, 3.5, 1.25, 1.25), rect(7.25, 3.5, 1.25, 1.25)
+        ],
         .wait: [stroke("M3.5 2H12.5M3.5 14H12.5M4.5 2.5V4.75L8 8L11.5 4.75V2.5M4.5 13.5V11.25L8 8L11.5 11.25V13.5")],
         .arrowUp: [stroke("M8 13V3.5M4 7L8 3L12 7")],
         .sidebar: [stroke("M3.25 2.75H12.75L14.25 4.25V11.75L12.75 13.25H3.25L1.75 11.75V4.25ZM6.25 2.75V13.25")],
@@ -306,6 +310,28 @@ struct HudMark: View {
         }
         .frame(width: width, height: width * 296 / 472)
         .shadow(color: color.opacity(glow > 3 ? 0.55 : 0.6), radius: glow)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The mark filling up while setup goes on: `lit` of its six cells are on.
+struct HudMarkProgress: View {
+    var width: CGFloat = 21
+    let lit: Int
+
+    var body: some View {
+        let scale = width / 472
+        ZStack(alignment: .topLeading) {
+            ForEach(HudGlyphArt.mark.indices, id: \.self) { index in
+                let lamp = HudGlyphArt.mark[index], isOn = index < lit
+                Rectangle().fill(isOn ? Hud.Ink.mark : .white).opacity(isOn ? lamp.opacity : 0.16)
+                    .frame(width: lamp.rect.width * scale, height: lamp.rect.height * scale)
+                    .offset(x: lamp.rect.minX * scale, y: lamp.rect.minY * scale)
+            }
+        }
+        .frame(width: width, height: width * 296 / 472, alignment: .topLeading)
+        .shadow(color: Hud.Ink.mark.opacity(lit > 0 ? 0.6 : 0), radius: 2.5)
+        .hudMove(lit)
         .accessibilityHidden(true)
     }
 }

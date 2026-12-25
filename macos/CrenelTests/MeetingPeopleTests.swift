@@ -2,6 +2,18 @@ import XCTest
 @testable import Crenel
 
 final class MeetingPeopleTests: XCTestCase {
+    func testRenameQuotesTheFirstRealSentenceOfTheVoice() {
+        func said(_ id: String, _ time: TimeInterval, _ text: String) -> TranscriptSegment {
+            TranscriptSegment(speakerID: id, startTime: time, endTime: time + 2, text: text)
+        }
+        let transcript = Transcript(text: "", languageCode: "en", segments: [
+            said("a", 0, "Yes."), said("b", 3, "Let’s start with the calendar page."), said("a", 9, "I will send the plan on Friday morning.")
+        ])
+        XCTAssertEqual(SpeakerQuote(speakerID: "a", in: transcript)?.time, 9)
+        XCTAssertEqual(SpeakerQuote(speakerID: "b", in: transcript)?.text, "Let’s start with the calendar page.")
+        XCTAssertNil(SpeakerQuote(speakerID: "c", in: transcript))
+    }
+
     func testShortNamesUpToTwoThenCounts() {
         XCTAssertNil(MeetingPeopleFormatter.short([]))
         XCTAssertNil(MeetingPeopleFormatter.short(["  "]))

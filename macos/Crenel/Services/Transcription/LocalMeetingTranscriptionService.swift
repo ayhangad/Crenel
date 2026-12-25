@@ -18,7 +18,7 @@ enum LocalMeetingTranscriptionError: Error, LocalizedError, Equatable, Sendable 
         case .unsupportedLocale(let identifier):
             "On-device transcription doesn’t support \(identifier). Choose another language, ElevenLabs or Deepgram in Settings."
         case .languageMissing(let identifier):
-            "\(identifier) isn’t on this Mac. Download it in Settings › AI, or choose another provider."
+            "\(identifier) isn’t on this Mac. Download it in Settings › Recording, or choose another provider."
         case .assetInstallationFailed(let identifier):
             "Couldn’t download the on-device speech model for \(identifier). Check your internet connection and disk space, then try again."
         case .unreadableAudio:

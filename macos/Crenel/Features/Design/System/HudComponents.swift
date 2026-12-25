@@ -348,7 +348,7 @@ struct HudDateTile: View {
                     Text(verbatim: word).hudTrimmed(.micro, Hud.Ink.ink3)
                 }
             case .time:
-                HudSegmentDigits(HudFormat.clock(date), height: 13)
+                HudSegmentDigits(ClockText.digits(date), height: 13)
             case .allDay:
                 Text("All day").hudTrimmed(.micro, Hud.Ink.ink3)
             }
@@ -656,12 +656,13 @@ struct HudToggleStyle: ToggleStyle {
 /// The switch body, for custom rows.
 struct HudSwitch: View {
     let isOn: Bool
+    var tint = Color(hud: 0x29B678)
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Capsule().fill(isOn ? Color(hud: 0x29B678) : Hud.Ink.ink3.opacity(0.45))
+            Capsule().fill(isOn ? tint : Hud.Ink.ink3.opacity(0.45))
             Circle().fill(.white).frame(width: 16, height: 16)
                 .shadow(color: .black.opacity(0.2), radius: 1)
                 .offset(x: isOn ? 16 : 2)
@@ -1255,7 +1256,7 @@ enum HudFormat {
     }
 
     static func clock(_ date: Date) -> String {
-        cached("HH:mm", date: date)
+        ClockText.string(date)
     }
 
     /// "Today", "Tomorrow", or a short weekday and day ("Tue 17").

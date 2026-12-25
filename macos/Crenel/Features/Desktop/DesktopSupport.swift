@@ -38,7 +38,7 @@ extension DesktopActions {
     init(delegate: AppDelegate) {
         self.init(
             startRecording: { [weak delegate] in delegate?.startManualRecording() },
-            stopRecording: { [weak delegate] in delegate?.stopRecordingFlow() },
+            stopRecording: { [weak delegate] in delegate?.stopRecordingFromButton() },
             toggleMicrophone: { [weak delegate] in delegate?.toggleMeetingMicrophoneGate() },
             showNotch: { [weak delegate] in delegate?.showCrenel() },
             openMeetingURL: { [weak delegate] in delegate?.openMeetingURL($0) },
@@ -346,6 +346,8 @@ struct DesktopSystem: Identifiable, Equatable {
     var badge: HudGlyphBadge?
     let help: String
     let category: SettingsCategory
+    /// Off because the user wants it off; nothing is missing.
+    var isChosen = false
 
     var id: Kind { kind }
     var isOn: Bool { state == .teal }
@@ -354,6 +356,18 @@ struct DesktopSystem: Identifiable, Equatable {
     static func == (lhs: DesktopSystem, rhs: DesktopSystem) -> Bool {
         lhs.kind == rhs.kind && lhs.state == rhs.state && lhs.paren == rhs.paren && lhs.help == rhs.help
             && (lhs.badge == nil) == (rhs.badge == nil)
+    }
+
+    /// All of them in one line for the sidebar: what is wrong, then what isn't set up yet.
+    static func summary(_ all: [DesktopSystem]) -> (status: HudStatusWord.Kind, title: String) {
+        let problems = all.filter(\.needsUser), unset = all.filter { !$0.isOn && !$0.needsUser && !$0.isChosen }
+        if let first = problems.first {
+            return (.warn, problems.count == 1 ? first.help : String(localized: "\(problems.count) things need you"))
+        }
+        if let first = unset.first {
+            return (.dim, unset.count == 1 ? first.help : String(localized: "\(unset.count) things not set up"))
+        }
+        return (.ok, String(localized: "All set"))
     }
 
     @MainActor
@@ -368,7 +382,7 @@ struct DesktopSystem: Identifiable, Equatable {
         func make(_ lamp: Hud.LampColor, paren: Bool = false, badge: HudGlyphBadge? = nil, _ help: String) -> DesktopSystem {
             DesktopSystem(kind: .calendar, glyph: .calendar, state: lamp, paren: paren, badge: badge, help: help, category: .calendar)
         }
-        guard state.isCalendarEnabled else { return make(.off, "Calendar is off") }
+        guard state.isCalendarEnabled else { var system = make(.off, "Calendar is off"); system.isChosen = true; return system }
         switch state.calendarAccessState {
         case .authorized: return make(.teal, "Calendar")
         case .denied, .restricted: return make(.amber, paren: true, "Calendar access is off")
@@ -386,13 +400,14 @@ struct DesktopSystem: Identifiable, Equatable {
         case .localDenied: return make(.amber, paren: true, "Reminders access is off")
         case .localAfterError: return make(.red, badge: .bang, "Reminders can’t sync")
         case .localNotConnected: return make(.off, "Reminders isn’t connected")
-        case .localByChoice: return make(.off, "Tasks stay on this Mac")
+        case .localByChoice: var system = make(.off, "Tasks stay on this Mac"); system.isChosen = true; return system
         }
     }
 
     private static func microphone(_ status: AudioCapturePermissionStatus) -> DesktopSystem {
         func make(_ lamp: Hud.LampColor, paren: Bool = false, _ help: String) -> DesktopSystem {
-            DesktopSystem(kind: .microphone, glyph: .mic, state: lamp, paren: paren, help: help, category: .recording)
+            DesktopSystem(kind: .microphone, glyph: .mic, state: lamp, paren: paren, help: help,
+                          category: lamp == .teal ? .recording : .general)
         }
         switch status {
         case .authorized: return make(.teal, "Microphone")
@@ -403,7 +418,8 @@ struct DesktopSystem: Identifiable, Equatable {
 
     private static func callAudio(_ status: AudioCapturePermissionStatus) -> DesktopSystem {
         func make(_ lamp: Hud.LampColor, paren: Bool = false, _ help: String) -> DesktopSystem {
-            DesktopSystem(kind: .callAudio, glyph: .speaker, state: lamp, paren: paren, help: help, category: .recording)
+            DesktopSystem(kind: .callAudio, glyph: .speaker, state: lamp, paren: paren, help: help,
+                          category: lamp == .teal ? .recording : .general)
         }
         switch status {
         case .authorized, .verificationRequired: return make(.teal, "Call audio")
@@ -414,7 +430,7 @@ struct DesktopSystem: Identifiable, Equatable {
 
     private static func muteSync(_ granted: Bool) -> DesktopSystem {
         DesktopSystem(kind: .muteSync, glyph: .accessibility, state: granted ? .teal : .amber, paren: !granted,
-                      help: granted ? "Mute sync" : "Mute sync needs Accessibility", category: .recording)
+                      help: granted ? "Mute sync" : "Mute sync needs Accessibility", category: granted ? .recording : .general)
     }
 
     private static func keyboard(_ availability: DictationAvailability) -> DesktopSystem {
@@ -424,7 +440,7 @@ struct DesktopSystem: Identifiable, Equatable {
         switch availability {
         case .ready: return make(.teal, "Dictation key")
         case .needsInputMonitoring: return make(.amber, paren: true, "Input Monitoring is off")
-        case .disabled: return make(.off, "Dictation is off")
+        case .disabled: var system = make(.off, "Dictation is off"); system.isChosen = true; return system
         }
     }
 }

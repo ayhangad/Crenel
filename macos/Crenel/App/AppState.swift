@@ -117,6 +117,8 @@ final class AppState: ObservableObject {
     @Published var accessRequest: NotchAccessRequest?
     /// The first run, or "Run setup again": the notch shows it instead of its tabs.
     @Published var setup: SetupModel?
+    /// What setup left for later; Today offers to finish it.
+    @Published var setupLeft: [SetupPart] = []
     /// macOS is asking for a permission, or System Settings is open for one.
     @Published var permissionWait: NotchPermissionWait?
     /// The strip the app put under the closed notch.

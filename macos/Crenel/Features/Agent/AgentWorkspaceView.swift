@@ -232,7 +232,7 @@ private struct AgentMeetingRow: View {
 
     static func date(_ date: Date) -> String {
         let calendar = Calendar.current
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale))
+        let time = ClockText.string(date)
         if calendar.isDateInToday(date) { return "Today \(time)" }
         if calendar.isDateInYesterday(date) { return "Yesterday \(time)" }
         return date.formatted(Date.FormatStyle(locale: AppLanguage.locale).weekday(.abbreviated).day().month(.abbreviated)) + " \(time)"

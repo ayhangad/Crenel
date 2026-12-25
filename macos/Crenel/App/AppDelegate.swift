@@ -203,7 +203,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.onSourceConnectionChange = { [weak self] source, connectionState in
             guard connectionState.needsAttention else { return }
             if source == .systemAudio { AppLogger.systemCaptureChanged(connectionState) }
-            self?.presentNotch(followPointer: false)
+            // A headset changing its mode right after the start reconnects by itself. The
+            // recording page says so; the panel only opens for what needs the user.
+            if connectionState.needsUser { self?.presentNotch(followPointer: false) }
             if source == .systemAudio, connectionState == .pipelineStalled || connectionState == .writerFailed {
                 self?.handleRecordingSafetyInterruption(
                     connectionState.message ?? "System audio stream was lost.",
@@ -228,6 +230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return coordinator
     }()
+    /// When the current recording's controls came up.
+    private var recordingShownAt: ContinuousClock.Instant?
     /// A notch page has unsaved changes.
     private var holdsNotchOpen = false
     private lazy var notchHoverController = NotchHoverController(
@@ -254,7 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 onOpenMeetingURL: { [weak self] url in self?.openMeetingURL(url) },
                 onStartRecording: { [weak self] in self?.beginRecording() },
-                onStopRecording: { [weak self] in self?.stopRecordingFlow() },
+                onStopRecording: { [weak self] in self?.stopRecordingFromButton() },
                 onToggleMeetingMicrophone: { [weak self] in
                     self?.toggleMeetingMicrophoneGate()
                 },
@@ -387,12 +391,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func desktopSettings(category: SettingsCategory = .general) -> some View {
             SettingsView(
-                onRequestMicrophoneAccess: self.requestMicrophoneAccess,
-                onRequestSystemAudioAccess: self.requestSystemAudioAccess,
-                onRequestAccessibilityAccess: self.requestAccessibilityAccess,
-                onOpenAccessibilitySettings: self.openAccessibilitySettings,
-                onOpenSystemSettings: self.openSystemSettings,
-                onRelaunchApplication: self.relaunchApplication,
                 onRefreshPermissions: {
                     self.refreshAudioPermissions()
                     self.refreshAccessibilityPermission()
@@ -718,13 +716,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // The strip already said why, so this goes straight to the dialog or the page.
         Task { _ = await permissionGuide.obtain(capability, for: .dictation, direct: true) }
-    }
-
-    func openAccessibilitySettings() {
-        guard let url = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        ) else { return }
-        NSWorkspace.shared.open(url)
     }
 
     func refreshAccessibilityPermission(recheckingFor duration: Duration? = nil) {
@@ -1096,6 +1087,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         meetingMonitor.onIntegrationSnapshotChange = { [weak self] snapshot in
             self?.appState.updateCalendarIntegrationSnapshot(snapshot)
+            self?.dropFinishedSetupParts()
         }
 
         meetingMonitor.onRefreshStateChange = { [weak self] isRefreshing in
@@ -1245,7 +1237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await self.appSettingsRepository.save(preferences)
             }
             self.applyRuntimePreferences(preferences)
-            if !preferences.hasCompletedOnboarding { self.presentSetup() }
+            if preferences.hasCompletedOnboarding { self.loadSetupLeft() } else { self.presentSetup() }
         }
     }
 
@@ -1510,24 +1502,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Setup in the notch
 
-    func presentSetup() {
+    /// - Parameter parts: only what was left for later; nil for the whole setup.
+    func presentSetup(parts: [SetupPart]? = nil) {
         permissionGuide.cancel()
-        let model = SetupModel(actions: setupActions)
+        let model = SetupModel(parts: parts, actions: setupActions)
         appState.dismissMeetingDetail()
         appState.notchRoute = nil
         appState.setup = model
         dictationCoordinator.onPractice = { [weak model] text, problem in model?.trialEnded(text, problem: problem) }
-        dictationCoordinator.onPracticeBegan = { [weak model] in model?.trialBegan() }
+        dictationCoordinator.onPracticeListening = { [weak model] in $0 ? model?.trialBegan() : model?.trialStopped() }
         presentNotch(followPointer: false)
-        Task { await model.load() }
     }
 
-    private func finishSetup() {
+    /// The notch folds back to its closed form; it opens again when the pointer comes.
+    private func finishSetup(left: [SetupPart]) {
         guard appState.setup != nil else { return }
         dictationCoordinator.endPractice()
+        dictationCoordinator.onPracticeListening = nil
         appState.setup = nil
         appState.selectedTab = .meetings
         appState.isSetupReady = true
+        keepSetupLeft(left)
         notch.onRequestCompact?()
         Task { [weak self] in
             guard let self else { return }
@@ -1539,15 +1534,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             try? await Task.sleep(for: .milliseconds(760))
             self.appState.isSetupReady = false
-            self.presentNotch(followPointer: false)
         }
     }
 
+    private static let setupLeftKey = "crenel.setupLeft"
+
+    /// What setup left for later, for the line on Today.
+    private func keepSetupLeft(_ parts: [SetupPart]) {
+        if appState.setupLeft != parts { appState.setupLeft = parts }
+        UserDefaults.standard.set(parts.map(\.rawValue), forKey: Self.setupLeftKey)
+    }
+
+    func loadSetupLeft() {
+        appState.setupLeft = (UserDefaults.standard.stringArray(forKey: Self.setupLeftKey) ?? []).compactMap(SetupPart.init)
+        dropFinishedSetupParts()
+    }
+
+    /// Something left for later was allowed elsewhere since: from a recording, dictation or Settings.
+    private func dropFinishedSetupParts() {
+        guard !appState.setupLeft.isEmpty, appState.setup == nil else { return }
+        let left = appState.setupLeft.filter { part in
+            switch part {
+            case .calendar: !permissionGuide.isGranted(.calendar) || appState.calendarIntegrationSnapshot?.needsAccount == true
+            case .sound: !permissionGuide.isGranted(.microphone) || !permissionGuide.isGranted(.systemAudio)
+            case .dictation: !SetupModel.speechOrder.allSatisfy(permissionGuide.isGranted)
+            }
+        }
+        if left != appState.setupLeft { keepSetupLeft(left) }
+    }
+
     private var setupActions: SetupModel.Actions {
-        let anthropic = crenelSettingsActions, openAI = openAISettingsActions
-        return SetupModel.Actions(
-            load: { [weak self] in await self?.loadCrenelPreferences() ?? .default },
-            save: { [weak self] in await self?.saveCrenelPreferences($0) ?? .succeeded() },
+        SetupModel.Actions(
             isGranted: { [weak self] in self?.permissionGuide.isGranted($0) ?? false },
             obtain: { [weak self] capability, reason, direct in
                 guard let self else { return false }
@@ -1555,31 +1572,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if self.appState.setup != nil { self.presentNotch(followPointer: false) }
                 return granted
             },
-            hasEngineKey: { [weak self] engine in await self?.loadTranscriptionSettings().hasStoredKey(for: engine) ?? false },
-            saveEngineKey: { [weak self] engine, key in
-                guard let self else { return nil }
-                let language = await self.loadTranscriptionSettings().languageCode
-                if case .failed(let failure) = await self.saveTranscriptionSettings(languageCode: language, apiKey: key, engine: engine) {
-                    return failure.message
-                }
-                return nil
+            calendar: { [weak self] in self?.appState.calendarIntegrationSnapshot },
+            refreshCalendar: { [weak self] in await self?.meetingMonitor.refresh() },
+            events: { [weak self] in self?.appState.upcomingMeetings ?? [] },
+            openAccounts: { [weak self] in
+                guard let self else { return }
+                self.appState.permissionWait = NotchPermissionWait(inSettings: true)
+                self.notch.onRequestCompact?()
+                self.openInternetAccountsSettings()
             },
-            hasProviderKey: { $0 == .openAI ? await openAI.hasKey() : await anthropic.hasAnthropicKey() },
-            saveProviderKey: { provider, key in
-                let result = provider == .openAI ? await openAI.save(key) : await anthropic.saveAnthropicKey(key)
-                if case .failed(let message) = result { return message }
-                return nil
+            endAccounts: { [weak self] opensNotch in
+                guard let self else { return }
+                self.appState.permissionWait = nil
+                if opensNotch, self.appState.setup != nil { self.presentNotch(followPointer: false) }
             },
-            findsCLI: { tool in
-                await Task.detached(priority: .userInitiated) { CLIToolLocator.locate(tool) != nil }.value
-            },
-            onDeviceProblem: { await anthropic.onDeviceModelStatus() },
-            chooseFolder: { [weak self] in await self?.chooseNotesFolder() },
-            folderProblem: { NotesFolder.problem(with: $0) },
-            downloadSpeechModel: { [weak self] in self?.speechModels.download() },
+            keyLabel: { [weak self] in self?.appState.dictationKeyHint ?? String(localized: "hold") },
+            armTrial: { [weak self] in self?.dictationCoordinator.armPractice() },
             startTrial: { [weak self] in self?.dictationCoordinator.beginPractice() },
             stopTrial: { [weak self] in self?.dictationCoordinator.finishPractice() },
-            finish: { [weak self] in self?.finishSetup() }
+            endTrial: { [weak self] in self?.dictationCoordinator.endPractice() },
+            finish: { [weak self] in self?.finishSetup(left: $0) }
         )
     }
 
@@ -1794,6 +1806,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .screenRecording:
             break
         }
+        Task { dropFinishedSetupParts() }
     }
 
     func openCalendarPrivacySettings() {
@@ -1895,7 +1908,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 connectReminders: { [weak self] in self?.connectReminders() },
                 request: { [weak self] in self?.requestFromSettings($0) },
                 isGranted: { [weak self] in self?.permissionGuide.isGranted($0) ?? false },
-                isUnasked: { [weak self] in self?.permissionGuide.canAskFresh($0) ?? true }
+                isUnasked: { [weak self] in self?.permissionGuide.canAskFresh($0) ?? true },
+                resumeSetup: { [weak self] in
+                    guard let self else { return }
+                    self.presentSetup(parts: self.appState.setupLeft)
+                },
+                dismissSetup: { [weak self] in self?.keepSetupLeft([]) }
             ),
             speechModel: CrenelActions.SpeechModelActions(
                 download: { [weak self] in self?.speechModels.download() },
@@ -1943,6 +1961,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func beginRecording(direct: Bool = false) {
+        permissionGuide.cancelRecordingQuestion()
         let sourceMeeting = RecordingMeetingContext.resolve(
             meetings: appState.upcomingMeetings,
             session: appState.meetingSessionDetection?.session,
@@ -2003,6 +2022,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.appState.recordingStarted(session)
+                self.recordingShownAt = .now
                 self.startLiveTranscript(preferences)
                 IssueReport.note(.started)
                 let state = self.appState.recordingCaptureStatus.systemAudio.connectionState
@@ -2020,6 +2040,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch is CancellationError {
                 await self.recordingCoordinator.cancel()
             } catch {
+                // Cancelled while starting: a newer recording may already own the screen.
+                guard !Task.isCancelled else {
+                    await self.recordingCoordinator.cancel()
+                    return
+                }
                 AppLogger.recordingOperationFailed(operation: "start", error: error)
                 self.presentRecordingFailure(self.recordingFailure(from: error))
             }
@@ -2051,8 +2076,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return DictationLanguage.supportedIdentifiers.first { $0.hasPrefix(meeting) } ?? meeting
     }
 
-    /// What is still missing once the recording runs, one question at a time: the other
-    /// side of the call, then following mute in Zoom and Meet. Each is asked once by itself.
+    /// What is still missing once the recording runs: the other
+    /// side of the call. Following mute in Zoom and Meet waits until the call is over.
     private func askDuringRecording() {
         Task { [weak self] in
             guard let self else { return }
@@ -2061,9 +2086,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !mayJoin { mayJoin = await self.permissionGuide.recheck(.systemAudio) }
                 if mayJoin, self.appState.meetingFlow.isRecording { await self.joinSystemAudio() }
             }
-            guard self.appState.meetingFlow.isRecording, self.permissionGuide.canAskFresh(.accessibility) else { return }
-            _ = await self.permissionGuide.obtain(.accessibility, for: .muteSync)
-            await self.meetingSessionCoordinator.refresh()
+        }
+    }
+
+    /// Asked once, after the first recorded call: nobody reads a permission page while talking.
+    private func askForMuteSyncOnce() {
+        guard permissionGuide.canAskFresh(.accessibility), !appState.meetingFlow.isRecording else { return }
+        Task { [weak self] in
+            _ = await self?.permissionGuide.obtain(.accessibility, for: .muteSync)
+            await self?.meetingSessionCoordinator.refresh()
         }
     }
 
@@ -2165,6 +2196,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.recordingStopped(reason, startedAt: start, detection: appState.meetingSessionDetection)
     }
 
+    /// Stop takes the place Record had, so the second click of a double click lands on it.
+    func stopRecordingFromButton() {
+        guard RecordingStopGuard.accepts(shownAt: recordingShownAt, now: .now) else { return }
+        stopRecordingFlow()
+    }
+
     func stopRecordingFlow(reason: AppLogger.StopReason = .user) {
         logRecordingStop(reason)
         prepareRecordingStopUI()
@@ -2197,10 +2234,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let storedMeeting = try await self.meetingRepository.saveCapture(result)
                 self.appState.recordingSaved(result, storedMeeting: storedMeeting)
                 await self.enqueueForProcessing(storedMeeting)
+                self.askForMuteSyncOnce()
             } catch is CancellationError {
                 return
             } catch {
                 AppLogger.recordingOperationFailed(operation: "stop-and-save", error: error)
+                guard !Task.isCancelled else { return }
                 self.presentRecordingFailure(self.recordingFailure(from: error))
             }
         }
@@ -2629,7 +2668,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .init(title: String(localized: "Not now"), key: "esc") { [weak self] in self?.appState.dismissNotice(id) },
                 .init(title: String(localized: "Options"), isPrimary: true) { [weak self] in
                     self?.appState.dismissNotice(id)
-                    self?.showDesktop(section: .settings, category: .ai)
+                    self?.showDesktop(section: .settings, category: .recording)
                 }
             ],
             lifetime: isComing ? 8 : 30
@@ -2807,7 +2846,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case .updateCredentials:
             appState.resetFlow()
-            showDesktop(section: .settings, category: .ai)
+            // Only a transcription service reports a refused key this way.
+            showDesktop(section: .settings, category: .recording)
         case .freeDiskSpace:
             appState.resetFlow()
             openDataDirectory()

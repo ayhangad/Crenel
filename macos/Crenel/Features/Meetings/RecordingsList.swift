@@ -91,13 +91,13 @@ struct RecentMeetingsList: View, Equatable {
     }
 
     private var emptyState: some View {
-        HStack(spacing: 12) {
-            HudIcon(.tape, size: 14).foregroundStyle(Hud.Ink.ink3)
-            Text("No recordings yet").hud(.body, Hud.Ink.ink2)
-            Spacer(minLength: 8)
-            Text("Crenel offers when a call starts").hud(.meta).lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No meetings recorded yet").hud(.body)
+            Text("Crenel offers to record when a call starts in Zoom, or in Google Meet on Chrome. For other apps, press Record.")
+                .hud(.meta).fixedSize(horizontal: false, vertical: true)
         }
-        .hudRow(.icon)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
     }
 
@@ -236,6 +236,17 @@ enum RecordingsFormat {
             return String(localized: "Yesterday")
         }
         return HudFormat.cached("EEE d", date: date, calendar: calendar)
+    }
+
+    /// When a recording was made, for one line: "13:19" today, "Yesterday 13:19", "Mon 21 · 48 min".
+    static func when(_ meeting: StoredMeeting, now: Date, calendar: Calendar = .current) -> String {
+        let clock = ClockText.string(meeting.startedAt, calendar: calendar)
+        if calendar.isDate(meeting.startedAt, inSameDayAs: now) { return clock }
+        let day = DesktopFormat.dayGroup(meeting.startedAt, now: now, calendar: calendar)
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(meeting.startedAt, inSameDayAs: yesterday) {
+            return "\(day) \(clock)"
+        }
+        return "\(day) · \(DesktopFormat.minutes(meeting.duration))"
     }
 
     /// Width of the date column of a row.

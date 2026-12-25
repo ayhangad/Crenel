@@ -168,7 +168,7 @@ Sizes lg 32 / regular 28 / sm 26 / xs 22. Disabled (`.dis`) = `.disabled(true)` 
 | `HudTimeColumn("16:00", "48:12", dim: false)` | `.tcol` |
 | `.hudGlide(id, hovered: $hovered, in: namespace, forced:)` | `.slab` (one sliding hover slab per list) |
 | `HudGroupHeader(title: "Today", count: 3)` / `HudGroupHeader(title: "Today") { HudCells(done: 1, total: 5) }` | `.group-h` + `.n` |
-| `Toggle(…).toggleStyle(HudToggleStyle())` / `HudSwitch(isOn:)` | `.toggle` |
+| `Toggle(…).toggleStyle(HudToggleStyle())` / `HudSwitch(isOn:tint:)` | `.toggle` |
 | `HudSelect(selection: $v, options: [(v, "Forever")])` / `Menu{}.menuStyle(.button).buttonStyle(HudSelectStyle())` | `.select` |
 | `HudTextField(text: $t, prompt: "Name")` / `.hudField(height: 44, radius: 12, isFocused:, padding: 10)` | `.sfield` / task input |
 | `HudSearchField(text: $q)` | `.search` |

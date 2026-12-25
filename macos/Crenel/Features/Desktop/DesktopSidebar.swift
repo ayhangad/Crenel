@@ -84,15 +84,17 @@ struct DesktopSidebar: View {
 
     private var systems: some View {
         let all = DesktopSystem.all(appState)
-        return HStack(spacing: 2) {
-            ForEach(all) { system in
-                Button { showSystems = true } label: {
-                    HudIcon(system.glyph, size: 16, solid: system.isOn)
-                        .foregroundStyle(system.isOn ? Color(hud: 0x41E4CE) : system.needsUser ? Color(hud: 0xFFB45C) : Color(hud: 0x85898C))
-                        .frame(maxWidth: .infinity).frame(height: 34)
-                }.buttonStyle(DriveRowStyle(contained: true)).help(system.help).accessibilityLabel(system.help)
+        let summary = DesktopSystem.summary(all)
+        return Button { showSystems = true } label: {
+            HStack(spacing: 8) {
+                HudStatusWord(summary.status, summary.title)
+                Spacer(minLength: 0)
+                HudIcon(.chevronRight, size: Hud.Size.smallIcon).foregroundStyle(Hud.Ink.ink4)
             }
-        }.padding(3).background(Color(hud: 0x111214), in: Capsule())
+            .lineLimit(1).padding(.horizontal, 12).frame(height: 38)
+        }
+        .buttonStyle(DriveRowStyle(contained: true))
+        .help("System status")
         .popover(isPresented: $showSystems) {
             VStack(alignment: .leading) {
                 Text("System status").hud(.hero).padding(.bottom, 8)

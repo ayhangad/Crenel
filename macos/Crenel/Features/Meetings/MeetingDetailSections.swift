@@ -637,6 +637,8 @@ extension EnvironmentValues {
 ///     MeetingTranscriptStateConsole(state: MeetingTranscriptState(meeting.processingStatus)) { retry() }
 struct MeetingTranscriptStateConsole: View {
     let state: MeetingTranscriptState
+    /// Without the audio there is nothing to transcribe again.
+    var hasAudio = true
     @Environment(\.transcriptionNeedsModel) private var needsModel
     let onRetry: () -> Void
 
@@ -650,9 +652,9 @@ struct MeetingTranscriptStateConsole: View {
                 case .unreadable: HudStatusShape(.warn)
                 }
             }
-            Text(state == .queued && needsModel ? "No transcript yet. Choose how in Settings › AI" : state.title).hud(.body).padding(.leading, 2)
+            Text(state == .queued && needsModel ? "No transcript yet. Choose how in Settings › Recording" : state.title).hud(.body).padding(.leading, 2)
         } buttons: {
-            if state.canRetry {
+            if state.canRetry, hasAudio {
                 HudButton("Try again", size: .small, action: onRetry)
             }
         }
@@ -662,6 +664,35 @@ struct MeetingTranscriptStateConsole: View {
 }
 
 // MARK: - Rename speaker
+
+/// Tells which voice a rename is about.
+struct SpeakerQuote: Equatable {
+    let name: String
+    let time: TimeInterval
+    let text: String
+
+    init?(speakerID: String, in transcript: Transcript?) {
+        let said = transcript?.segments.filter { $0.speakerID == speakerID } ?? []
+        // A short "yes" tells little about whose voice it is.
+        guard let segment = said.first(where: { $0.text.count > 20 }) ?? said.first else { return nil }
+        name = MeetingSpeakers.name(of: segment)
+        time = segment.startTime
+        text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+struct SpeakerQuoteView: View {
+    let quote: SpeakerQuote
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: "\(quote.name) · \(HudFormat.stamp(quote.time))").hud(.label)
+            Text(verbatim: "“\(quote.text)”").hud(.meta, Hud.Ink.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
 
 /// The rename-speaker sheet (`al-rename`): a title, one field, Cancel `esc` · Save `↩`.
 ///
@@ -673,6 +704,7 @@ struct MeetingRenameSpeakerSheet: View {
     var message: String?
     var isDisabled = false
     /// Invited people no voice carries yet.
+    var quote: SpeakerQuote?
     var suggestions: [String] = []
     let onCancel: () -> Void
     let onSave: () -> Void
@@ -684,6 +716,7 @@ struct MeetingRenameSpeakerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if !inNotch { Text("Rename speaker").hud(.title) }
+            if let quote { SpeakerQuoteView(quote: quote) }
             TextField("", text: $name, prompt: Text("Name").foregroundStyle(Hud.Ink.ink3))
                 .textFieldStyle(.plain)
                 .hud(.body)

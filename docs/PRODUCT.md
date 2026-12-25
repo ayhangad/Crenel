@@ -35,24 +35,34 @@ Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan
 
 ### İlk kurulum
 
-İlk kurulum notch'un içindedir, ayrı pencere yoktur. Karşılamada “Connect calendar” ve “Skip” vardır, ikisi de Today'i açar. Transkripsiyon, özet modeli, not klasörü ve dikte denemesi “Customize” altında isteğe bağlıdır. Varsayılan Apple'ın yerel modelleri ve Crenel klasörüdür. Kurulum Settings → General → View setup ile yeniden açılır.
+İlk kurulum notch'un içindedir, ayrı pencere yoktur. Beş adımdan oluşur:
 
-İzinler gerektiği anda istenir:
+1. Karşılama: açılış animasyonunun ardından uygulamanın ne yaptığı beş kısa sahneyle gösterilir (gün, sıradaki toplantı, görüşmenin iki tarafı, not, görevler). Sahneler Start'a basılana kadar döner, noktalardan istenen sahneye geçilir.
+2. Takvim: Google, Notion, Outlook ya da Apple seçilir, takvim izni o anda istenir. Hesap bu Mac'te varsa sahne gerçek etkinliklerle dolar. Yoksa İnternet Hesapları açılır, hesap eklenince kurulum kendiliğinden devam eder. Notion Calendar etkinliklerini Google'da tuttuğu için Google hesabı istenir.
+3. Ses: “sen” ve “diğerleri” için iki anahtar vardır. Biri mikrofon, öteki sistem sesi iznini ister.
+4. Dikte: çizilen tuşa ya da klavyedeki dikte tuşuna basılı tutup konuşulur, söylenenler sahnede yazılır. Metin başka bir uygulamaya yazılmaz.
+5. Bitiş: açılış animasyonu döner ve notch kapanır.
+
+Her adım Later ile atlanabilir. Tamamlanmayan adımlar Today'in altında tek satırda (“Finish setup”) durur. Satır yalnızca o adımları açar, çarpıyla kaldırılır, izin başka bir yerden verilince kendiliğinden kalkar. Üst banttaki logo tamamlanan adımlarla yanar.
+
+Transkripsiyon, özet modeli ve not klasörü kurulumda sorulmaz, Settings'tedir. Varsayılan Apple'ın yerel modelleri ve Crenel klasörüdür. Kurulum Settings → General → View setup ile yeniden açılır.
+
+Kurulumda verilmeyen izinler gerektiği anda istenir:
 
 - Mikrofon, giriş izleme ve erişilebilirlik dikte ilk denendiğinde.
 - Hatırlatıcılar ilk görevde. Verilmezse görev bu Mac'te kalır.
 - Sistem sesi ilk kayıtta ya da toplantıdan önce “Prepare to record” ile. Kapalı notch bu hazırlığı bir kez kendisi önerir.
 - Ekran kaydı ilk ekran görüntüsünde.
 
-Reddedilmiş izinde notch nedenini yazar ve Sistem Ayarları'nın ilgili sayfasını açar. İzin açılınca bekleyen iş kendiliğinden sürer. Bütün izinlerin durumu Settings → General sayfasındadır.
+Reddedilmiş izinde notch nedenini yazar ve Sistem Ayarları'nın ilgili sayfasını açar. İzin açılınca bekleyen iş kendiliğinden sürer. Bütün izinlerin durumu Settings → General sayfasındadır. Takvim izni verilmiş ama Mac'te yalnızca boş iCloud ya da yerel takvim varsa Today, Google ya da Outlook hesabını eklemeyi önerir. Google hesabından gelen etkinlik Google Calendar'da açılır.
 
-Notch'taki toplantı notunda özet, kararlar ve görevler görünür. Görev satırında kişi, tarih ve sesin o anını çalan düğme bulunur. Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, tekrar ve öncelik sayfanın üzerinde seçilir. Durum halkası, satırın altında dört durumu açar. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
+Notch'taki toplantı notunda özet, kararlar ve görevler görünür. Görev satırında kişi, tarih ve sesin o anını çalan düğme bulunur. Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, saat, tekrar, öncelik ve durum sayfanın üzerinde seçilir. Gün değişince saat korunur. Satırdaki halka tek tıkla görevi tamamlar, bir daha tıklayınca geri açar. Diğer durumlar sağ tık menüsünde ve görevin sayfasındadır. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
 
 ### Masaüstü penceresi
 
 Today, Meetings, Tasks, Dictation ve Settings sayfaları vardır. Notch'taki her şey burada da açılır. Toplantı notu, transkript, konuşmacı düzenleme, kayıt ayrıntısı ve Agent sohbeti burada okunur.
 
-Meetings sayfasındaki “Ask your meetings” alanı bütün toplantılara soru sorar. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
+Meetings sayfasındaki tek alan hem arar hem soru sorar. Yazdıkça liste süzülür, Ask düğmesi ya da ⌘↩ yazılanı bütün toplantılara soru olarak gönderir. Arama Mac'te yapılır. Soruyla eşleşen bölümler, soru gönderilince seçili AI sağlayıcısına gider. Cevabın altında kaynak toplantılar ve zamanları durur, tıklanınca transkript o satırda açılır. Toplantılarda cevap yoksa bunu söyler.
 
 ### Takvim
 
@@ -80,7 +90,7 @@ Crenel Zoom ve Google Meet çağrılarını algılar ve kayıt teklif eder. Kay�
 - Toplantı mikrofonu her kayıtta açık başlar. Zoom ya da Meet'te mute algılanırsa mikrofon kayda yazılmadan önce sıfırlanır. Belirsizlik durumu değiştirmez. Kullanıcı mikrofonu elle kapatabilir ve bu tercih korunur.
 - Kayıt sırasında ekran görüntüsü alınabilir (ScreenCaptureKit, Crenel pencereleri hariç). Görüntü, o anda konuşulan bölümün altına bağlanır.
 - Duraklatma iki izi birlikte susturur, saat devam eder. Devam edince mikrofon tercihi korunur.
-- Mikrofon izni varsa kayıt hemen başlar. Sistem sesi izni sonradan gelirse ikinci iz o andan itibaren eklenir. İzin bir kez reddedilmişse her kayıtta soru sormadan yeniden bakılır, sonradan açılmışsa sistem sesi kayda katılır. Kayıt bitince ona ait açık izin sorusu kapanır.
+- Mikrofon izni varsa kayıt hemen başlar. Sistem sesi izni sonradan gelirse ikinci iz o andan itibaren eklenir. İzin bir kez reddedilmişse her kayıtta soru sormadan yeniden bakılır, sonradan açılmışsa sistem sesi kayda katılır. Kayıt bitince ona ait açık izin sorusu kapanır. Mute takibi için gereken Erişilebilirlik izni görüşme sırasında sorulmaz, ilk kayıt bittikten sonra bir kez sorulur.
 - Kayıt sırasında mikrofon değiştirilebilir.
 - Canlı transkript konuşulanı Mac'te yazar. Notch son satırları, masaüstünde Today tamamını gösterir. Taslaktır ve kaydedilmez, asıl transkript kayıttan sonra yazılır. Settings → Recording'den kapatılır. Dil bu Mac'te yoksa canlı satır çıkmaz, indirme aynı sayfada önerilir.
 - Canlı ölçerler ses düzeyini gösterir. Ayrı bir akış kontrolü, izlerden biri veri vermeyi bırakınca uyarır.
@@ -93,13 +103,17 @@ Bitiş kuralları:
 - Takvim saati tek başına başlangıç ya da bitiş sayılmaz. Sessizlik bitiş sayılmaz.
 - Güçlü bitiş sinyalinde iptal edilebilir kısa bir geri sayım sonra kayıt durur.
 - Meet ve serbest kayıtta dolaylı bitiş sinyalleri yalnız onay sorar.
+- Görüşmenin bittiği ancak düğmeleri ve sesi 5 saniye boyunca birlikte kaybolursa düşünülür. Sekme değiştirmek, okunamayan bir an ya da erişilebilirlik izninin kapalı olması tek başına soru çıkarmaz.
+- Görüşme sürerken durdurulan kayıt için aynı görüşme yeniden teklif edilmez. Görüşmeden çıkıp yenisine girince teklif gelir.
+- Stop, kayıt ekrana geldikten sonraki ilk saniyede tıklamayı almaz. Record'a çift tıklamak kaydı durdurmaz.
+- Sistem sesi kendiliğinden yeniden bağlanırken panel açılmaz.
 - Ekran karardığında kayıt sürer. Sistem uykusu ve oturum kaybında kayıt korunarak durur.
 
 ### Transkripsiyon
 
 Toplantı sesi kayıt bittikten sonra toplu olarak yazıya çevrilir.
 
-Hiçbir dil ya da ses modeli kendiliğinden inmez. Her indirme isteğe bağlıdır ve kullanıcı düğmeye basınca başlar. Settings → AI'daki “Transcribe on this Mac” bölümü, seçili sağlayıcı ne olursa olsun yerel seçenekleri gösterir: Apple Speech, Whisper ve konuşmacı ayırma. İnmiş motor “Use” ile seçilir. Seçili yerel motor inmemişse kayıt saklanır ve bekler, notch bunu söyler ve ayarı açmayı önerir.
+Hiçbir dil ya da ses modeli kendiliğinden inmez. Her indirme isteğe bağlıdır ve kullanıcı düğmeye basınca başlar. Settings → Recording'deki “Transcribe on this Mac” bölümü, seçili sağlayıcı ne olursa olsun yerel seçenekleri gösterir: Apple Speech, Whisper ve konuşmacı ayırma. İnmiş motor “Use” ile seçilir. Seçili yerel motor inmemişse kayıt saklanır ve bekler, notch bunu söyler ve ayarı açmayı önerir.
 
 Dört seçenek vardır:
 

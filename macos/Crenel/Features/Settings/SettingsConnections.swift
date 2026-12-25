@@ -19,7 +19,7 @@ struct SettingsPermissions: View {
                 SettingsRow(glyph: glyph(capability), title: LocalizedStringKey(capability.title),
                             detail: Text(LocalizedStringKey(capability.detail))) {
                     switch grants[capability] ?? .notAsked {
-                    case .granted: HudStatusWord(.ok, "On")
+                    case .granted: HudStatusWord(.ok, "Allowed")
                     case .notAsked:
                         HudStatusWord(.dim, "Not asked")
                         HudButton("Allow", size: .small) { request(capability) }

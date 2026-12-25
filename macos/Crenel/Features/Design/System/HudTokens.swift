@@ -102,7 +102,7 @@ enum Hud {
         static let radius: CGFloat = 10
         static let groupHeader: CGFloat = 28
         /// Time column on the left of timetable rows.
-        static let timeColumn: CGFloat = 42
+        static let timeColumn: CGFloat = ClockText.uses24Hours() ? 42 : 58
     }
 
     /// Notch geometry (`#notch`, `.ears`, `.peek`, `.strip`, `.band`, `.console`).

@@ -27,7 +27,7 @@ Otomatik testlerin çalıştıramadığı ve henüz gerçek cihazda kabul edilme
 - Agent penceresinde gerçek toplantıyla Claude Code ve Codex sohbeti, model değiştirme, yeniden açılışta geçmiş.
 - Ekran Kaydı izin istemi ve gerçek ekran görüntüsü, ses silme açıkken gerçek toplantı.
 - Notch'ta yazıp kapattıktan sonra ön plandaki uygulamada imleç titremiyor, Esc paneli kapatıyor.
-- Notch'ta ilk kurulum: her iznin sistem penceresi, ret, Sistem Ayarları'ndan dönüş ve kendiliğinden devam.
+- Notch'ta ilk kurulum: her iznin sistem penceresi, ret, Sistem Ayarları'ndan dönüş ve kendiliğinden devam. İnternet Hesapları'ndan Google ve Outlook ekleme, gerçek dikte tuşuyla deneme, sahnelerin akıcılığı ve GPU kullanımı.
 - Mikrofonla başlayan kayda sistem sesinin sonradan eklenmesi, kayıt sırasında mikrofon değiştirme.
 - Gerçek görüşmede canlı transkript: Türkçe ve İngilizce, dil modelinin ilk inişi, uzun kayıtta CPU ve bellek.
 - Whisper modelinin inmesi, duraklatılması, hazırlanması ve Türkçe toplantı kalitesi. Cihazda konuşmacı ayrımı.

@@ -34,13 +34,18 @@ enum CalendarAccountKind: String, CaseIterable, Hashable, Sendable {
 struct CalendarSourceSummary: Equatable, Identifiable, Sendable {
     let kind: CalendarAccountKind
     let calendarCount: Int
+    /// The account's name in Internet Accounts, often an e-mail address.
+    var name: String?
 
-    var id: CalendarAccountKind { kind }
+    var id: String { "\(kind.rawValue)|\(title)" }
+    var title: String { name ?? kind.title }
 }
 
 struct CalendarChoice: Equatable, Identifiable, Sendable {
     let id: String
     let title: String
+    /// The account the calendar belongs to.
+    var account: String?
 }
 
 struct CalendarMeetingQueryResult: Equatable, Sendable {
@@ -48,6 +53,8 @@ struct CalendarMeetingQueryResult: Equatable, Sendable {
     let sources: [CalendarSourceSummary]
     let scannedEventCount: Int
     var calendars: [CalendarChoice] = []
+    /// Something other than holidays and birthdays was found.
+    var hasOwnEvents = true
 
     var readableCalendarCount: Int {
         sources.reduce(0) { $0 + $1.calendarCount }
@@ -60,14 +67,21 @@ struct CalendarIntegrationSnapshot: Equatable, Sendable {
     let matchedMeetingCount: Int
     let refreshedAt: Date
     var calendars: [CalendarChoice] = []
+    /// Something other than holidays and birthdays was found.
+    var hasOwnEvents = true
 
     var readableCalendarCount: Int {
         sources.reduce(0) { $0 + $1.calendarCount }
     }
 
-    var hasGoogleAccount: Bool {
-        sources.contains { $0.kind == .google }
+    /// Something besides iCloud and this Mac's own calendars was added.
+    var hasNetworkAccount: Bool {
+        sources.contains { [.google, .exchange, .calDAV].contains($0.kind) }
     }
+
+    /// Only iCloud or this Mac's own calendars, and they are empty: whoever uses Google,
+    /// Notion or Outlook hasn't added that account yet.
+    var needsAccount: Bool { !hasOwnEvents && !hasNetworkAccount }
 }
 
 enum MeetingReminderLevel: Int, Comparable, Codable, Sendable {

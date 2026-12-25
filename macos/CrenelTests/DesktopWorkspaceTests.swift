@@ -4,6 +4,17 @@ import XCTest
 @testable import Crenel
 
 final class DesktopWorkspaceTests: XCTestCase {
+    func testSidebarSumsTheSystemsUpInOneLine() {
+        let ready = DesktopSystem(kind: .microphone, glyph: .mic, state: .teal, help: "Microphone", category: .recording)
+        let chosen = DesktopSystem(kind: .calendar, glyph: .calendar, state: .off, help: "Calendar is off", category: .calendar, isChosen: true)
+        let unset = DesktopSystem(kind: .reminders, glyph: .queue, state: .off, help: "Reminders isn’t connected", category: .tasks)
+        let broken = DesktopSystem(kind: .callAudio, glyph: .speaker, state: .red, paren: true, help: "Call audio is off", category: .general)
+        XCTAssertEqual(DesktopSystem.summary([ready, chosen]).title, "All set")
+        XCTAssertEqual(DesktopSystem.summary([ready, unset]).title, "Reminders isn’t connected")
+        XCTAssertEqual(DesktopSystem.summary([ready, unset, broken]).title, "Call audio is off")
+        XCTAssertEqual(DesktopSystem.summary([unset, broken, broken]).title, "2 things need you")
+    }
+
     func testMeetingSearchTrimsWhitespaceAndKeepsOrder() {
         let first = meeting("Ürün değerlendirmesi")
         let second = meeting("Tasarım görüşmesi")

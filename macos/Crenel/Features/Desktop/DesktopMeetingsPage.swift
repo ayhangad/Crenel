@@ -33,6 +33,16 @@ struct DesktopMeetingsPage: View {
 
     @State private var showUpcoming = false
 
+    /// There are notes or transcripts to answer from.
+    private var canAsk: Bool { appState.storedMeetings.contains { $0.processingStatus == .completed } }
+
+    /// The typed text goes as a question; the list goes back to every meeting.
+    private func ask() {
+        questions.draft = query
+        questions.send(actions.ask)
+        query = ""
+    }
+
     var body: some View {
         DesktopClock { now in
             if selected != nil {
@@ -51,16 +61,25 @@ struct DesktopMeetingsPage: View {
                                 .disabled(appState.requiresTerminationConfirmation)
                         }
                     }
-                    if appState.storedMeetings.contains(where: { $0.processingStatus == .completed }) {
-                        DesktopMeetingQuestion(model: questions, ask: actions.ask, open: openSource, openSettings: { openSettings(.ai) })
-                    }
-                    VStack(spacing: 14) {
-                        DesktopSearchField(text: $query, prompt: "Search notes and transcripts", focus: $searchFocused)
-                            .background {
-                                Button("Search") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).opacity(0)
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                DesktopSearchField(text: $query, prompt: canAsk ? "Search or ask your meetings" : "Search notes and transcripts",
+                                                   focus: $searchFocused)
+                                    .background {
+                                        Button("Search") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).opacity(0)
+                                    }
+                                if canAsk {
+                                    HudButton("Ask", glyph: .ai, key: "⌘↩", action: ask)
+                                        .keyboardShortcut(.return, modifiers: .command)
+                                        .help("Sends the matching passages to your AI")
+                                        .disabled(questions.isAsking || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                }
                             }
+                        }
+                        DesktopMeetingAnswer(model: questions, ask: actions.ask, open: openSource, openSettings: { openSettings(.ai) })
                         HStack {
-                            HudSegmented(items: [(DesktopMeetingFilter.all, "All"), (.needsYou, "Needs you"), (.forYou, "For you")],
+                            HudSegmented(items: [(DesktopMeetingFilter.all, "All"), (.needsAttention, "Needs attention"), (.withTasks, "With tasks")],
                                          selection: $filter)
                             Spacer()
                             HudButton("Coming up", glyph: .calendar, kind: .ghost) { showUpcoming.toggle() }
@@ -168,7 +187,7 @@ struct DesktopMeetingsPage: View {
         case .ready:
             var parts: [String] = []
             let entry = index.entries[meeting.id]
-            if let entry, entry.actionCount > 0 { parts.append("\(entry.actionCount) for you") }
+            if let entry, entry.actionCount > 0 { parts.append(entry.actionCount == 1 ? "1 task" : "\(entry.actionCount) tasks") }
             if let speakers = entry?.speakers, !speakers.isEmpty {
                 parts.append(speakers.prefix(3).joined(separator: ", "))
             } else if let people = meeting.sourceMeeting.flatMap({ MeetingPeopleFormatter.count($0.attendees) }) {

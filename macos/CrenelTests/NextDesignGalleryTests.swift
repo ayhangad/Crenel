@@ -95,6 +95,9 @@ final class NextDesignGalleryTests: XCTestCase {
         let prepare = state()
         prepare.updateAudioCapturePermissions(.init(microphone: .authorized, systemAudio: .notDetermined))
         try render(prepare, "today-prepare")
+        let left = state()
+        left.setupLeft = [.sound, .dictation]
+        try render(left, "today-setup")
         let empty = state()
         empty.updateUpcomingMeetings([])
         try render(empty, "emptyDay")
@@ -173,10 +176,13 @@ final class NextDesignGalleryTests: XCTestCase {
         }
     }
 
-    func testClickingATaskOpensItsPageInTheNotch() throws {
+    func testTheCircleFinishesATaskAndTheTitleOpensItsPage() throws {
         let state = state()
         state.selectedTab = .tasks
-        let panel = host(NotchPanelView().environmentObject(state).background(Color.black))
+        var finished: [TaskStatus] = []
+        var actions = CrenelActions()
+        actions.tasks.setStatus = { finished.append($1) }
+        let panel = host(NotchPanelView().environmentObject(state).environment(\.crenelActions, actions).background(Color.black))
         settle(panel, 0.5)
         let window = try XCTUnwrap(panel.window)
 
@@ -189,12 +195,10 @@ final class NextDesignGalleryTests: XCTestCase {
         let before = panel.bounds.height
         click(panel, x: 0.056, y: 0.804)
         settle(panel, 0.5)
-        XCTAssertGreaterThan(panel.bounds.height, before + 20, "the row opened")
-        try snapshot(panel, "task-status", settles: false)
-        XCTAssertNil(window.attachedSheet)
-        XCTAssertTrue(window.childWindows?.isEmpty ?? true, "the status choices open in the row")
+        XCTAssertEqual(finished, [.completed], "one click finishes it")
+        XCTAssertEqual(panel.bounds.height, before, accuracy: 1, "nothing opens")
 
-        click(panel, x: 0.25, y: 0.56) // the first row, above the open one
+        click(panel, x: 0.25, y: 0.56) // the first row
         settle(panel, 0.5)
         guard case .task(let id, _, false) = state.notchRoute else { return XCTFail("no task page") }
         XCTAssertTrue(tasks.contains { $0.id == id })
@@ -246,6 +250,85 @@ final class NextDesignGalleryTests: XCTestCase {
             let state = state()
             state.setup = SetupModel(step: step)
             try render(state, "setup-\(step.rawValue)")
+        }
+        // Whole pages with their picture, once it has settled. Only this renderer runs shaders.
+        let events = events
+        var on = SetupModel.Actions()
+        on.isGranted = { _ in true }
+        on.calendar = { .init(sources: [.init(kind: .google, calendarCount: 2)], scannedEventCount: 4, matchedMeetingCount: 3, refreshedAt: Self.now) }
+        on.events = { events.map { event in
+            var event = event
+            event.startDate = Date().addingTimeInterval(3_600)
+            event.endDate = Date().addingTimeInterval(7_200)
+            return event
+        } }
+        var empty = on
+        empty.events = { [] }
+        var waiting = SetupModel.Actions()
+        waiting.obtain = { _, _, _ in true }
+        waiting.calendar = { .init(sources: [.init(kind: .iCloud, calendarCount: 1)], scannedEventCount: 0, matchedMeetingCount: 0, refreshedAt: Self.now) }
+        let notion = SetupModel(step: .calendar, actions: waiting)
+        let refused = SetupModel(step: .calendar)
+        let asked = expectation(description: "asked")
+        Task { await notion.choose(.notion); await refused.choose(.google); asked.fulfill() }
+        wait(for: [asked], timeout: 10)
+        XCTAssertEqual(notion.step, .account)
+        let story = SetupModel(step: .welcome)
+        story.show(chapter: 4)
+        let pages: [(String, SetupModel)] = [
+            ("welcome", SetupModel()), ("story", story), ("calendar", SetupModel(step: .calendar)), ("connected", SetupModel(step: .calendar, actions: on)),
+            ("connected-empty", SetupModel(step: .calendar, actions: empty)), ("account", notion), ("refused", refused),
+            ("sound", SetupModel(step: .sound)), ("sound-on", SetupModel(step: .sound, actions: on)),
+            ("dictation", SetupModel(step: .dictation, actions: on)), ("done", SetupModel(step: .done, doneDelay: .seconds(60)))
+        ]
+        RunLoop.main.run(until: Date().addingTimeInterval(3.2))
+        for (name, model) in pages {
+            let state = state()
+            state.setup = model
+            let page = VStack(spacing: 12) {
+                NotchBand(onTogglePin: {}, isPlain: true)
+                SetupSurface(model: model).padding(.horizontal, Hud.Notch.openInset)
+            }
+            .padding(.bottom, Hud.Notch.openBottom)
+            .frame(width: Hud.Notch.openWidth).environmentObject(state)
+            .environment(\.colorScheme, .dark).environment(\.hudRelief, true).background(.black)
+            let renderer = ImageRenderer(content: page)
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            try export(bitmap, "page-\(name)")
+            XCTAssertGreaterThan(light(bitmap), 0.01, name)
+        }
+    }
+
+    /// The stage's scenes and the way from one into the next, frame by frame.
+    func testSetupStage() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 780_000_000)
+        func at(_ t: Double) -> Date { start.addingTimeInterval(t) }
+        var voices = SetupPicture.Content()
+        voices.microphone = SetupGlide(1)
+        voices.callSound = SetupGlide(1)
+        var key = SetupPicture.Content()
+        key.hold = SetupGlide(1)
+        key.isHolding = true
+        key.words = "Let’s meet on Friday at three.".split(separator: " ").map { .init(text: String($0), since: start) }
+        let hero = SetupPicture(.day, .init(isFull: true), start: start, loops: true)
+        let scenes: [(String, SetupPicture)] = [
+            ("day", hero), ("countdown", .init(.countdown, start: start, loops: true, after: hero)),
+            ("voices", .init(.voices, voices, start: start, loops: true, after: hero)), ("note", .init(.note, start: start, loops: true, after: hero)),
+            ("tasks", .init(.tasks, start: start, loops: true, after: hero)), ("key", .init(.key, key, start: start, loops: true, after: hero)),
+            ("account", .init(.account, .init(isNotion: true), start: start, loops: true, after: hero))
+        ]
+        for (name, picture) in scenes {
+            let times = [0, 0.2, 0.5, 2.6, 4]
+            let sheet = VStack(spacing: 0) {
+                ForEach(times, id: \.self) { SetupFrame(moment: picture.moment(at: at($0), calm: false)) }
+            }
+            .frame(width: 496, height: 212 * CGFloat(times.count)).background(.black)
+            let renderer = ImageRenderer(content: sheet)
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            try export(bitmap, "stage-\(name)")
+            XCTAssertGreaterThan(light(bitmap), 0.01, name)
         }
     }
 
@@ -382,13 +465,16 @@ final class NextDesignGalleryTests: XCTestCase {
         }
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        if FileManager.default.fileExists(atPath: "/tmp/CrenelExportUIAudit") {
-            let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .appending(path: "artifacts/ui-audit/next")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
-        }
+        try export(bitmap, name)
         return bitmap
+    }
+
+    private func export(_ bitmap: NSBitmapImageRep, _ name: String) throws {
+        guard FileManager.default.fileExists(atPath: "/tmp/CrenelExportUIAudit") else { return }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "artifacts/ui-audit/next")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: folder.appending(path: "\(name).png"))
     }
 
     private func render(_ state: AppState, _ name: String, chat: Bool = false, brief: MeetingBriefState = .init(),

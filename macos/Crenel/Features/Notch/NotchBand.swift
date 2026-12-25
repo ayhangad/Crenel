@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The camera band of the open notch (`.band`): the row beside the camera housing is the
 /// panel's chrome. Brand on the left, window · pin on the right; the middle belongs to the
-/// camera. The tabs (Today · Recordings · Tasks) sit on their own row under it, so they
+/// camera. The tabs (Today · Meetings · Tasks) sit on their own row under it, so they
 /// never crowd the housing. Both stay put while the content scrolls.
 struct NotchBand: View {
     @EnvironmentObject private var appState: AppState
@@ -17,7 +17,11 @@ struct NotchBand: View {
         VStack(alignment: .leading, spacing: 0) {
             NotchBandRow {
                 HStack(spacing: 8) {
-                    HudMark(width: 21).accessibilityLabel("Crenel")
+                    if isPlain, let setup = appState.setup {
+                        SetupBandMark(model: setup)
+                    } else {
+                        HudMark(width: 21).accessibilityLabel("Crenel")
+                    }
                     if isPlain {
                         Text(verbatim: "Crenel").hud(.meta, Hud.Ink.ink2).accessibilityHidden(true)
                     } else {
@@ -39,10 +43,10 @@ struct NotchBand: View {
                     .help(appState.isNotchPinned ? "Unpin panel" : "Keep panel open")
                     .accessibilityLabel(appState.isNotchPinned ? "Unpin panel" : "Keep panel open")
                     .accessibilityValue(appState.isNotchPinned ? "Pinned" : "Not pinned")
-                    HudIconButton(.expand, help: "Open in window") { actions.openWorkspace(false, meetingSection) }
+                    HudIconButton(.app, help: "Open the desktop app") { actions.openWorkspace(false, meetingSection) }
                     }
                     HudIconButton(.chevronDown, help: "Collapse panel", action: actions.collapsePanel)
-                        .rotationEffect(.degrees(isPlain ? 0 : 180))
+                        .rotationEffect(.degrees(180))
                 }
             }
 
@@ -100,6 +104,12 @@ struct NotchBand: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Panel tabs")
     }
+}
+
+/// The mark lights up as setup goes on.
+private struct SetupBandMark: View {
+    @ObservedObject var model: SetupModel
+    var body: some View { HudMarkProgress(lit: model.progress) }
 }
 
 /// The band's grid (`1fr 186px 1fr`): two equal sides and the camera housing between

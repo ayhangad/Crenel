@@ -1,387 +1,328 @@
 import SwiftUI
 
-/// The first run in the notch. One page connects the calendar; Customize holds the rest.
+/// The first run in the notch: the stage stays, the step under it changes.
 struct SetupSurface: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.crenelActions) private var crenelActions
     @ObservedObject var model: SetupModel
-    /// When the hero began; fixed in renders.
-    @State private var heroStart = Date()
-    @FocusState private var keyFocused: Bool
-
-    init(model: SetupModel, heroStart: Date = Date()) {
-        self.model = model
-        _heroStart = State(initialValue: heroStart)
-    }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            page.id(pageID)
+        VStack(spacing: 0) {
+            SetupStageView(stage: model.stage)
+                .overlay(alignment: .topLeading) { stageParts }
+                .padding(.horizontal, -Hud.Notch.openInset)
+                .padding(.top, -4)
+            controls
+                .padding(.horizontal, Hud.Layout.rowPad)
+                .id(pageID)
+                .hudPage(pageID)
         }
-        .hudPage(pageID)
+        .hudMove(pageID)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshGrants()
         }
+        .onChange(of: appState.calendarIntegrationSnapshot) { model.calendarChanged() }
+        .onChange(of: appState.liveTelemetry.dictationPartialTranscript) { _, text in model.hear(text) }
     }
 
-    private var pageID: String { model.fault == nil ? model.step.rawValue : "fault" }
+    private var pageID: String {
+        if model.fault != nil { return "fault" }
+        return model.step == .calendar && model.isCalendarConnected ? "calendar.connected" : model.step.rawValue
+    }
 
-    @ViewBuilder private var page: some View {
+    /// What stands on the picture itself: the key to hold, the logos on their glass.
+    @ViewBuilder private var stageParts: some View {
+        if model.step == .dictation {
+            SetupKeyArea(isListening: model.isListening, hold: model.hold).offset(x: 34, y: 60)
+        } else if model.step == .account, let brand = model.brand {
+            Group {
+                if brand == .notion { logo(.notion, x: 50) }
+                logo(brand.account, x: brand == .notion ? 146 : 74)
+            }
+            .transition(.hudFade)
+        }
+    }
+
+    private func logo(_ brand: SetupBrand, x: CGFloat) -> some View {
+        SetupLogo(brand: brand, size: 22).offset(x: x - 11, y: 95).accessibilityHidden(true)
+    }
+
+    // MARK: Steps
+
+    @ViewBuilder private var controls: some View {
         if let fault = model.fault {
             faultPage(fault)
         } else {
             switch model.step {
             case .welcome: welcome
-            case .customize: customize
-            case .transcription: transcription
-            case .summary: summary
-            case .folder: folder
+            case .calendar: calendar
+            case .account: account
+            case .sound: sound
             case .dictation: dictation
-            case .done: done
+            case .done: word(String(localized: "Crenel is ready"))
             }
         }
     }
-
-    // MARK: Welcome and done
 
     private var welcome: some View {
-        NotchPage(spacing: 20) {
-            hero(title: String(localized: "Welcome to Crenel"),
-                 detail: model.calendarGranted
-                    ? String(localized: "Your calendar is connected. Your meetings and tasks are ready in the notch.")
-                    : String(localized: "Connect your calendar, see your next meeting in the notch and join with one click."))
-            NotchControls {
-                HudButton("Customize", glyph: .sliders, kind: .ghost) { model.open(.customize) }.padding(.leading, -12)
-            } buttons: {
-                if !model.calendarGranted { HudButton("Skip", kind: .ghost, action: model.finish) }
-                primary(model.calendarGranted ? "Open Today" : model.calendarRefused ? "Calendar settings" : "Connect calendar")
+        VStack(spacing: 0) {
+            word(SetupModel.story[model.chapter].title)
+            HStack(alignment: .bottom, spacing: 0) {
+                ForEach(SetupModel.story.indices, id: \.self) { index in
+                    Button { model.show(chapter: index) } label: { SetupPip(index: index, current: model.chapter) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(SetupModel.story[index].title)
+                        .accessibilityAddTraits(index == model.chapter ? .isSelected : [])
+                }
             }
-        }
-    }
-
-    private var done: some View {
-        NotchPage(spacing: 20) {
-            hero(title: String(localized: "Crenel is ready"),
-                 detail: String(localized: "Move to the notch to see your meetings and tasks."))
-            download
-            NotchControls { primary("Open Today") }
-        }
-    }
-
-    private func hero(title: String, detail: String) -> some View {
-        VStack(spacing: 14) {
-            NotchHero(start: heroStart).padding(.horizontal, -Hud.Layout.rowPad).padding(.top, -8)
-            VStack(spacing: 8) {
-                Text(verbatim: title).hud(.hero).accessibilityAddTraits(.isHeader)
-                Text(verbatim: detail).hud(.meta).multilineTextAlignment(.center).lineSpacing(4)
-                    .frame(maxWidth: 260).fixedSize(horizontal: false, vertical: true)
-            }
+            .frame(height: 16)
+            .padding(.top, 16)
+            primary("Start", action: model.next).padding(.top, 18)
         }
         .frame(maxWidth: .infinity)
-    }
-
-    // MARK: Customize
-
-    private var customize: some View {
-        NotchPage {
-            NotchHeading(String(localized: "Customize"), String(localized: "You can change these later in Settings."))
-            VStack(spacing: 0) {
-                preference(.waveform, String(localized: "Transcription"), engineName(model.preferences.meetingProcessing.transcription), .transcription)
-                preference(.ai, String(localized: "Meeting summary"), providerName(model.provider), .summary)
-                preference(.folder, String(localized: "Notes folder"), folderName(model.preferences.notesFolder), .folder)
-                preference(.mic, String(localized: "Dictation"),
-                           model.dictationReady ? triggerName(model.preferences.dictationTrigger.trigger) : String(localized: "Try"), .dictation)
-            }
-            download
-            footer("Open Today")
+        // Runs only while the panel is there to be seen.
+        .task(id: model.chapter) {
+            try? await Task.sleep(for: .seconds(SetupModel.story[model.chapter].duration))
+            guard !Task.isCancelled else { return }
+            model.nextChapter()
         }
     }
 
-    private func preference(_ glyph: HudGlyph, _ title: String, _ value: String, _ step: SetupModel.Step) -> some View {
-        NotchLine(glyph, title, size: .preference, action: { model.open(step) }) {
+    private var calendar: some View {
+        VStack(spacing: 0) {
+            if !model.isCalendarConnected {
+                HStack(spacing: 8) {
+                    ForEach(SetupBrand.allCases) { brand in
+                        Button { Task { await model.choose(brand) } } label: {
+                            VStack(spacing: 10) {
+                                SetupLogo(brand: brand, size: 30)
+                                Text(verbatim: brand.title).font(.system(size: 13, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity).frame(height: 84)
+                        }
+                        .buttonStyle(SetupCardStyle())
+                        .accessibilityLabel("Connect \(brand.title) calendar")
+                    }
+                }
+                .padding(.top, 12)
+            }
+            footer
+        }
+    }
+
+    private var account: some View {
+        VStack(spacing: 0) {
+            word(String(localized: "Turn on Calendars"))
+            foot { primary("Open Settings", action: model.openAccounts) }
+        }
+    }
+
+    private var sound: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                side(.mic, String(localized: "Microphone"), .microphone, isOn: model.hasMicrophone)
+                side(.people, String(localized: "Call sound"), .systemAudio, isOn: model.hasCallSound)
+            }
+            .padding(.top, 12)
+            footer
+        }
+    }
+
+    private func side(_ glyph: HudGlyph, _ title: String, _ capability: SetupCapability, isOn: Bool) -> some View {
+        Button { Task { await model.turnOn(capability) } } label: {
             HStack(spacing: 10) {
-                Text(verbatim: value).hud(.meta).lineLimit(1)
-                HudIcon(.chevronRight, size: 14).foregroundStyle(Hud.Ink.ink2)
+                HudIcon(glyph, size: 17)
+                Text(verbatim: title).font(.system(size: 14, weight: .medium))
+                Spacer(minLength: 0)
+                HudSwitch(isOn: isOn, tint: Hud.Ink.signal)
             }
+            .padding(.leading, 16).padding(.trailing, 14)
+            .frame(height: 48)
         }
-        .accessibilityValue(value)
+        .buttonStyle(SetupCardStyle(isOn: isOn))
+        .accessibilityValue(isOn ? "On" : "Off")
     }
-
-    // MARK: Choices
-
-    private var transcription: some View {
-        let chosen = model.preferences.meetingProcessing.transcription
-        return NotchPage {
-            NotchHeading(String(localized: "Turn meetings into text"), String(localized: "Dictation always runs on this Mac."))
-            VStack(spacing: 0) {
-                ForEach(SetupModel.engines, id: \.self) { engine in
-                    choice(engine == .onDevice ? .waveform : engine == .whisper ? .download : .globe,
-                           engineName(engine), engineDetail(engine), engine == chosen) { model.choose(engine) }
-                }
-            }
-            if model.needsEngineKey { keyField(engineName(chosen)) }
-            if chosen.uploadsAudio, !model.needsEngineKey { NotchWord(.good, String(localized: "Key saved in Keychain")) }
-            if chosen == .whisper { download }
-            if chosen == .onDevice { languageDownload(.meetingLanguage, String(localized: "Optional: Apple’s language isn’t on this Mac")) }
-            footer(chosen == .whisper && !appState.speechModelStatus.isBusy && appState.speechModelStatus != .ready
-                   ? "Download and use" : "Save")
-        }
-    }
-
-    private var summary: some View {
-        NotchPage {
-            NotchHeading(String(localized: "Who should write the summaries?"),
-                         String(localized: "Decisions and your own tasks are added to the notes."))
-            VStack(spacing: 0) {
-                ForEach(SetupModel.summaryProviders, id: \.self) { provider in
-                    choice(provider == .onDevice ? .ai : provider.isCloud ? .globe : .agent,
-                           providerName(provider), providerDetail(provider), provider == model.provider) { model.choose(provider) }
-                }
-            }
-            if model.needsProviderKey {
-                keyField(providerName(model.provider))
-            } else if model.provider.isCloud {
-                NotchWord(.good, String(localized: "Key saved in Keychain"))
-            } else if model.provider.usesLocalCLI {
-                if model.missesCLI {
-                    NotchWord(.warn, String(localized: "\(providerName(model.provider)) isn’t installed on this Mac"))
-                } else {
-                    NotchWord(.good, String(localized: "Found on this Mac · Not used for dictation"))
-                }
-            } else if let problem = model.appleModelProblem {
-                NotchWord(.warn, problem)
-            }
-            footer("Save", disabled: model.missesCLI)
-        }
-    }
-
-    private var folder: some View {
-        let chosen = model.preferences.notesFolder
-        return NotchPage {
-            NotchHeading(String(localized: "Where should notes be saved?"),
-                         String(localized: "A Markdown file is written for every meeting."))
-            VStack(spacing: 0) {
-                choice(.archive, folderName(nil), String(localized: "Default · Kept with Crenel’s data"), chosen == nil) { model.choose(folder: nil) }
-                choice(.transcript, String(localized: "Documents / Meetings"), exampleFile, chosen == SetupModel.documentsFolder) {
-                    model.choose(folder: SetupModel.documentsFolder)
-                }
-                if let custom = model.customFolder {
-                    choice(.transcript, folderName(custom), exampleFile, chosen == custom) { model.choose(folder: custom) }
-                }
-                choice(.folder, String(localized: "Choose a folder…"), String(localized: "An Obsidian vault works too"), false) {
-                    Task { await model.pickFolder() }
-                }
-            }
-            footer("Save")
-        }
-    }
-
-    private func choice(_ glyph: HudGlyph, _ title: String, _ detail: String, _ isChosen: Bool, _ action: @escaping () -> Void) -> some View {
-        NotchLine(glyph, title, detail, isChosen: isChosen, action: action) {
-            if isChosen { HudIcon(.check, size: 16).foregroundStyle(Hud.Ink.signal) }
-        }
-    }
-
-    private func keyField(_ name: String) -> some View {
-        SecureField("", text: $model.key, prompt: Text("\(name) API key").foregroundStyle(Hud.Ink.ink3))
-            .textFieldStyle(.plain)
-            .textContentType(.password)
-            .hud(.body)
-            .focused($keyFocused)
-            .hudField(isFocused: keyFocused)
-            .onSubmit { Task { await model.advance() } }
-            .onAppear { keyFocused = true }
-            .accessibilityLabel("\(name) API key")
-    }
-
-    // MARK: Dictation
 
     private var dictation: some View {
-        NotchPage {
-            NotchHeading(String(localized: "Write by speaking"),
-                         String(localized: "Try “Let’s share the design notes with the team tomorrow morning.” The audio stays on this Mac."))
-            HStack {
-                Text("Dictation key").hud(.meta)
-                Spacer()
-                HudSegmented(items: SetupModel.triggers.map { ($0, triggerName($0)) }, selection: Binding(
-                    get: { model.preferences.dictationTrigger.trigger }, set: { model.choose($0) }
-                ))
-            }
-            NotchWell {
-                HStack(spacing: 12) {
-                    HudIcon(.mic, size: 16).foregroundStyle(model.trial == .listening ? Hud.Ink.signal : Hud.Ink.ink2)
-                    switch model.trial {
-                    case .idle: Text("Press \(triggerName(model.preferences.dictationTrigger.trigger)) to try").hud(.meta)
-                    case .listening: SetupTrialMeter()
-                    case .done: Text("The text is ready").hud(.meta)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(height: 20)
-                if model.trial == .listening { SetupTrialWords() }
-                if case .done(let text) = model.trial { NotchQuote(text: text) }
-            }
-            if model.dictationReady {
-                NotchWord(.good, String(localized: "Dictation is ready"))
+        VStack(spacing: 0) {
+            word(String(localized: "Hold and speak"))
+            languageDownload
+            footer
+        }
+    }
+
+    // MARK: Parts
+
+    private func word(_ text: String) -> some View {
+        ZStack {
+            Text(verbatim: text).hud(.hero).lineLimit(1).id(text).transition(.hudFade)
+        }
+        .frame(maxWidth: .infinity).frame(height: 24)
+        .padding(.top, 20)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Back on the left; on the right what goes on.
+    private var footer: some View {
+        foot {
+            if model.isStepDone {
+                primary("Continue", action: model.next)
             } else {
-                Text("When you try it, macOS asks for the microphone, input monitoring and accessibility, one after another.")
-                    .hud(.meta).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                HudButton("Later", kind: .ghost, action: model.next).padding(.trailing, -10)
             }
-            languageDownload(.dictationLanguage, String(localized: "Dictation needs its language on this Mac"))
-            footer(trialButton)
         }
     }
 
-    private var trialButton: LocalizedStringKey {
-        switch model.trial {
-        case .idle: "Try dictation"
-        case .listening: "Stop"
-        case .done: "Done"
+    private func foot(@ViewBuilder _ trailing: () -> some View) -> some View {
+        NotchControls {
+            if model.canGoBack {
+                HudButton("Back", key: "esc", kind: .ghost, action: model.back).hudShortcut(.cancelAction).padding(.leading, -10)
+            }
+        } buttons: {
+            trailing()
         }
+        .padding(.top, 20)
     }
 
-    // MARK: Shared parts
+    private func primary(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        HudButton(title, key: "↩", kind: .primary, action: action).hudShortcut(.defaultAction)
+    }
 
     private func faultPage(_ fault: SetupModel.Fault) -> some View {
-        NotchPage(spacing: 20) {
+        VStack(spacing: 0) {
             NotchVerdict(status: fault.kind == .refused ? .off : .err, tint: Hud.Ink.live, title: fault.title, detail: fault.message)
+                .padding(.top, 12)
             NotchControls {
-                HudButton(model.step == .welcome ? "Open Today" : "Back to choices", kind: .ghost, action: model.dismissFault)
-                HudButton(fault.kind == .refused ? "System Settings" : "Try again", key: "↩", kind: .primary) {
-                    Task { await model.retry() }
+                HudButton("Back", key: "esc", kind: .ghost, action: model.dismissFault).hudShortcut(.cancelAction).padding(.leading, -10)
+            } buttons: {
+                if fault.capability != nil {
+                    HudButton("System Settings", key: "↩", kind: .primary) { Task { await model.retry() } }.hudShortcut(.defaultAction)
+                } else {
+                    primary("Try again", action: model.dismissFault)
                 }
-                .hudShortcut(.defaultAction)
             }
+            .padding(.top, 20)
         }
     }
 
-    /// The model's progress, wherever a page has room for it.
-    @ViewBuilder private var download: some View {
-        switch appState.speechModelStatus {
-        case .downloading(let fraction): progress(fraction, .busy)
-        case .paused(let fraction): progress(fraction, .wait)
-        case .preparing: progress(1, .busy)
-        case .ready where model.preferences.meetingProcessing.transcription == .whisper && model.step == .transcription:
-            NotchWord(.good, String(localized: "Whisper is on this Mac"))
-        case .failed(let message) where model.preferences.meetingProcessing.transcription == .whisper:
-            NotchWord(.err, message)
-        default: EmptyView()
-        }
-    }
-
-    /// An Apple language that isn't here: offered, never fetched by itself.
-    @ViewBuilder private func languageDownload(_ language: LocalModel, _ offer: String) -> some View {
-        switch appState.localModels[language] {
+    /// The dictation language isn't on this Mac: offered, never fetched by itself.
+    @ViewBuilder private var languageDownload: some View {
+        switch appState.localModels[.dictationLanguage] {
         case .missing, .failed:
             HStack {
-                NotchWord(.wait, offer)
+                NotchWord(.wait, String(localized: "Dictation needs its language on this Mac"))
                 Spacer(minLength: 12)
-                HudButton("Download", size: .small) { crenelActions.downloadLocalModel(language) }
+                HudButton("Download", size: .small) { crenelActions.downloadLocalModel(.dictationLanguage) }
             }
+            .padding(.top, 16)
         case .downloading(let fraction):
             VStack(spacing: 10) {
                 NotchWord(.busy, String(localized: "Downloading the language")).frame(maxWidth: .infinity, alignment: .leading)
                 NotchTrack(fraction: fraction)
             }
+            .padding(.top, 16)
         default: EmptyView()
         }
     }
-
-    private func progress(_ fraction: Double, _ status: HudStatus) -> some View {
-        VStack(spacing: 10) {
-            HStack {
-                NotchWord(status, "Whisper · large-v3-turbo")
-                Spacer()
-                HudSegmentDigits("\(Int(fraction * 100))", height: 13, color: Hud.Ink.signal)
-                Text(verbatim: "%").hud(.meta)
-            }
-            NotchTrack(fraction: fraction)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func footer(_ title: LocalizedStringKey, disabled: Bool = false) -> some View {
-        NotchControls {
-            HudButton("Back", key: "esc", kind: .ghost, action: model.back).hudShortcut(.cancelAction).padding(.leading, -10)
-        } buttons: {
-            if model.isWorking { HudBusy() }
-            primary(title).disabled(disabled || model.isWorking)
-        }
-    }
-
-    private func primary(_ title: LocalizedStringKey) -> some View {
-        HudButton(title, key: "↩", kind: .primary) { Task { await model.advance() } }.hudShortcut(.defaultAction)
-    }
-
-    // MARK: Names
-
-    private func engineName(_ engine: MeetingTranscriptionEngine) -> String {
-        switch engine {
-        case .onDevice: "Apple"
-        case .whisper: "Whisper"
-        case .deepgram: "Deepgram"
-        case .elevenLabs: "ElevenLabs"
-        }
-    }
-
-    private func engineDetail(_ engine: MeetingTranscriptionEngine) -> String {
-        switch engine {
-        case .onDevice: String(localized: "Runs on this Mac. Weak in Turkish meetings.")
-        case .whisper: String(localized: "On this Mac, Turkish included · \(SpeechModelStore.sizeDescription) download")
-        case .deepgram: String(localized: "Nova-3 · Audio is sent to Deepgram.")
-        case .elevenLabs: String(localized: "Scribe v2 · Audio is sent to ElevenLabs.")
-        }
-    }
-
-    private func providerName(_ provider: AgentProviderKind) -> String {
-        switch provider {
-        case .openAI: "OpenAI"
-        case .anthropic: "Anthropic"
-        case .claudeCode: "Claude Code"
-        case .codex: "Codex"
-        default: "Apple"
-        }
-    }
-
-    private func providerDetail(_ provider: AgentProviderKind) -> String {
-        switch provider {
-        case .openAI: String(localized: "The text is sent to OpenAI.")
-        case .anthropic: String(localized: "The text is sent to Anthropic.")
-        case .claudeCode, .codex: String(localized: "Uses the account signed in on this Mac.")
-        default: String(localized: "The summary and decisions are written on this Mac.")
-        }
-    }
-
-    private func folderName(_ path: String?) -> String {
-        guard let path else { return String(localized: "Crenel folder") }
-        let url = URL(filePath: path)
-        return [url.deletingLastPathComponent().lastPathComponent, url.lastPathComponent].joined(separator: " / ")
-    }
-
-    private var exampleFile: String {
-        String(localized: "\(Date().formatted(.dateTime.day().month(.wide))) · Design review.md")
-    }
-
-    private func triggerName(_ trigger: DictationTrigger) -> String {
-        switch trigger {
-        case .fnHold: "fn"
-        case .rightOptionHold: String(localized: "Right ⌥")
-        case .rightCommandHold: String(localized: "Right ⌘")
-        case .shortcut: trigger.displayName
-        }
-    }
 }
 
-/// Reads the fast telemetry on its own, so the page isn't redrawn with every level.
-private struct SetupTrialMeter: View {
-    @EnvironmentObject private var appState: AppState
-    var body: some View { NotchEarMeter(level: Double(appState.liveTelemetry.dictationLevel), width: 150) }
-}
+// MARK: - Pieces
 
-private struct SetupTrialWords: View {
-    @EnvironmentObject private var appState: AppState
+/// The calendar's own logo.
+struct SetupLogo: View {
+    let brand: SetupBrand
+    let size: CGFloat
+
+    /// Apple's comes from the Calendar app on this Mac. The system's icon is an HDR image; it
+    /// is flattened, or the whole panel would be drawn in high dynamic range.
+    private static let appleCalendar: NSImage = {
+        let icon = NSWorkspace.shared.icon(forFile: "/System/Applications/Calendar.app"), side = 128
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return icon }
+        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        icon.draw(in: box)
+        NSGraphicsContext.restoreGraphicsState()
+        return context.makeImage().map { NSImage(cgImage: $0, size: box.size) } ?? icon
+    }()
+
     var body: some View {
-        let text = appState.liveTelemetry.dictationPartialTranscript
-        if !text.isEmpty { NotchQuote(text: text) }
+        Group {
+            if brand == .apple {
+                // The app icon carries its own margin.
+                Image(nsImage: Self.appleCalendar).resizable().scaleEffect(1.18)
+            } else {
+                Image("Logo\(brand.title)").resizable()
+            }
+        }
+        .aspectRatio(contentMode: .fit)
+        .frame(width: size, height: size)
+    }
+}
+
+/// One mark of the story's scale: past ones amber, the current one tall and lit.
+private struct SetupPip: View {
+    let index: Int
+    let current: Int
+    @State private var hovering = false
+
+    var body: some View {
+        let isOn = index == current
+        RoundedRectangle(cornerRadius: 1)
+            .fill(isOn ? Color(hud: 0xFFD9A4) : index < current ? Hud.Ink.signal : .white)
+            .opacity(isOn ? 1 : index < current ? 0.55 : hovering ? 0.5 : 0.2)
+            .frame(width: 1.7, height: isOn ? 14 : 6)
+            .hudGlow(Hud.Ink.signal, tight: 1, wide: 3.5, wideOpacity: 0.4, enabled: isOn)
+            .frame(width: 11, height: 16, alignment: .bottom)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .hudMove(current)
+    }
+}
+
+/// A tile or a switch card: soft glass with a lit edge.
+private struct SetupCardStyle: ButtonStyle {
+    var isOn = false
+
+    func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration, isOn: isOn) }
+
+    private struct Card: View {
+        let configuration: Configuration
+        let isOn: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            configuration.label
+                .foregroundStyle(isOn || hovering ? Hud.Ink.ink1 : Hud.Ink.ink2)
+                .background(LinearGradient(colors: [.white.opacity(hovering ? 0.09 : 0.05), .white.opacity(hovering ? 0.06 : 0.03)],
+                                           startPoint: .top, endPoint: .bottom), in: shape)
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.05)],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .contentShape(shape)
+                .onHover { hovering = $0 }
+                .hudTouch(hovering: hovering, pressed: configuration.isPressed, gives: true)
+        }
+    }
+}
+
+/// The drawn key is a real one: it listens while it is held.
+private struct SetupKeyArea: View {
+    let isListening: Bool
+    let hold: (Bool) -> Void
+    @GestureState private var isPressed = false
+
+    var body: some View {
+        Color.clear
+            .frame(width: 92, height: 92)
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .gesture(DragGesture(minimumDistance: 0).updating($isPressed) { _, pressed, _ in pressed = true })
+            .onChange(of: isPressed) { _, pressed in hold(pressed) }
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(isListening ? "Stop listening" : "Try dictation")
+            .accessibilityAction { hold(!isListening) }
     }
 }

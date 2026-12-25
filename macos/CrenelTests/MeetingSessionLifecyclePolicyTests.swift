@@ -123,6 +123,32 @@ final class MeetingSessionLifecyclePolicyTests: XCTestCase {
         )
     }
 
+    func testKeepRecordingLastsOnlyForThatRecording() {
+        var policy = MeetingSessionLifecyclePolicy()
+        let session = makeSession(state: .endSuspected, confidence: .probable)
+        _ = policy.evaluate(session, isRecording: true, canOfferRecording: false)
+        _ = policy.continueRecording(sessionID: session.id)
+        _ = policy.evaluate(session, isRecording: false, canOfferRecording: false)
+        XCTAssertEqual(policy.evaluate(session, isRecording: true, canOfferRecording: false),
+                       .present(.endConfirmation(sessionID: session.id, clientID: .zoom)))
+    }
+
+    func testSecondClickOnRecordDoesNotStopTheRecording() {
+        let shown = ContinuousClock.now
+        XCTAssertFalse(RecordingStopGuard.accepts(shownAt: shown, now: shown + .milliseconds(300)))
+        XCTAssertTrue(RecordingStopGuard.accepts(shownAt: shown, now: shown + .seconds(1)))
+        XCTAssertTrue(RecordingStopGuard.accepts(shownAt: nil, now: shown))
+    }
+
+    func testReconnectingSystemAudioDoesNotNeedTheUser() {
+        for state in [AudioSourceConnectionState.pipelineReconnecting, .pipelineRecovered, .ready] {
+            XCTAssertFalse(state.needsUser)
+        }
+        for state in [AudioSourceConnectionState.pipelineStalled, .writerFailed, .disconnected(deviceName: "AirPods")] {
+            XCTAssertTrue(state.needsUser)
+        }
+    }
+
     func testRecoveredRecordingSignalDismissesEndConfirmation() {
         var policy = MeetingSessionLifecyclePolicy()
         let sessionID = UUID()

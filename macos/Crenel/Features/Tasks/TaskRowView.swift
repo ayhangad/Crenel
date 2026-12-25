@@ -10,17 +10,18 @@ struct TaskRowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing = false
     @State private var deleting = false
-    @State private var picking = false
+    /// Blocked was chosen: the row asks what the task waits on.
+    @State private var asksReason = false
     @State private var reason = ""
     @FocusState private var reasonFocused: Bool
-    /// In the notch everything opens inside it: editing is a page, the status a line under
+    /// In the notch everything opens inside it: editing is a page, the reason a line under
     /// the row. The desktop window has sheets and popovers.
     @Environment(\.hudRelief) private var inNotch
 
     var body: some View {
         VStack(spacing: 0) {
             row
-            if inNotch, picking { statusLine.transition(.hudFade) }
+            if inNotch, asksReason { reasonField.padding(.leading, 16 + Hud.Layout.rowPad).padding(.bottom, 10).transition(.hudFade) }
         }
         .modifier(DriveSlab())
         .contextMenu {
@@ -28,6 +29,11 @@ struct TaskRowView: View {
             if task.isArchived {
                 Button("Restore", systemImage: "arrow.uturn.left") { actions.tasks.restore(task) }
             } else {
+                Menu("Status") {
+                    ForEach(TaskStatus.allCases) { state in
+                        Toggle(state.title, isOn: Binding(get: { task.status == state }, set: { _ in choose(state) }))
+                    }
+                }
                 Button("Archive", systemImage: "archivebox") { actions.tasks.archive(task) }
                 if !task.isCompleted {
                     Button("Move to Today") { actions.tasks.reschedule(task, Calendar.current.startOfDay(for: now), false) }
@@ -60,13 +66,15 @@ struct TaskRowView: View {
             if task.isArchived {
                 mark
             } else {
-                Button {
-                    reason = task.blockedReason ?? ""
-                    withAnimation(reduceMotion || !inNotch ? nil : Hud.Motion.move) { picking.toggle() }
-                } label: { mark }
-                    .buttonStyle(TaskMarkStyle(isOpen: picking))
-                    .accessibilityLabel("Change status, \(task.status.title)")
-                    .popover(isPresented: Binding(get: { picking && !inNotch }, set: { picking = $0 })) { statusMenu }
+                // One click finishes a task; the other states are in the row's menu and on its page.
+                Button { choose(task.isCompleted ? .open : .completed) } label: { mark }
+                    .buttonStyle(TaskMarkStyle())
+                    .help(task.isCompleted ? "Mark as not done" : "Mark as done")
+                    .accessibilityLabel(task.isCompleted ? "Mark as not done" : "Mark as done")
+                    .accessibilityValue(task.status.title)
+                    .popover(isPresented: Binding(get: { asksReason && !inNotch }, set: { asksReason = $0 })) {
+                        reasonField.padding(12).frame(width: 280)
+                    }
             }
             Button { edit() } label: {
                 HStack(spacing: 8) {
@@ -89,41 +97,19 @@ struct TaskRowView: View {
         .font(.system(size: compact ? 13 : 14)).foregroundStyle(Hud.Ink.ink2)
     }
 
-    /// The four states side by side under the row; Blocked also asks what it waits on.
-    private var statusLine: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(TaskStatus.allCases) { state in
-                    Button {
-                        if state != task.status { actions.tasks.setStatus(task, state) }
-                        if state == .blocked { reasonFocused = true } else { close() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            HudStateMark(state: state, size: 14)
-                            Text(state.title)
-                        }
-                    }
-                    .buttonStyle(HudPillStyle(isOn: state == task.status))
-                    .accessibilityAddTraits(state == task.status ? .isSelected : [])
-                }
-            }
-            .padding(.leading, -10)
-            if task.status == .blocked {
-                HStack(spacing: 8) {
-                    TextField("Waiting on…", text: $reason).textFieldStyle(.plain).hud(.label)
-                        .focused($reasonFocused).onAppear { reasonFocused = true }.onSubmit(saveReason)
-                        .hudField(isFocused: reasonFocused)
-                    HudButton("Save", action: saveReason)
-                }
-            }
-        }
-        .hudMove(task.status)
-        .padding(.leading, 16 + Hud.Layout.rowPad).padding(.bottom, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    private func choose(_ state: TaskStatus) {
+        if state != task.status { actions.tasks.setStatus(task, state) }
+        reason = task.blockedReason ?? ""
+        withAnimation(reduceMotion || !inNotch ? nil : Hud.Motion.move) { asksReason = state == .blocked }
     }
 
-    private func close() {
-        withAnimation(reduceMotion || !inNotch ? nil : Hud.Motion.move) { picking = false }
+    private var reasonField: some View {
+        HStack(spacing: 8) {
+            TextField("Waiting on…", text: $reason).textFieldStyle(.plain).hud(.label)
+                .focused($reasonFocused).onAppear { reasonFocused = true }.onSubmit(saveReason)
+                .hudField(isFocused: reasonFocused)
+            HudButton("Save", action: saveReason)
+        }
     }
 
     private var mark: some View {
@@ -141,53 +127,26 @@ struct TaskRowView: View {
             .accessibilityLabel(task.status.title)
     }
 
-    private var statusMenu: some View {
-        VStack(spacing: 2) {
-            ForEach(TaskStatus.allCases) { state in
-                Button {
-                    if state != task.status { actions.tasks.setStatus(task, state) }
-                    if state == .blocked { reasonFocused = true } else { picking = false }
-                } label: {
-                    HStack {
-                        HudStateMark(state: state)
-                        Text(state.title)
-                        Spacer()
-                        if state == task.status { HudIcon(.check) }
-                    }.padding(.horizontal, 10).frame(height: 34)
-                }.buttonStyle(DriveRowStyle(selected: state == task.status, contained: true))
-            }
-            if task.status == .blocked {
-                TextField("Waiting on…", text: $reason).textFieldStyle(.plain).hudField()
-                    .focused($reasonFocused).onAppear { reasonFocused = true }
-                    .onSubmit { saveReason() }
-                HudButton("Save", kind: .primary, action: saveReason)
-            }
-        }.padding(8).frame(width: 210)
-    }
-
     private func saveReason() {
         var updated = task
         updated.setBlockedReason(reason)
         actions.tasks.save(updated)
-        close()
+        withAnimation(reduceMotion || !inNotch ? nil : Hud.Motion.move) { asksReason = false }
     }
 }
 
 /// The mark lights a round target around itself; the row's own slab lies under it.
 private struct TaskMarkStyle: ButtonStyle {
-    var isOpen = false
-
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, isOpen: isOpen) }
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
 
     private struct Face: View {
         let configuration: Configuration
-        let isOpen: Bool
         @State private var hovering = false
 
         var body: some View {
             configuration.label
                 .background {
-                    Circle().fill(isOpen || hovering || configuration.isPressed ? Hud.Ink.selected : .clear).frame(width: 28, height: 28)
+                    Circle().fill(hovering || configuration.isPressed ? Hud.Ink.selected : .clear).frame(width: 28, height: 28)
                 }
                 .contentShape(Circle().inset(by: -6))
                 .onHover { hovering = $0 }

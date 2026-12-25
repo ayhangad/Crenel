@@ -10,9 +10,13 @@ struct TaskEditCard: View {
     @EnvironmentObject private var appState: AppState
     @State private var draft: TaskItem
     @State private var deleting: Bool
+    /// Why a blocked task waits.
+    @State private var reason: String
     /// In the notch the card is a page: everything is picked on it, nothing drops out of it.
     @Environment(\.hudRelief) private var inNotch
     @FocusState private var focused: Bool
+    /// "Pick a date" was pressed: the date field stands under the days.
+    @State private var picksDate = false
 
     init(task: TaskItem, now: Date, sourceMeetingTitle: String? = nil, creating: Bool = false,
          asksToDelete: Bool = false, onClose: @escaping () -> Void) {
@@ -23,6 +27,7 @@ struct TaskEditCard: View {
         self.onClose = onClose
         _draft = State(initialValue: task)
         _deleting = State(initialValue: asksToDelete)
+        _reason = State(initialValue: task.blockedReason ?? "")
     }
 
     var body: some View {
@@ -40,18 +45,41 @@ struct TaskEditCard: View {
             HStack {
                 Text("When")
                 Spacer()
-                Menu(TaskDueFormatter.label(for: draft, now: now) ?? "No date") {
+                if draft.dueDate != nil {
+                    DatePicker("Date", selection: dueDay, displayedComponents: .date).labelsHidden()
+                }
+                Menu(draft.dueDate == nil ? "No date" : "Change") {
                     Button("Today") { setDay(0) }
                     Button("Tomorrow") { setDay(1) }
                     Button("Friday") {
                         let friday = Calendar.current.nextDate(after: now, matching: DateComponents(weekday: 6), matchingPolicy: .nextTime)
-                        draft.setDue(friday, hasTime: false)
+                        draft.moveDue(to: friday)
                     }
-                    Button("Weekend") { draft.setDue(Calendar.current.nextWeekend(startingAfter: now)?.start, hasTime: false) }
+                    Button("Weekend") { draft.moveDue(to: Calendar.current.nextWeekend(startingAfter: now)?.start) }
                     Button("Next week") { setDay(7) }
-                    Button("No date") { draft.setDue(nil, hasTime: false) }
-                }.frame(width: 150, alignment: .trailing)
+                    Button("No date") { draft.moveDue(to: nil) }
+                }.fixedSize()
             }.padding(.bottom, 10).driveRule()
+            HStack {
+                Text("Time")
+                Spacer()
+                if draft.dueHasTime {
+                    DatePicker("Time", selection: dueTime, displayedComponents: .hourAndMinute).labelsHidden()
+                    HudIconButton(.close, small: true, help: "Remove time") { draft.moveDue(to: draft.dueDate, keepsTime: false) }
+                } else {
+                    HudButton("Add time", size: .small, action: addTime)
+                }
+            }.padding(.bottom, 10).driveRule()
+            if !creating, !draft.isArchived {
+                HStack {
+                    Text("Status")
+                    Spacer()
+                    Picker("Status", selection: Binding(get: { draft.status }, set: { draft.setStatus($0) })) {
+                        ForEach(TaskStatus.allCases) { Text($0.title).tag($0) }
+                    }.labelsHidden().frame(width: 150, alignment: .trailing)
+                }.padding(.bottom, 10).driveRule()
+                if draft.status == .blocked { reasonField }
+            }
             HStack {
                 Text("Repeat")
                 Spacer()
@@ -107,7 +135,31 @@ struct TaskEditCard: View {
                 .focused($focused).hudField(height: 40, isFocused: focused)
             VStack(alignment: .leading, spacing: 10) {
                 choices("When", dates.map(\.title), chosen: chosenDate) { index in
-                    if let date = dates[index].date { draft.setDue(date(), hasTime: false) }
+                    if let date = dates[index].date {
+                        picksDate = false
+                        draft.moveDue(to: date())
+                    } else {
+                        picksDate = true
+                        if draft.dueDate == nil { setDay(0) }
+                    }
+                }
+                if draft.dueDate != nil {
+                    // Fields, not the compact pickers: those open a popover over the notch.
+                    HStack(spacing: 0) {
+                        Text("Time").hud(.label, Hud.Ink.ink2).frame(width: 58, alignment: .leading)
+                        if showsDateField {
+                            DatePicker("Date", selection: dueDay, displayedComponents: .date).labelsHidden().datePickerStyle(.stepperField)
+                                .padding(.leading, 10).padding(.trailing, 4)
+                        }
+                        if draft.dueHasTime {
+                            DatePicker("Time", selection: dueTime, displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.stepperField)
+                                .padding(.leading, showsDateField ? 0 : 10)
+                            HudIconButton(.close, small: true, help: "Remove time") { draft.moveDue(to: draft.dueDate, keepsTime: false) }
+                        } else {
+                            Button("Add time", action: addTime).buttonStyle(HudPillStyle(isOn: false))
+                        }
+                    }
+                    .frame(minHeight: 26)
                 }
                 choices("Repeat", rules.map { $0?.displayText ?? String(localized: "Never") },
                         chosen: rules.firstIndex(of: draft.recurrence)) { index in
@@ -116,6 +168,12 @@ struct TaskEditCard: View {
                 }
                 choices("Priority", TaskPriority.allCases.map(\.shortText), chosen: TaskPriority.allCases.firstIndex(of: draft.priority)) {
                     draft.priority = TaskPriority.allCases[$0]
+                }
+                if !creating, !draft.isArchived {
+                    choices("Status", TaskStatus.allCases.map(\.title), chosen: TaskStatus.allCases.firstIndex(of: draft.status)) {
+                        draft.setStatus(TaskStatus.allCases[$0])
+                    }
+                    if draft.status == .blocked { reasonField.padding(.leading, 58) }
                 }
             }
             TextField("Note", text: Binding(get: { draft.notes ?? "" }, set: { draft.notes = $0 }), axis: .vertical)
@@ -163,27 +221,26 @@ struct TaskEditCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// The days on offer; a date that is none of them stands first, already chosen.
+    /// The days on offer; the last one, "Pick a date", stands for every other day.
     private var dates: [(title: String, date: (() -> Date?)?)] {
         let calendar = Calendar.current
         func day(_ offset: Int) -> Date? { calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) }
-        var all: [(title: String, date: (() -> Date?)?)] = [
+        return [
             (String(localized: "No date"), { nil }),
             (String(localized: "Today"), { day(0) }),
             (String(localized: "Tomorrow"), { day(1) }),
             (String(localized: "Friday"), { calendar.nextDate(after: now, matching: DateComponents(hour: 0, weekday: 6), matchingPolicy: .nextTime) }),
             (String(localized: "Weekend"), { calendar.nextWeekend(startingAfter: now)?.start }),
-            (String(localized: "Next week"), { day(7) })
+            (String(localized: "Next week"), { day(7) }),
+            (String(localized: "Pick a date"), nil)
         ]
-        if offered(in: all) == nil { all.insert((TaskDueFormatter.label(for: draft, now: now) ?? "", nil), at: 0) }
-        return all
     }
 
-    private var chosenDate: Int? { offered(in: dates) ?? 0 }
+    private var showsDateField: Bool { picksDate || offered(in: dates) == nil }
+    private var chosenDate: Int? { picksDate ? dates.count - 1 : offered(in: dates) ?? dates.count - 1 }
 
     private func offered(in days: [(title: String, date: (() -> Date?)?)]) -> Int? {
         guard let due = draft.dueDate else { return days.firstIndex { $0.date != nil && $0.date?() == nil } }
-        guard !draft.dueHasTime else { return nil }
         return days.firstIndex { day in day.date?().map { Calendar.current.isDate($0, inSameDayAs: due) } ?? false }
     }
 
@@ -192,12 +249,32 @@ struct TaskEditCard: View {
         return common.contains(draft.recurrence) ? common : [draft.recurrence] + common
     }
 
+    private var reasonField: some View {
+        TextField("Waiting on…", text: $reason).textFieldStyle(.plain).hud(.label).hudField()
+    }
+
     // MARK: Changes
 
     private var canSave: Bool { TaskItem.normalizedTitle(draft.title) != nil }
 
     private func setDay(_ offset: Int) {
-        draft.setDue(Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: now)), hasTime: false)
+        draft.moveDue(to: Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: now)))
+    }
+
+    private var dueDay: Binding<Date> {
+        Binding(get: { draft.dueDate ?? now }, set: { draft.moveDue(to: $0) })
+    }
+
+    private var dueTime: Binding<Date> {
+        Binding(get: { draft.dueDate ?? now }, set: { draft.setDue($0, hasTime: true) })
+    }
+
+    /// The next full hour today; nine in the morning on any other day.
+    private func addTime() {
+        let calendar = Calendar.current
+        let day = draft.dueDate ?? now
+        let hour = calendar.isDate(day, inSameDayAs: now) ? min(23, calendar.component(.hour, from: now) + 1) : 9
+        draft.setDue(calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), hasTime: true)
     }
 
     private func save(archive: Bool) {
@@ -208,10 +285,16 @@ struct TaskEditCard: View {
         current.setDue(draft.dueDate, hasTime: draft.dueHasTime)
         current.priority = draft.priority
         current.recurrence = draft.recurrence
+        // Finishing goes the same way as the circle, so a repeating task moves on.
+        let finishes = !creating && draft.isCompleted && !task.isCompleted
+        if draft.isCompleted == task.isCompleted || !draft.isCompleted {
+            current.setStatus(draft.status)
+            current.setBlockedReason(reason)
+        }
         if archive {
             if task.isArchived { actions.tasks.restore(current) } else { actions.tasks.archive(current) }
         } else {
-            actions.tasks.save(current)
+            if finishes { actions.tasks.setStatus(current, .completed) } else { actions.tasks.save(current) }
         }
         onClose()
     }

@@ -13,6 +13,22 @@ final class CrenelTaskTests: XCTestCase {
 
     // MARK: Presentation
 
+    func testMovingTheDayKeepsTheTimeUntilItIsRemoved() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let due = calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 14, minute: 30))!
+        let monday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 28))!
+        var task = TaskItem(title: "Send the plan", dueDate: due, dueHasTime: true)
+        task.moveDue(to: monday, calendar: calendar)
+        XCTAssertEqual(task.dueDate, calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: 14, minute: 30)))
+        XCTAssertTrue(task.dueHasTime)
+        task.moveDue(to: task.dueDate, keepsTime: false, calendar: calendar)
+        XCTAssertEqual(task.dueDate, monday)
+        XCTAssertFalse(task.dueHasTime)
+        task.moveDue(to: nil)
+        XCTAssertNil(task.dueDate)
+    }
+
     func testSectionsFollowStateAndDueDate() {
         let startOfToday = calendar.startOfDay(for: now)
         let overdue = TaskItem(title: "Dün", dueDate: startOfToday.addingTimeInterval(-86_400))

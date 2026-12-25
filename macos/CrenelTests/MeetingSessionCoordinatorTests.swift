@@ -347,15 +347,13 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
             )
         )
 
-        await monitor.emit([
-            process(
-                objectID: 10,
-                processID: 42,
-                bundleIdentifier: "us.zoom.xos",
-                input: false,
-                output: false
-            )
-        ])
+        let quiet = process(objectID: 10, processID: 42, bundleIdentifier: "us.zoom.xos", input: false, output: false)
+        for _ in 1..<MeetingSessionCoordinator.quietPollsBeforeEnd {
+            await monitor.emit([quiet])
+            let waiting = await recorder.lastSnapshot()
+            XCTAssertEqual(waiting?.session.state, .recording)
+        }
+        await monitor.emit([quiet])
 
         let snapshot = await recorder.lastSnapshot()
         XCTAssertEqual(snapshot?.session.state, .endSuspected)
@@ -398,7 +396,7 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
         await monitor.emit([activeZoomProcess()])
         let firstSessionID = (await recorder.lastSnapshot())?.session.id
         await coordinator.recordingStarted()
-        await monitor.emit([])
+        for _ in 0..<MeetingSessionCoordinator.quietPollsBeforeEnd { await monitor.emit([]) }
         await coordinator.recordingStopped()
         let ended = await recorder.lastSnapshot()
         XCTAssertEqual(ended?.session.state, .ended)
@@ -459,10 +457,143 @@ final class MeetingSessionCoordinatorTests: XCTestCase {
         await coordinator.updateCalendarMeeting(future, at: now)
         await coordinator.recordingStarted()
         await monitor.emit([process(objectID: 20, processID: 84, bundleIdentifier: "com.google.Chrome",
-                                    input: false, output: false)])
+                                    input: true, output: true)])
+        for _ in 0..<MeetingSessionCoordinator.quietPollsBeforeEnd {
+            await monitor.emit([process(objectID: 20, processID: 84, bundleIdentifier: "com.google.Chrome",
+                                        input: false, output: false)])
+        }
         await coordinator.updateCalendarMeeting(nil)
         let latest = await recorder.lastSnapshot()
         XCTAssertEqual(latest?.session.state, .endSuspected)
+        await coordinator.stop()
+    }
+
+    // MARK: - Moments that look like the end of a Meet call
+
+    /// Chrome's own process never carries the sound; its helper does.
+    private func chrome(sound: Bool) -> [AudioProcessSnapshot] {
+        [process(objectID: 20, processID: 84, bundleIdentifier: "com.google.Chrome", input: false, output: false),
+         process(objectID: 21, processID: 90, bundleIdentifier: "com.google.Chrome.helper", input: sound, output: sound)]
+    }
+
+    private func meet(visible: Bool) -> MeetingClientSnapshot {
+        client(clientID: .googleMeetChrome, processID: 84, meetingWindowPresent: visible,
+               callControlsPresent: visible, microphoneState: visible ? .open : .unknown)
+    }
+
+    func testMeetRecordingWithoutAccessibilityIsNeverAskedToStopDuringTheCall() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let coordinator = makeCoordinator(monitor: monitor)
+        await coordinator.start { await recorder.append($0) }
+        await coordinator.recordJoinAction(meeting: nil, url: URL(string: "https://meet.google.com/abc-defg-hij")!)
+        await monitor.emit(chrome(sound: true))
+        await coordinator.recordingStarted()
+        for _ in 0..<20 {
+            await monitor.emit(chrome(sound: true))
+            let latest = await recorder.lastSnapshot()
+            XCTAssertEqual(latest?.session.state, .recording)
+        }
+        for _ in 0..<MeetingSessionCoordinator.quietPollsBeforeEnd { await monitor.emit(chrome(sound: false)) }
+        let ended = await recorder.lastSnapshot()
+        XCTAssertEqual(ended?.session.state, .endSuspected, "the call's silence is still noticed")
+        await coordinator.stop()
+    }
+
+    func testUnreadableMeetTabOrAnotherTabKeepsRecording() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let adapter = MutableMeetingClientAdapter()
+        adapter.setSnapshot(meet(visible: true))
+        let coordinator = makeCoordinator(monitor: monitor, adapter: adapter)
+        await coordinator.start { await recorder.append($0) }
+        await monitor.emit(chrome(sound: true))
+        await coordinator.recordingStarted()
+        // Another tab for a while: the sound goes on.
+        adapter.setSnapshot(meet(visible: false))
+        for _ in 0..<20 {
+            await monitor.emit(chrome(sound: true))
+            let latest = await recorder.lastSnapshot()
+            XCTAssertEqual(latest?.session.state, .recording)
+        }
+        // One unreadable, silent moment.
+        await monitor.emit(chrome(sound: false))
+        let moment = await recorder.lastSnapshot()
+        XCTAssertEqual(moment?.session.state, .recording)
+        await coordinator.stop()
+    }
+
+    func testRecordingWithoutACallIsNotAskedToStop() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let coordinator = makeCoordinator(monitor: monitor)
+        await coordinator.start { await recorder.append($0) }
+        await coordinator.recordJoinAction(meeting: nil, url: URL(string: "https://meet.google.com/abc-defg-hij")!)
+        await coordinator.recordingStarted()
+        for _ in 0..<20 { await monitor.emit(chrome(sound: false)) }
+        for _ in 0..<5 { await monitor.emit([]) }
+        let latest = await recorder.lastSnapshot()
+        XCTAssertEqual(latest?.session.state, .recording)
+        await coordinator.stop()
+    }
+
+    func testStoppingDuringACallDoesNotOfferTheSameCallAgain() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let adapter = MutableMeetingClientAdapter()
+        adapter.setSnapshot(meet(visible: true))
+        let coordinator = makeCoordinator(monitor: monitor, adapter: adapter)
+        await coordinator.start { await recorder.append($0) }
+        await monitor.emit(chrome(sound: true))
+        var policy = MeetingSessionLifecyclePolicy()
+        func evaluate(recording: Bool) async -> MeetingSessionLifecycleDecision {
+            guard let session = await recorder.lastSnapshot()?.session else { return .none }
+            return policy.evaluate(session, isRecording: recording, canOfferRecording: !recording)
+        }
+        await coordinator.recordingStarted()
+        _ = await evaluate(recording: true)
+        await coordinator.recordingStopped()
+        _ = await evaluate(recording: false)
+        // Another tab, then back to the same call.
+        for visible in [true, false, false, false, false, false, false, true] {
+            adapter.setSnapshot(meet(visible: visible))
+            await monitor.emit(chrome(sound: true))
+            let decision = await evaluate(recording: false)
+            XCTAssertEqual(decision, .none)
+        }
+        // The call is left; the next one is offered.
+        adapter.setSnapshot(meet(visible: false))
+        for _ in 0..<MeetingSessionCoordinator.quietPollsBeforeEnd { await monitor.emit(chrome(sound: false)) }
+        adapter.setSnapshot(meet(visible: true))
+        await monitor.emit(chrome(sound: true))
+        guard case .present(.recordingOffer) = await evaluate(recording: false) else {
+            return XCTFail("the next call must be offered")
+        }
+        await coordinator.stop()
+    }
+
+    func testNextCallIsOfferedAfterADeclinedOne() async {
+        let monitor = StubAudioProcessMonitor()
+        let recorder = MeetingSessionDetectionRecorder()
+        let adapter = MutableMeetingClientAdapter()
+        adapter.setSnapshot(meet(visible: true))
+        let coordinator = makeCoordinator(monitor: monitor, adapter: adapter)
+        await coordinator.start { await recorder.append($0) }
+        await monitor.emit(chrome(sound: true))
+        let declined = await recorder.lastSnapshot()
+        adapter.setSnapshot(meet(visible: false))
+        await monitor.emit(chrome(sound: false))
+        adapter.setSnapshot(meet(visible: true))
+        await monitor.emit(chrome(sound: true))
+        let same = await recorder.lastSnapshot()
+        XCTAssertEqual(same?.session.id, declined?.session.id)
+        adapter.setSnapshot(meet(visible: false))
+        for _ in 0..<MeetingSessionCoordinator.quietPollsBeforeEnd { await monitor.emit(chrome(sound: false)) }
+        adapter.setSnapshot(meet(visible: true))
+        await monitor.emit(chrome(sound: true))
+        let next = await recorder.lastSnapshot()
+        XCTAssertEqual(next?.session.state, .ready)
+        XCTAssertNotEqual(next?.session.id, declined?.session.id)
         await coordinator.stop()
     }
 

@@ -223,18 +223,21 @@ struct RecordingRow: View {
         let showsPlay = (isHovered || isPlaying) && audio != nil
         Button(action: onOpen) {
             HStack(spacing: Hud.Layout.rowPad) {
-                HudIcon(meeting.processingStatus == .failed ? .warning : .people, size: 16)
+                HudIcon(.people, size: 16)
                     .foregroundStyle(Hud.Ink.ink3)
                 Text(meeting.title).hud(.body).lineLimit(1)
                 Spacer(minLength: 0)
                 switch attention {
                 case .processing:
                     NotchWord(.busy, String(localized: "Processing"))
-                case .failed:
-                    Text("Couldn’t be transcribed").hud(.meta, Hud.Ink.signal)
+                case .none:
+                    Text(verbatim: RecordingsFormat.when(meeting, now: now)).hud(.meta).monospacedDigit()
                 default:
-                    Text(attention.word ?? DesktopFormat.dayGroup(meeting.startedAt, now: now))
-                        .hud(.meta, attention.word == nil ? Hud.Ink.ink3 : Hud.Ink.signal)
+                    HStack(spacing: 7) {
+                        attention.shape
+                        Text(attention == .failed ? String(localized: "Couldn’t be transcribed") : attention.word ?? "")
+                            .hud(.meta, Hud.Ink.ink2)
+                    }
                 }
                 HudIcon(.chevronRight, size: 12).foregroundStyle(Hud.Ink.ink3)
                     .opacity(showsPlay ? 0 : 1)

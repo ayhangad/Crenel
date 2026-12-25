@@ -118,8 +118,7 @@ enum NotchAgendaFormatter {
     }
 
     static func clockText(_ date: Date, calendar: Calendar) -> String {
-        let components = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", components.hour ?? 0, components.minute ?? 0)
+        ClockText.string(date, calendar: calendar)
     }
 }
 
@@ -129,13 +128,28 @@ enum CalendarAppLink {
     private static let identifierCharacters = CharacterSet.alphanumerics
         .union(CharacterSet(charactersIn: "-:._~"))
 
+    /// An event from a Google account opens in Google Calendar, everything else in Apple's.
     static func url(for item: Meeting) -> URL? {
+        if let webURL = item.webURL { return webURL }
         guard let identifier = item.eventIdentifier,
               let encoded = identifier.addingPercentEncoding(withAllowedCharacters: Self.identifierCharacters)
         else {
             return URL(string: "ical://")
         }
         return URL(string: "ical://ekevent/\(encoded)?method=show&options=more")
+    }
+}
+
+/// Google Calendar on the web, at the day of an event. The event's own page needs an
+/// identifier EventKit doesn't give.
+enum GoogleCalendarLink {
+    static func url(day: Date, account: String?, calendar: Calendar = Calendar(identifier: .gregorian)) -> URL? {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        var link = URLComponents(string: "https://calendar.google.com/calendar/r/day/\(year)/\(month)/\(day)")
+        // Several accounts can be signed in in the browser.
+        if let account, account.contains("@") { link?.queryItems = [URLQueryItem(name: "authuser", value: account)] }
+        return link?.url
     }
 }
 

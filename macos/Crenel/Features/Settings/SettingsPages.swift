@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The pages SettingsView owns the state of: General, Calendar, Recording, Data, and the
-// Voice (ElevenLabs / Deepgram) group of the AI page.
+// transcription groups of the Recording page.
 
 extension SettingsView {
     // MARK: General (`s-general`)
@@ -97,8 +97,8 @@ extension SettingsView {
                         .disabled(!isCalendarEnabled)
                         .accessibilityLabel("Open accounts")
                 }
-                if calendarIsConnected, let snapshot = appState.calendarIntegrationSnapshot, !snapshot.hasGoogleAccount {
-                    SettingsNote("Google Calendar missing · add it in Internet Accounts", status: .warn)
+                if calendarIsConnected, let snapshot = appState.calendarIntegrationSnapshot, !snapshot.hasNetworkAccount {
+                    SettingsNote("If you use Google, Notion or Outlook, add that account to see its meetings.")
                 }
                 SettingsMessage(message: calendarMessage, failed: true)
             }
@@ -120,7 +120,7 @@ extension SettingsView {
                     }
                     if selectedCalendarIDs != nil {
                         ForEach(calendars) { calendar in
-                            SettingsRow(title: calendar.title) {
+                            SettingsRow(title: calendar.title, detail: calendar.account.map { Text(verbatim: $0) }) {
                                 SettingsToggle(calendar.title, isOn: Binding(
                                     get: { selectedCalendarIDs?.contains(calendar.id) ?? true },
                                     set: { selected in
@@ -154,7 +154,7 @@ extension SettingsView {
 
     private var accountsDetail: String {
         let sources = (appState.calendarIntegrationSnapshot?.sources ?? [])
-            .map { "\($0.kind.title) (\($0.calendarCount))" }
+            .map { "\($0.title) (\($0.calendarCount))" }
             .joined(separator: " · ")
         guard calendarIsConnected, !sources.isEmpty else { return "From Internet Accounts" }
         return "\(sources), from Internet Accounts"
@@ -194,7 +194,7 @@ extension SettingsView {
     // MARK: Recording (`s-recording`, `s-recording-denied`)
 
     @ViewBuilder var recordingPage: some View {
-        SettingsPageHeader(glyph: .mic, title: "Recording", sentence: "Audio sources, permissions and privacy.") {
+        SettingsPageHeader(glyph: .mic, title: "Recording", sentence: "Your microphone, the transcript and what is kept.") {
             recordingReadout
         }
 
@@ -219,40 +219,23 @@ extension SettingsView {
                 SettingsMessage(message: microphoneSettingsMessage, failed: microphoneSettingsFailed)
             }
 
-            SettingsGroup("Permissions") {
-                SettingsPermissionRow(
-                    source: .microphone,
-                    title: "Microphone",
-                    detail: "Your voice",
-                    status: appState.audioCapturePermissions.microphone,
-                    onRequestAccess: onRequestMicrophoneAccess,
-                    onOpenSystemSettings: onOpenSystemSettings
-                )
-                SettingsPermissionRow(
-                    source: .systemAudio,
-                    title: "System audio",
-                    detail: "Meet includes all sound playing on your Mac",
-                    status: appState.audioCapturePermissions.systemAudio,
-                    onRequestAccess: onRequestSystemAudioAccess,
-                    onOpenSystemSettings: onOpenSystemSettings,
-                    onRelaunchApplication: onRelaunchApplication
-                )
-                SettingsRow(glyph: .accessibility, title: "Mute tracking",
-                            detail: appState.accessibilityPermissionGranted
-                                ? Text("Reads mute in Zoom and Meet") : Text("Needs Accessibility")) {
-                    if appState.accessibilityPermissionGranted {
-                        HudStatusWord(.ok, "Allowed")
-                    } else {
-                        HudStatusWord(.off(), "Off")
-                        HudIconButton(.link, framed: true, small: true, help: "Open Accessibility settings",
-                                      action: onOpenAccessibilitySettings)
-                        HudButton("Allow", size: .small, action: onRequestAccessibilityAccess)
-                            .accessibilityLabel("Allow Accessibility")
+            if !missingRecordingAccess.isEmpty {
+                SettingsGroup("Permissions") {
+                    SettingsRow(glyph: .shield, title: "Missing", detail: Text(verbatim: missingRecordingAccess.formatted(.list(type: .and)))) {
+                        HudButton("Open permissions", size: .small) { category = .general }
                     }
                 }
             }
 
             SettingsGroup("While recording") {
+                SettingsRow(glyph: .accessibility, title: "Mute tracking",
+                            detail: Text("Muting in Zoom or Meet also mutes the recording. ⌥⌘M always does")) {
+                    if appState.accessibilityPermissionGranted {
+                        HudStatusWord(.ok, "On")
+                    } else {
+                        HudStatusWord(.off(), "Needs Accessibility")
+                    }
+                }
                 SettingsRow(glyph: .transcript, title: "Live transcript",
                             detail: Text("Words as they are spoken, written on this Mac")) {
                     SettingsToggle("Live transcript", isOn: crenel.binding(\.liveTranscript, actions: crenelSettings))
@@ -264,16 +247,8 @@ extension SettingsView {
                 }
             }
 
-            SettingsGroup("Diagnostics") {
-                SettingsRow(title: "Report a problem", detail: Text("No meeting content or raw logs")) {
-                    IssueReportButton()
-                }
-            }
-
-            SettingsGroup("Privacy guard") {
-                SettingsRow(title: "Automatic mute", detail: Text("May lag or be unavailable")) { SettingsValue("When controls are readable") }
-                SettingsRow(title: "Mute in Crenel") { SettingsValue("Notch or ⌥⌘M") }
-            }
+            voiceGroup
+            localVoiceGroup
 
             SettingsGroup("After the meeting") {
                 SettingsRow(glyph: .trash, title: "Delete audio after transcript",
@@ -286,18 +261,18 @@ extension SettingsView {
                         }
                     ))
                 }
-                SettingsRow(glyph: .screenshot, title: "Screenshots",
-                            detail: Text("The camera in the notch while recording")) {
-                    if screenRecordingGranted {
-                        HudStatusWord(.ok, "Allowed")
-                    } else {
-                        HudStatusWord(.off(), "Asks on first use")
-                        HudButton("Allow", size: .small) { appActions.permissions.request(.screenRecording) }
-                        .accessibilityLabel("Allow Screen Recording")
-                    }
-                }
             }
         }
+    }
+
+    /// What General › Permissions still has to give before a call is recorded in full.
+    private var missingRecordingAccess: [String] {
+        let audio = appState.audioCapturePermissions
+        return [
+            audio.microphone == .authorized ? nil : String(localized: "Microphone"),
+            audio.systemAudio == .authorized ? nil : String(localized: "System audio"),
+            appState.accessibilityPermissionGranted ? nil : String(localized: "Accessibility")
+        ].compactMap { $0 }
     }
 
     @ViewBuilder private var recordingReadout: some View {
@@ -423,14 +398,14 @@ extension SettingsView {
         return "Crenel \(version)"
     }
 
-    // MARK: Voice (AI page)
+    // MARK: Transcription (Recording page)
 
-    /// Settings › AI › Voice: who transcribes meetings, and that provider's key.
+    /// Settings › Recording › Transcription: who transcribes meetings, and that provider's key.
     @ViewBuilder var voiceGroup: some View {
         let engine = crenel.preferences.meetingProcessing.transcription
         let cloud = SettingsVoiceProvider(engine)
         let hasKey = cloud.map(hasStoredKey) ?? false
-        SettingsGroup("Voice") {
+        SettingsGroup("Transcription") {
             SettingsRow(glyph: .waveform, title: "Provider", detail: voiceDetail(engine)) {
                 if cloud != nil, !isLoadingTranscriptionSettings {
                     if hasKey { HudStatusWord(.ok, "Connected") } else { HudStatusWord(.warn, "Needs a key") }
@@ -447,7 +422,7 @@ extension SettingsView {
                     options: SettingsVoiceProvider.allCases.map { ($0, $0.title) },
                     disabled: Set(SettingsVoiceProvider.allCases.filter { $0.engine == nil })
                 )
-                .accessibilityLabel("Voice provider")
+                .accessibilityLabel("Transcription provider")
             }
             if let cloud, let keysURL = cloud.keysURL {
                 SettingsFieldRow {
@@ -497,7 +472,7 @@ extension SettingsView {
         }
     }
 
-    /// Settings › AI › On this Mac: always there, so it is clear that no service is needed.
+    /// Settings › Recording › On this Mac: always there, so it is clear that no service is needed.
     /// Nothing here downloads until its button is pressed.
     @ViewBuilder var localVoiceGroup: some View {
         let engine = crenel.preferences.meetingProcessing.transcription
@@ -508,7 +483,7 @@ extension SettingsView {
             SpeechModelRow { engineUse(.whisper, chosen: engine) }
             LocalModelRow(model: .speakers, glyph: .people, title: "Speaker names",
                           offer: "Optional 33 MB download · tells the voices on a call apart",
-                          ready: "Tells the voices on a call apart") { HudStatusWord(.ok, "Ready") }
+                          ready: "Tells the voices on a call apart") { HudStatusWord(.ok, "Downloaded") }
         }
     }
 
@@ -540,7 +515,7 @@ extension SettingsView {
     private func voiceDetail(_ engine: MeetingTranscriptionEngine) -> Text {
         switch engine {
         case .elevenLabs: Text("Meeting transcripts with speaker names · billed to you")
-        case .deepgram: Text("Nova-3 transcripts with speaker names · billed to you")
+        case .deepgram: Text("Meeting transcripts with speaker names · billed to you")
         case .onDevice: Text("Free, audio stays on this Mac")
         case .whisper: Text("Free, audio stays on this Mac")
         }
@@ -692,7 +667,7 @@ struct LocalModelRow<Ready: View>: View {
     }
 }
 
-/// The voice providers offered on the AI page. OpenAI is announced, not built.
+/// The transcription providers offered on the Recording page. OpenAI is announced, not built.
 enum SettingsVoiceProvider: CaseIterable, Hashable {
     case onDevice, whisper, elevenLabs, deepgram, openAI
 
@@ -743,63 +718,6 @@ enum SettingsVoiceProvider: CaseIterable, Hashable {
         case .onDevice: .onDevice
         case .whisper: .whisper
         case .openAI: nil
-        }
-    }
-}
-
-// MARK: - Permission row
-
-/// Microphone and system audio: the state as a lamp or an octagon, then the way to
-/// change it at the trailing edge.
-struct SettingsPermissionRow: View {
-    let source: AudioSourceKind
-    let title: LocalizedStringKey
-    let detail: LocalizedStringKey
-    let status: AudioCapturePermissionStatus
-    let onRequestAccess: () -> Void
-    let onOpenSystemSettings: (AudioSourceKind) -> Void
-    var onRelaunchApplication: () -> Void = {}
-
-    var body: some View {
-        SettingsRow(glyph: source == .microphone ? .mic : .speaker, title: title, detail: Text(detail)) {
-            switch status {
-            case .authorized:
-                HudStatusWord(.ok, "Allowed")
-            case .notDetermined:
-                HudStatusWord(.off(), "Off")
-                HudButton("Allow", size: .small, action: onRequestAccess)
-            case .verificationRequired:
-                HudStatusWord(.warn, "Needs checking")
-                HudButton("Allow", size: .small, action: onRequestAccess)
-            case .denied, .restricted:
-                HudStatusWord(.off(blocking: true), status == .denied ? "Denied" : "Restricted")
-                if source == .systemAudio {
-                    Menu {
-                        Button("Ask again", action: onRequestAccess)
-                        Button("Relaunch app", action: onRelaunchApplication)
-                    } label: {
-                        HudIcon(.more, size: 14)
-                    }
-                    .menuStyle(.button)
-                    .menuIndicator(.hidden)
-                    .buttonStyle(HudButtonStyle(kind: .iconFramed, size: .small))
-                    .fixedSize()
-                    .help("More")
-                    .accessibilityLabel("System audio options")
-                }
-                HudButton("Open", glyph: .link, size: .small) { onOpenSystemSettings(source) }
-            }
-        }
-        .accessibilityValue(statusTitle)
-    }
-
-    private var statusTitle: LocalizedStringKey {
-        switch status {
-        case .authorized: "Allowed"
-        case .verificationRequired: "System audio permission needs checking"
-        case .notDetermined: "Waiting for permission"
-        case .denied: "Permission denied"
-        case .restricted: "Restricted by the system"
         }
     }
 }

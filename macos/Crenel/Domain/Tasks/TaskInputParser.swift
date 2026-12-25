@@ -502,7 +502,7 @@ private enum Labels {
             let sameYear = parts.year == calendar.component(.year, from: now)
             text = format(date, sameYear ? "d MMM" : "d MMM yyyy", calendar: calendar)
         }
-        if hasTime { text += String(format: " %02d:%02d", parts.hour ?? 0, parts.minute ?? 0) }
+        if hasTime { text += " " + NotchAgendaFormatter.clockText(date, calendar: calendar) }
         return text
     }
 

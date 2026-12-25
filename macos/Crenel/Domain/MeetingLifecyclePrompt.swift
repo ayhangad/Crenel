@@ -21,6 +21,15 @@ enum MeetingSessionLifecycleDecision: Equatable, Sendable {
     case dismiss
 }
 
+/// Clicks on Stop right after the recording appeared were meant for Record.
+enum RecordingStopGuard {
+    static let grace: Duration = .seconds(1)
+
+    static func accepts(shownAt: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Bool {
+        shownAt.map { now - $0 >= grace } ?? true
+    }
+}
+
 struct MeetingSessionLifecyclePolicy: Sendable {
     static let autoStopCountdown: TimeInterval = 5
 
@@ -36,6 +45,8 @@ struct MeetingSessionLifecyclePolicy: Sendable {
         now: Date = Date()
     ) -> MeetingSessionLifecycleDecision {
         guard isRecording else {
+            // "Keep recording" was about the recording that has now stopped.
+            suppressedEndSessionIDs.removeAll()
             if session.state == .ready, session.confidence == .confirmed {
                 if case .recordingOffer(let sessionID, _)? = activePrompt,
                    sessionID == session.id {
@@ -59,6 +70,8 @@ struct MeetingSessionLifecyclePolicy: Sendable {
         if case .recordingOffer = activePrompt {
             activePrompt = nil
         }
+        // Stopping during a call is a choice; the same call isn't offered again.
+        lastOfferedSessionID = session.id
 
         guard !suppressedEndSessionIDs.contains(session.id) else {
             guard activePrompt != nil else { return .none }

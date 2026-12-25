@@ -22,17 +22,15 @@ Notch ve masaüstü uygulaması birbirinin yardımcısı değildir. İkisi de te
 
 ## 3. Notch'ta ilk kurulum
 
-Bugünkü ayrı onboarding penceresi (`OnboardingView`, NSWindow) kalkar. Kurulum notch'un kendisinde akar.
+Kurulum notch'un kendisinde akar, ayrı pencere yoktur.
 
-1. Karşılamada Takvim izni istenir. İzin verilince bugünün etkinlikleri aynı adımda görünür.
-2. Transkripsiyon seçimi
-   - Apple yerel: kurulum yok. Türkçe toplantıda zayıf olduğu yazılır.
-   - Whisper yerel: yaklaşık 1,5 GB, Türkçe dahil. İndirme notch'ta görünür, kullanıcı beklemeden diğer adımlara geçer.
-   - Deepgram ya da ElevenLabs anahtarı.
-3. AI seçimi: Apple yerel, OpenAI ya da Anthropic anahtarı, Claude Code ya da Codex.
-4. Notların yazılacağı klasör (isteğe bağlı, varsayılan uygulama klasörü).
-5. Dikte: Mikrofon, Giriş izleme ve Erişilebilirlik bu adımda istenir. Ardından deneme: fn'ye basılır, bir cümle söylenir, metin canlı yazılır.
-6. Bitiş: notch kapalı haline döner.
+1. Karşılama: açılış animasyonu, ardından uygulamayı anlatan beş sahne. İzin istenmez.
+2. Takvim: kullanıcı kullandığı takvimi seçer (Google, Notion, Outlook, Apple). İzin o anda istenir. Hesap Mac'te yoksa İnternet Hesapları açılır ve hesap gelince akış devam eder.
+3. Ses: mikrofon ve sistem sesi için iki anahtar.
+4. Dikte: tuşa basılı tutulur, konuşulur, metin sahnede canlı yazılır.
+5. Bitiş: notch kapalı haline döner.
+
+Atlanan adımlar Today'de tek satırda bekler. Transkripsiyon, AI ve not klasörü seçimi kurulumda yoktur, masaüstü Ayarlar'dadır.
 
 ### İzinler: kurulumda yalnız temel olanlar
 
@@ -40,10 +38,11 @@ macOS izinleri tek pencerede toplayamaz. Her izin ayrı sorulur. Takvim, Hatırl
 
 | İzin | Ne zaman sorulur |
 |---|---|
-| Takvim | Kurulum, adım 1 (karşılama) |
-| Mikrofon, Giriş izleme, Erişilebilirlik | Kurulum, adım 5 (dikte) |
+| Takvim | Kurulum, adım 2 (takvim seçilince) |
+| Mikrofon | Kurulum, adım 3 (ses). Atlandıysa dikte denemesinde ya da ilk kayıtta. |
+| Giriş izleme, Erişilebilirlik | Kurulum, adım 4 (dikte) |
 | Hatırlatıcılar | İlk görev eklenirken. Verilmezse görevler yerelde saklanır. |
-| Sistem sesi | Toplantı öncesi hazırlık seçilirse o sırada, aksi durumda ilk kayıtta. |
+| Sistem sesi | Kurulum, adım 3 (ses). Atlandıysa toplantı öncesi hazırlıkta ya da ilk kayıtta. |
 | Ekran kaydı | İlk ekran görüntüsünde |
 | Erişilebilirlik (dikte atlandıysa) | İlk toplantı kaydında. Zoom ve Meet'in mute durumunu okur. |
 
@@ -88,7 +87,7 @@ Sınırlar:
 
 Tasarımda yeri açılması gereken yeni yüzeyler:
 
-1. Yerel Whisper: kurulumda seçim, indirme, Ayarlar'da model durumu.
+1. Yerel Whisper: Ayarlar'da seçim, indirme ve model durumu.
 2. Cihazda konuşmacı ayrımı: konuşmacı isimleri takvim davetinden önerilir. Transkriptte konuşmacı adı düzenlenir.
 3. Canlı transkript: kayıt sırasında notch'ta son satırlar, masaüstünde tamamı.
 4. Not klasörü seçimi: `meeting.md` kullanıcının klasörüne okunur isimlerle yazılır.

@@ -18,6 +18,8 @@ enum TodayCalendarState: Equatable, Sendable {
     case reading
     /// Access granted, but there is no calendar on this Mac.
     case noCalendars
+    /// Only empty iCloud or local calendars: Google or Outlook was never added.
+    case needsAccount
     /// Events can be shown.
     case ready
 
@@ -36,7 +38,7 @@ enum TodayCalendarState: Equatable, Sendable {
                 self = .reading
                 return
             }
-            self = snapshot.readableCalendarCount == 0 ? .noCalendars : .ready
+            self = snapshot.readableCalendarCount == 0 ? .noCalendars : snapshot.needsAccount ? .needsAccount : .ready
         }
     }
 }
@@ -85,6 +87,8 @@ struct TodaySurface: View {
     var onDetails: ((Meeting) -> Void)?
     /// Asks for system audio before the call; nil when it is already allowed.
     var onPrepare: (() -> Void)?
+    /// What setup left for later.
+    var setup: TodaySetupLeft?
     /// A fixed clock, for renders and tests.
     var now: Date?
     /// Sweep the gauge once: only when the panel opens from closed.
@@ -106,6 +110,7 @@ struct TodaySurface: View {
         call: MeetingClientID? = nil,
         onDetails: ((Meeting) -> Void)? = nil,
         onPrepare: (() -> Void)? = nil,
+        setup: TodaySetupLeft? = nil,
         now: Date? = nil,
         ignite: Bool = false,
         previewHover: AnyHashable? = nil
@@ -121,6 +126,7 @@ struct TodaySurface: View {
         self.call = call
         self.onDetails = onDetails
         self.onPrepare = onPrepare
+        self.setup = setup
         self.now = now
         self.ignite = ignite
         self.previewHover = previewHover
@@ -146,7 +152,7 @@ struct TodaySurface: View {
         VStack(spacing: 0) {
             DriveAgenda(agenda: agenda, now: now, compact: true, state: state, fixes: fixes ?? .live,
                         connect: onRequestCalendarAccess, join: onOpenMeetingURL, record: onStartRecording,
-                        call: call, onDetails: onDetails, onPrepare: onPrepare, previewHover: previewHover)
+                        call: call, onDetails: onDetails, onPrepare: onPrepare, setup: setup, previewHover: previewHover)
         }.padding(.horizontal, 10).padding(.top, 4)
     }
 }
@@ -210,6 +216,7 @@ struct DriveAgenda: View {
     var call: MeetingClientID?
     var onDetails: ((Meeting) -> Void)?
     var onPrepare: (() -> Void)?
+    var setup: TodaySetupLeft?
     var previewHover: AnyHashable?
     @Environment(\.crenelActions) private var actions
     @State private var detail: Meeting?
@@ -217,6 +224,12 @@ struct DriveAgenda: View {
     /// Invitations still open; in the notch they get a row of their own.
     private var invites: [Meeting] { compact ? agenda.today.filter { $0.responseStatus == .pending } : [] }
     private var rest: [Meeting] { compact ? agenda.today.filter { $0.responseStatus != .pending } : agenda.today }
+
+    /// The empty day already offers its own way to the calendar.
+    private var setupParts: [SetupPart] {
+        guard let setup else { return [] }
+        return setup.parts.filter { $0 != .calendar || state == .ready }
+    }
 
     private func show(_ event: Meeting) {
         if let onDetails { onDetails(event) } else { detail = event }
@@ -250,6 +263,9 @@ struct DriveAgenda: View {
             if !rest.isEmpty { group("Later today", rest) }
             // Above the other days, so a long list never pushes Record out of the notch.
             if compact { controls.padding(.top, -9) }
+            if compact, !recording, !setupParts.isEmpty, let setup {
+                TodaySetupLine(parts: setupParts, resume: setup.resume, dismiss: setup.dismiss).padding(.top, -14)
+            }
             if !agenda.later.isEmpty { group("Upcoming", agenda.later) }
         }
         .popover(item: $detail) { event in
@@ -308,7 +324,7 @@ struct DriveAgenda: View {
                     } else if let url = event.meetingURL {
                         HudButton(compact ? "Join" : "Join meeting", glyph: .video, kind: .primary) { join(url) }
                             .hudShortcut("j", modifiers: .command)
-                        if let onPrepare {
+                        if let onPrepare, !setupParts.contains(.sound) {
                             HudButton("Prepare to record", action: onPrepare)
                                 .help("Allow system audio before the call starts")
                         }
@@ -324,7 +340,7 @@ struct DriveAgenda: View {
                 DriveDial(minutes: minutes, active: active, width: compact ? 166 : 240)
                     .padding(.vertical, compact ? -7 : -22)
             } else {
-                HudSegmentDigits(DesktopFormat.clock(active ? event.endDate : event.startDate), height: 34, color: Hud.Ink.signal)
+                HudSegmentDigits(ClockText.digits(active ? event.endDate : event.startDate), height: 34, color: Hud.Ink.signal)
             }
         }
     }
@@ -386,6 +402,50 @@ struct DriveAgenda: View {
                 }.buttonStyle(DriveRowStyle(selected: previewHover == AnyHashable(event.id))).driveRule(event.id != events.last?.id)
                     .modifier(EventActions(event: event, join: event.meetingURL.map { url in { join(url) } }, onStartRecording: recording ? nil : record))
             }
+        }
+    }
+}
+
+/// The parts of setup that are still open, and the two answers to them.
+struct TodaySetupLeft {
+    var parts: [SetupPart]
+    var resume: () -> Void = {}
+    var dismiss: () -> Void = {}
+}
+
+/// One line that goes back into setup; its icons say what is missing.
+struct TodaySetupLine: View {
+    let parts: [SetupPart]
+    let resume: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            NotchLine(nil, String(localized: "Finish setup"), size: .single, action: resume) {
+                HStack(spacing: 10) {
+                    ForEach(parts, id: \.self) { HudIcon(glyph($0), size: 16) }
+                    HudIcon(.chevronRight, size: 14)
+                }
+                .foregroundStyle(Hud.Ink.ink2)
+            }
+            .accessibilityValue(parts.map(name).joined(separator: ", "))
+            HudIconButton(.close, small: true, help: "Don’t show again", action: dismiss).padding(.trailing, -6)
+        }
+    }
+
+    private func glyph(_ part: SetupPart) -> HudGlyph {
+        switch part {
+        case .calendar: .calendar
+        case .sound: .speaker
+        case .dictation: .mic
+        }
+    }
+
+    private func name(_ part: SetupPart) -> String {
+        switch part {
+        case .calendar: String(localized: "Calendar")
+        case .sound: String(localized: "Call sound")
+        case .dictation: String(localized: "Dictation")
         }
     }
 }
@@ -584,11 +644,14 @@ private struct TodayBlankHero: View {
         .accessibilityElement(children: .contain)
     }
 
+    static let accountSentence = String(localized: "Crenel shows the calendars on this Mac. If you use Google, Notion or Outlook, add that account.")
+
     private var title: LocalizedStringKey {
         switch state {
         case .ready: "Nothing today"
         case .failed: "Couldn’t read the calendar"
         case .noCalendars: "No calendars on this Mac"
+        case .needsAccount: "No meetings found"
         case .off, .connect, .waiting, .accessOff, .reading: "Today"
         }
     }
@@ -600,6 +663,7 @@ private struct TodayBlankHero: View {
         case .waiting: String(localized: "macOS is asking for calendar access.")
         case .reading: String(localized: "Reading your calendar…")
         case .noCalendars: String(localized: "Add an account in Internet Accounts.")
+        case .needsAccount: Self.accountSentence
         case .failed(let last):
             last.map { String(localized: "Showing what was there at \(HudFormat.clock($0)).") }
                 ?? String(localized: "Your recordings aren’t affected.")
@@ -611,7 +675,7 @@ private struct TodayBlankHero: View {
         case .connect: ("Connect calendar", .calendar, onConnect)
         case .accessOff: ("Open calendar settings", .calendar, fixes.openPrivacySettings)
         case .off: ("Turn on calendar", .calendar, fixes.turnOn)
-        case .noCalendars: ("Open accounts", .link, fixes.openAccounts)
+        case .noCalendars, .needsAccount: ("Add account", .link, fixes.openAccounts)
         case .failed: ("Try again", .repeats, fixes.retry)
         case .ready, .waiting, .reading: nil
         }
@@ -665,6 +729,7 @@ private struct TodayEmptyState: View {
         case .failed: "Couldn’t refresh calendars"
         case .reading: "Reading calendars"
         case .noCalendars: "No calendars on this Mac"
+        case .needsAccount: "No meetings found"
         case .ready: "Nothing else today"
         }
     }
@@ -677,6 +742,8 @@ private struct TodayEmptyState: View {
             lastRefresh.map { "Showing what was there at \(HudFormat.clock($0))." }
         case .noCalendars:
             String(localized: "Add an account in Internet Accounts.")
+        case .needsAccount:
+            TodayBlankHero.accountSentence
         case .off, .reading, .ready:
             nil
         }
@@ -694,8 +761,8 @@ private struct TodayEmptyState: View {
             HudButton("Try again", size: .small, action: fixes.retry)
         case .off:
             HudButton("Turn on", size: .small, action: fixes.turnOn)
-        case .noCalendars:
-            HudButton("Accounts", glyph: .link, size: .small, action: fixes.openAccounts)
+        case .noCalendars, .needsAccount:
+            HudButton("Add account", glyph: .link, size: .small, action: fixes.openAccounts)
         case .reading:
             // Nothing to fix: the working shape sits where the fix would.
             HudBusy().padding(.trailing, 10)

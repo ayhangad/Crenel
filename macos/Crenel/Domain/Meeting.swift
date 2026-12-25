@@ -44,6 +44,8 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
     var attendees: [String]
     /// Who sent the invitation; nil when it was the current user or unknown.
     var organizer: String?
+    /// The event's day in the web calendar it comes from; nil when Apple Calendar is its home.
+    var webURL: URL?
 
     init(
         id: UUID = UUID(),
@@ -62,7 +64,8 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
         isSuggestion: Bool = false,
         eventIdentifier: String? = nil,
         attendees: [String] = [],
-        organizer: String? = nil
+        organizer: String? = nil,
+        webURL: URL? = nil
     ) {
         self.id = id
         self.title = title
@@ -82,6 +85,7 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
         self.eventIdentifier = eventIdentifier
         self.attendees = attendees
         self.organizer = organizer
+        self.webURL = webURL
     }
 
     func contains(_ instant: Date) -> Bool {
@@ -102,7 +106,7 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, title, startDate, endDate, meetingURL, calendarIdentifier, externalIdentifier
         case kind, isAllDay, responseStatus, location, calendarTitle, calendarColorHex
-        case isSuggestion, eventIdentifier, attendees, organizer
+        case isSuggestion, eventIdentifier, attendees, organizer, webURL
     }
 
     init(from decoder: Decoder) throws {
@@ -127,6 +131,7 @@ struct Meeting: Identifiable, Codable, Equatable, Sendable {
         // Documents written before attendees were read have none.
         attendees = try container.decodeIfPresent([String].self, forKey: .attendees) ?? []
         organizer = try container.decodeIfPresent(String.self, forKey: .organizer)
+        webURL = try container.decodeIfPresent(URL.self, forKey: .webURL)
     }
 }
 

@@ -153,7 +153,8 @@ final class MeetingMonitor {
                 scannedEventCount: result.scannedEventCount,
                 matchedMeetingCount: result.meetings.count,
                 refreshedAt: currentDate,
-                calendars: result.calendars
+                calendars: result.calendars,
+                hasOwnEvents: result.hasOwnEvents
             ))
             onMeetingsChange?(result.meetings.filter { $0.endDate > currentDate })
             // Recording offers and reminders are for meetings; personal events and

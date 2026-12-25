@@ -393,7 +393,7 @@ enum DesktopMeetingSearch {
 }
 
 enum DesktopMeetingFilter: Hashable, CaseIterable {
-    case all, needsYou, forYou
+    case all, needsAttention, withTasks
 
     /// Failed or without notes: the recordings that wait for the user.
     static func needsUser(_ meeting: StoredMeeting) -> Bool {
@@ -403,8 +403,8 @@ enum DesktopMeetingFilter: Hashable, CaseIterable {
     func matches(_ meeting: StoredMeeting, actionCount: Int) -> Bool {
         switch self {
         case .all: true
-        case .needsYou: Self.needsUser(meeting)
-        case .forYou: actionCount > 0
+        case .needsAttention: Self.needsUser(meeting)
+        case .withTasks: actionCount > 0
         }
     }
 }

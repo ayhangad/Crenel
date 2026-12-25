@@ -145,85 +145,185 @@ final class DriveFeatureTests: XCTestCase {
 
     // MARK: Setup
 
-    func testSetupConnectsTheCalendarAndFinishes() async {
-        var granted = false, finished = 0
+    private func snapshot(_ kinds: [CalendarAccountKind], own: Bool = true) -> CalendarIntegrationSnapshot {
+        .init(sources: kinds.map { .init(kind: $0, calendarCount: 1) }, scannedEventCount: 0, matchedMeetingCount: 0,
+              refreshedAt: Date(), hasOwnEvents: own)
+    }
+
+    func testSetupGoesThroughItsStepsAndSaysWhatWasLeft() {
+        var left: [SetupPart]?
         var actions = SetupModel.Actions()
-        actions.isGranted = { _ in granted }
+        actions.finish = { left = $0 }
+        let model = SetupModel(actions: actions)
+        var seen = [model.step]
+        XCTAssertFalse(model.canGoBack)
+        while model.step != .done { model.next(); seen.append(model.step) }
+        XCTAssertEqual(seen, [.welcome, .calendar, .sound, .dictation, .done])
+        XCTAssertEqual(model.progress, 6)
+        model.next()
+        XCTAssertEqual(left, [.calendar, .sound, .dictation])
+    }
+
+    func testSetupEndsByItself() async {
+        var finished = 0
+        var actions = SetupModel.Actions()
+        actions.finish = { _ in finished += 1 }
+        let model = SetupModel(step: .done, actions: actions, doneDelay: .milliseconds(20))
+        for _ in 0..<100 where finished == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(finished, 1)
+        XCTAssertEqual(model.step, .done)
+    }
+
+    func testSetupComesBackWithOnlyWhatWasLeft() {
+        let model = SetupModel(parts: [.dictation, .sound])
+        XCTAssertEqual(model.step, .sound)
+        XCTAssertFalse(model.canGoBack)
+        model.next()
+        XCTAssertEqual(model.step, .dictation)
+        model.back()
+        XCTAssertEqual(model.step, .sound)
+    }
+
+    func testAppleCalendarConnectsAtOnce() async {
+        var granted = false
+        var actions = SetupModel.Actions()
+        actions.isGranted = { $0 == .calendar && granted }
         actions.obtain = { capability, _, _ in
             XCTAssertEqual(capability, .calendar)
             granted = true
             return true
         }
-        actions.finish = { finished += 1 }
-        let model = SetupModel(actions: actions)
-        await model.advance()
-        XCTAssertEqual(finished, 1)
+        actions.calendar = { granted ? self.snapshot([.iCloud]) : nil }
+        let model = SetupModel(step: .calendar, actions: actions)
+        XCTAssertFalse(model.isCalendarConnected)
+        await model.choose(.apple)
+        XCTAssertTrue(model.isCalendarConnected)
+        XCTAssertEqual(model.step, .calendar)
+        XCTAssertEqual(model.progress, 2)
     }
 
-    func testSetupGoesOnWithoutTheCalendar() async {
-        var finished = 0, asked: [Bool] = []
+    /// The Mac has no Google account yet: setup shows the switch, waits and goes on by itself.
+    func testNotionWaitsForItsGoogleAccount() async {
+        var kinds: [CalendarAccountKind] = [.iCloud], opened = 0, ended: [Bool] = []
         var actions = SetupModel.Actions()
-        actions.obtain = { _, _, direct in asked.append(direct); return false }
-        actions.finish = { finished += 1 }
-        let model = SetupModel(actions: actions)
-        await model.advance()
-        XCTAssertEqual(model.fault?.kind, .refused)
-        XCTAssertEqual(finished, 0)
-        await model.retry()
-        XCTAssertEqual(asked, [false, true])
-        model.dismissFault()
-        XCTAssertEqual(finished, 1)
+        actions.obtain = { _, _, _ in true }
+        actions.calendar = { self.snapshot(kinds) }
+        actions.openAccounts = { opened += 1 }
+        actions.endAccounts = { ended.append($0) }
+        let model = SetupModel(step: .calendar, actions: actions, accountPoll: .milliseconds(10))
+        await model.choose(.notion)
+        XCTAssertEqual(model.step, .account)
+        XCTAssertFalse(model.isCalendarConnected)
+        model.openAccounts()
+        XCTAssertEqual(opened, 1)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.step, .account)
+        kinds.append(.google)
+        for _ in 0..<100 where !model.isCalendarConnected { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.step, .calendar)
+        XCTAssertTrue(model.isCalendarConnected)
+        XCTAssertEqual(ended, [true])
     }
 
-    func testCloudEngineNeedsAKeyThatWorksAndWhisperStartsItsDownload() async {
-        var saved: [CrenelPreferences] = [], downloads = 0
+    func testLeavingTheAccountStepStopsWaiting() async {
+        var ended: [Bool] = []
         var actions = SetupModel.Actions()
-        actions.save = { saved.append($0); return .succeeded() }
-        actions.saveEngineKey = { _, key in key == "good" ? nil : "Wrong key" }
-        actions.downloadSpeechModel = { downloads += 1 }
-        let model = SetupModel(step: .transcription, actions: actions)
-        model.choose(.deepgram)
-        await model.advance()
-        XCTAssertNotNil(model.fault)
-        model.key = "bad"
-        await model.advance()
-        XCTAssertEqual(model.fault?.message, "Wrong key")
-        XCTAssertTrue(saved.isEmpty)
-        model.key = "good"
-        await model.advance()
-        XCTAssertEqual(saved.last?.meetingProcessing.transcription, .deepgram)
-        XCTAssertEqual(model.step, .customize)
-
-        model.open(.transcription)
-        model.choose(.whisper)
-        await model.advance()
-        XCTAssertEqual(downloads, 1)
-        XCTAssertEqual(saved.last?.meetingProcessing.transcription, .whisper)
-    }
-
-    func testBackDropsWhatWasNotSaved() {
-        let model = SetupModel(step: .folder)
-        model.choose(folder: "/tmp/elsewhere")
+        actions.obtain = { _, _, _ in true }
+        actions.calendar = { self.snapshot([.iCloud]) }
+        actions.endAccounts = { ended.append($0) }
+        let model = SetupModel(step: .calendar, actions: actions, accountPoll: .milliseconds(10))
+        await model.choose(.outlook)
+        model.openAccounts()
         model.back()
-        XCTAssertNil(model.preferences.notesFolder)
-        XCTAssertEqual(model.step, .customize)
+        XCTAssertEqual(model.step, .calendar)
+        XCTAssertEqual(ended, [false])
+    }
+
+    func testRefusedCalendarCanBeAskedAgainOrLeft() async {
+        var asked = 0
+        var actions = SetupModel.Actions()
+        actions.obtain = { _, _, _ in asked += 1; return false }
+        let model = SetupModel(step: .calendar, actions: actions)
+        await model.choose(.google)
+        XCTAssertEqual(model.fault?.kind, .refused)
+        await model.retry()
+        XCTAssertEqual(asked, 2)
+        model.dismissFault()
+        XCTAssertNil(model.fault)
+        model.next()
+        XCTAssertEqual(model.step, .sound)
+    }
+
+    func testSoundAsksForEachSideOfTheCall() async {
+        var granted = Set<SetupCapability>(), reasons: [NotchAccessRequest.Reason] = []
+        var actions = SetupModel.Actions()
+        actions.isGranted = { granted.contains($0) }
+        actions.obtain = { capability, reason, _ in granted.insert(capability); reasons.append(reason); return true }
+        let model = SetupModel(step: .sound, actions: actions)
+        XCTAssertFalse(model.isStepDone)
+        await model.turnOn(.microphone)
+        XCTAssertTrue(model.isStepDone)
+        XCTAssertEqual(model.progress, 1)
+        await model.turnOn(.systemAudio)
+        XCTAssertEqual(model.progress, 2)
+        await model.turnOn(.systemAudio)
+        XCTAssertEqual(reasons, [.recordingMicrophone, .prepare])
     }
 
     func testDictationTrialAsksInOrderAndShowsTheWords() async {
-        var granted = Set<SetupCapability>(), order: [SetupCapability] = [], started = 0
+        var granted = Set<SetupCapability>(), order: [SetupCapability] = [], started = 0, stopped = 0, armed = 0, ended = 0
         var actions = SetupModel.Actions()
         actions.isGranted = { granted.contains($0) }
         actions.obtain = { capability, _, _ in order.append(capability); granted.insert(capability); return true }
+        actions.armTrial = { armed += 1 }
         actions.startTrial = { started += 1 }
+        actions.stopTrial = { stopped += 1 }
+        actions.endTrial = { ended += 1 }
         let model = SetupModel(step: .dictation, actions: actions)
-        await model.advance()
+        await model.allowDictation()
         XCTAssertEqual(order, SetupModel.speechOrder)
+        XCTAssertEqual(armed, 1)
+        model.hold(true)
         XCTAssertEqual(started, 1)
-        XCTAssertEqual(model.trial, .listening)
-        model.trialEnded("Merhaba")
-        XCTAssertEqual(model.trial, .done("Merhaba"))
-        model.trialEnded(nil)
+        model.trialBegan()
+        model.hear("Merhaba")
+        XCTAssertTrue(model.isListening)
+        XCTAssertEqual(model.stage.picture?.content.words.map(\.text), ["Merhaba"])
+        model.hold(false)
+        XCTAssertEqual(stopped, 1)
+        model.trialStopped()
+        model.trialEnded("Merhaba dünya")
+        XCTAssertEqual(model.stage.picture?.content.words.map(\.text), ["Merhaba", "dünya"])
+        XCTAssertTrue(model.isStepDone)
+        model.trialEnded(nil, problem: "No microphone")
         XCTAssertEqual(model.fault?.kind, .failed)
+        model.next()
+        XCTAssertEqual(ended, 1)
+    }
+
+    /// The stage stops drawing once nothing moves, and never while a voice is on.
+    func testStageComesToRest() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        XCTAssertEqual(SetupPicture(.day, start: start, rest: 4).restsAt(start), start.addingTimeInterval(6))
+        XCTAssertNil(SetupPicture(.tasks, start: start, loops: true).restsAt(start))
+        var voices = SetupPicture(.voices, start: start)
+        XCTAssertNotNil(voices.restsAt(start))
+        voices.content.microphone.send(to: 1, at: start)
+        XCTAssertNil(voices.restsAt(start))
+        // Still for good: the same frame however late it is drawn.
+        let day = SetupPicture(.day, .init(isFull: true), start: start, rest: 4)
+        XCTAssertEqual(day.moment(at: start.addingTimeInterval(6), calm: false), day.moment(at: start.addingTimeInterval(60), calm: false))
+    }
+
+    /// The glass leaves the welcome animation where its cells stand.
+    func testStageTakesOverTheWelcomeAnimation() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let first = SetupPicture(.day, start: start).moment(at: start, calm: false)
+        XCTAssertEqual(first.values.count, 108)
+        XCTAssertEqual(first.values[3], 0)
+        XCTAssertEqual(first.values[8], 1)
+        XCTAssertEqual(first.values[20...21].map { $0 }, [Float(248 - 30), Float(102 + 5)])
+        XCTAssertTrue(first.marks.isEmpty)
     }
 
     // MARK: Notes folder

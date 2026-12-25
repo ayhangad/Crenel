@@ -396,7 +396,7 @@ final class AuditRegressionTests: XCTestCase {
             cat.searchTitles.map { "\(cat.rawValue)|\($0)" }
         }
         XCTAssertEqual(pairs.count, Set(pairs).count, "Duplicate (category, title) pairs found in SettingsCategory.searchTitles")
-        XCTAssertTrue(SettingsCategory.recording.searchTitles.contains("Screenshots"))
+        XCTAssertTrue(SettingsCategory.general.searchTitles.contains("Screen recording"))
     }
 
     // MARK: - Regression fixes after the audit

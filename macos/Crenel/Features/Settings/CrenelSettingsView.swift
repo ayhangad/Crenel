@@ -191,14 +191,12 @@ struct DictationSettingsView: View {
 
 // MARK: - AI
 
-/// Settings › AI (`s-ai-*`). Two choices, each with the one key it needs:
-/// "General AI" (who writes notes, tasks and dictation clean-up) and, added by the host
-/// after it, "Voice" (who turns meeting audio into a transcript).
-struct AgentSettingsView<Extra: View>: View {
+/// Settings › AI (`s-ai-*`): who writes notes, tasks and dictation clean-up, with the one key
+/// it needs, and which agents may read meetings. Transcription is on the Recording page.
+struct AgentSettingsView: View {
     let actions: CrenelSettingsActions
     let openAI: OpenAISettingsActions
     @ObservedObject var model: CrenelSettingsModel
-    @ViewBuilder var extra: () -> Extra
 
     @State private var hasAnthropicKey: Bool?
     @State private var hasOpenAIKey: Bool?
@@ -214,7 +212,7 @@ struct AgentSettingsView<Extra: View>: View {
     private var provider: AgentProviderKind { model.preferences.agent.provider }
 
     var body: some View {
-        SettingsPageHeader(glyph: .ai, title: "AI", sentence: "One provider for writing, one for voice.")
+        SettingsPageHeader(glyph: .ai, title: "AI", sentence: "Who writes your notes and tasks.")
 
         SettingsCard {
             SettingsGroup("General AI") {
@@ -283,8 +281,6 @@ struct AgentSettingsView<Extra: View>: View {
                 toolInstalled = nil
                 toolInstalled = await Task.detached { CLIToolLocator.locate(tool) != nil }.value
             }
-
-            extra()
 
             AgentAccessGroup(isOn: binding(\.agentAccess))
         }

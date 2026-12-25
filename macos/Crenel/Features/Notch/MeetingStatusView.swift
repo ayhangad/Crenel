@@ -130,6 +130,8 @@ struct MeetingStatusView: View {
                     onDetails: { appState.notchRoute = .event($0) },
                     onPrepare: appState.audioCapturePermissions.systemAudio == .authorized
                         ? nil : crenelActions.permissions.prepareRecording,
+                    setup: TodaySetupLeft(parts: appState.setupLeft, resume: crenelActions.permissions.resumeSetup,
+                                          dismiss: crenelActions.permissions.dismissSetup),
                     ignite: ignite
                 )
 
@@ -296,10 +298,11 @@ struct MeetingStatusView: View {
         let secondary: FlowOutcomeSurface.Action?
         let primary: FlowOutcomeSurface.Action
         if isPermission, failure.recoveryAction == .openSystemSettings {
-            secondary = .init(title: String(localized: "System Settings"), glyph: .link) { onRecoverFromFailure(failure) }
-            primary = .init(title: String(localized: "Relaunch"), run: onRelaunchApplication)
+            // Relaunching helps only once the switch is on, so the switch comes first.
+            secondary = .init(title: String(localized: "Relaunch"), glyph: .repeats, run: onRelaunchApplication)
+            primary = .init(title: String(localized: "System Settings")) { onRecoverFromFailure(failure) }
         } else {
-            secondary = isPermission ? nil : .init(title: String(localized: "Recordings"), glyph: .tape, run: showRecordings)
+            secondary = isPermission ? nil : .init(title: String(localized: "Meetings"), glyph: .people, run: showRecordings)
             primary = .init(title: failure.recoveryButtonTitle) { onRecoverFromFailure(failure) }
         }
         return FlowOutcomeSurface(
@@ -319,8 +322,8 @@ struct MeetingStatusView: View {
             return FlowOutcomeSurface(
                 status: .stop,
                 title: String(localized: "Processing stopped"),
-                message: String(localized: "The audio is kept. You can process it later from Recordings."),
-                secondary: .init(title: String(localized: "Recordings"), glyph: .tape) {
+                message: String(localized: "The audio is kept. You can process it later from Meetings."),
+                secondary: .init(title: String(localized: "Meetings"), glyph: .people) {
                     appState.resetFlow()
                     showRecordings()
                 },
@@ -380,7 +383,7 @@ struct MeetingStatusView: View {
     private var cancelConfirmationMessage: String {
         switch appState.meetingFlow.phase {
         case .uploading, .transcribing, .summarizing:
-            "The audio is kept. You can process it later from Recordings."
+            "The audio is kept. You can process it later from Meetings."
         case .recording:
             "This recording isn’t saved yet. Mic and system audio will be deleted permanently."
         default:

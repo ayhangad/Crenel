@@ -112,7 +112,7 @@ final class MeetingNotificationService: NSObject, ObservableObject, UNUserNotifi
                old.content.userInfo["url"] as? String == plan.meeting.meetingURL?.absoluteString { continue }
             let content = UNMutableNotificationContent()
             content.title = plan.meeting.title
-            content.body = "Starts at \(plan.meeting.startDate.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: AppLanguage.locale)))."
+            content.body = "Starts at \(ClockText.string(plan.meeting.startDate))."
             content.categoryIdentifier = "meeting"
             content.sound = .default
             content.userInfo = ["url": plan.meeting.meetingURL?.absoluteString ?? "", "meetingID": plan.meeting.id.uuidString]

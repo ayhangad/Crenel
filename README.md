@@ -123,8 +123,8 @@ meeting, tasks, dictation history and settings.
 
 1. Download [**Crenel.dmg**](https://github.com/ayhangad/Crenel/releases/latest/download/Crenel.dmg). Every version is also on the [releases page](https://github.com/ayhangad/Crenel/releases).
 2. Drag Crenel to Applications and open it.
-3. One setup screen lists every permission and what it's for. **Turn on all** walks you
-   through them.
+3. Setup opens in the notch. It connects your calendar, call sound and dictation one at a
+   time, and any step can wait.
 
 Crenel updates itself. Updates wait until you're not on a call.
 

@@ -178,12 +178,11 @@ Ekranlarda kullanılanlar:
 | `HudTalkBar`, `HudLane` | konuşma süresi ve konuşmacı şeridi |
 | `HudLEDStack` | haftalık kayıt süresi |
 | `HudCapacityScale` | Ayarlar, mikrofon seviyesi testi |
-| `HudSchematic` | ilk kurulumdaki izin şeması |
 | `HudCells`, `HudBusy` | işleme adımları ve süren iş |
 
 Segment rakam değiştiğinde yalnız segmentler değişir, yerleşim kaymaz. Baştaki boş basamaklar hayalet "8" olarak görünür (`cells:`).
 
-`HudGauge`, `HudDayRuler`, `HudRamp`, `HudDotMatrix`, `HudCapsules`, `HudAnnunciator`, `HudChartRecorder` ve `HudStations` kitaplıkta durur ama bugün ekranlarda kullanılmıyor. Efekt katmanında başlangıç noktası olarak kullanılabilirler.
+`HudGauge`, `HudSchematic`, `HudDayRuler`, `HudRamp`, `HudDotMatrix`, `HudCapsules`, `HudAnnunciator`, `HudChartRecorder` ve `HudStations` kitaplıkta durur ama bugün ekranlarda kullanılmıyor. Efekt katmanında başlangıç noktası olarak kullanılabilirler.
 
 ## Notch
 
@@ -203,6 +202,14 @@ Segment rakam değiştiğinde yalnız segmentler değişir, yerleşim kaymaz. Ba
 ### Notch'ta ilk kurulum
 
 İlk kurulum notch'un içinde akar (`SetupSurface`). İzin gerekçeleri aynı düzeni kullanır (`AccessSurface`). Notch sayfaları `NotchPage`, `NotchHeading`, `NotchSection`, `NotchLine` ve `NotchControls` ile kurulur. Kaynak [crenel-next.html](design/crenel-next.html), kurallar [MAC-DIRECTION](design/MAC-DIRECTION.md) bölüm 3 ve 4'tedir.
+
+Kurulumun her adımında üstte bir sahne (496 × 212 pt), altta o adımın denetimleri durur. Sahnelerin dili karşılama animasyonundan (`NotchHero`) gelir:
+
+- Şekiller damla ve kapsüldür, yaklaşınca birbirine karışır. Keskin köşe ve düz dikdörtgen kullanılmaz.
+- Işık alttan gelir. Şekillerin çevresinde ince halkalar, arasında bağ çizgileri, arkada huzmeler vardır.
+- Yazılar küçüktür (12 ile 13 pt arası), şekillerle aynı ışıktan çizilir. Arkalarına maske ya da koyu zemin konmaz.
+- Amber yalnızca sıradaki ya da bekleyen şeyi gösterir. Boş günde amber yoktur.
+- Sahne değişirken şekiller bir sonrakine akar. Oynayan sahne son karesinde durur, karşılamadaki sahneler döner.
 
 ## Hareket
 

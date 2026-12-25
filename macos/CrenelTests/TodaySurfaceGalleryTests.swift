@@ -205,16 +205,16 @@ final class TodaySurfaceGalleryTests: XCTestCase {
         try export(FlowOutcomeSurface(
             status: .err, tint: Hud.Ink.live, title: "Couldn’t reach transcription",
             message: "ElevenLabs didn’t answer. Your 48 minutes of audio are saved.",
-            secondary: .init(title: "Recordings", glyph: .tape, run: {}), primary: .init(title: "Try again", run: {})
+            secondary: .init(title: "Meetings", glyph: .tape, run: {}), primary: .init(title: "Try again", run: {})
         ), "o-failed")
         try export(FlowOutcomeSurface(
             status: .off, tint: Hud.Ink.live, title: "System audio permission is off",
             message: "Allow Crenel under Screen & System Audio Recording, then relaunch.",
-            secondary: .init(title: "System Settings", glyph: .link, run: {}), primary: .init(title: "Relaunch", run: {})
+            secondary: .init(title: "Relaunch", glyph: .repeats, run: {}), primary: .init(title: "System Settings", glyph: .link, run: {})
         ), "o-failed-permission")
         try export(FlowOutcomeSurface(
-            status: .stop, title: "Processing stopped", message: "The audio is kept. You can process it later from Recordings.",
-            secondary: .init(title: "Recordings", glyph: .tape, run: {}), primary: .init(title: "Done", run: {})
+            status: .stop, title: "Processing stopped", message: "The audio is kept. You can process it later from Meetings.",
+            secondary: .init(title: "Meetings", glyph: .tape, run: {}), primary: .init(title: "Done", run: {})
         ), "o-stopped")
     }
 

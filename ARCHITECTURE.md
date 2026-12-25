@@ -165,7 +165,16 @@ mikrofon, bildirimler, sistem sesi, erişilebilirlik, girdi izleme.
   sistem penceresi çıkar. Soramıyorsa notch nedenini gösterir (`AccessSurface`), Sistem
   Ayarları'nı açar ve izni yoklar. Yeni istek eskisinin yerini alır, eskisi "hayır" döner.
 - İlk kurulum `SetupModel` ve `SetupSurface` ile notch'ta çalışır. Model dışarıya yalnız
-  `SetupModel.Actions` closure'larıyla erişir. Kaydedilmeyen adım geri dönünce atılır.
+  `SetupModel.Actions` closure'larıyla erişir. Hesap eklenmesi beklenirken takvim 2 saniyede
+  bir okunur, en çok 10 dakika sürer.
+- Bitmeyen adımlar (`SetupPart`) `crenel.setupLeft` anahtarıyla saklanır ve `AppState.setupLeft`
+  üzerinden Today'de gösterilir. `AppDelegate.dropFinishedSetupParts` izni sonradan verilenleri
+  listeden çıkarır.
+- Kurulum sahneleri üç katmandır: `SetupPicture` verilen andaki şekilleri hesaplayan değer
+  tipidir, `SetupWords` yazıları bir `Canvas`'a çizer, `SetupStage.metal` içindeki
+  `crenelSetupStage` ikisini tek `layerEffect` geçişinde ışığa çevirir. Yazı katmanının renk
+  kanalları mürekkeptir (yeşil: beyaz, mavi: amber, kırmızı: soluk). `SetupField` sahne
+  durduğunda, notch gizliyken ve Reduce Motion açıkken kare üretmez.
 
 ## Takvim
 
@@ -273,6 +282,14 @@ açılışta siler. Chrome uzantısı ve IPC köprüsü kaldırılmıştır.
 
 - Dolaylı bitiş sinyalleri (Meet ve serbest kayıtta olası bitiş, ses sürecinin üç sorgu
   boyunca bulunamaması) yalnız onay sorar.
+- Olası bitiş için art arda 5 sorguda (`quietPollsBeforeEnd`) hem görüşme arayüzü hem ses
+  yok olmalıdır ve kayıt sırasında görüşme en az bir kez görülmüş ya da mikrofonu kullanmış
+  olmalıdır. Chrome sesi `<bundle>.helper` süreciyle çaldığı için kayıt sırasında ses
+  etkinliği ana süreç ve helper süreçlerinden birlikte okunur.
+- Görüşme sürerken durdurulan kayıttan sonra oturum kimliği korunur, bu yüzden kayıt teklifi
+  tekrarlanmaz. 5 sorgu boyunca kaybolan görüşmeden sonraki görüşme yeni kimlik alır.
+- `RecordingStopGuard` düğmeyle gelen Stop'u ilk 1 sn'de yok sayar. Menü, uyku ve oturum
+  kapanışı bu kurala girmez.
 - Takvim penceresinin bitmesi, erişim hatası ve ekranın uyuması kaydı bitirmez.
 - Başlangıçta doğrulanan ve kaydedilen Zoom süreci için NSWorkspace sonlandırma bildirimi
   5 sn'lik iptal edilebilir sayaç başlatır. Sayaç sonunda kayıt, oturum ve ses etkinliği
@@ -441,7 +458,8 @@ sayı yazmaz. Diğer dosyalar: `HudIcons`, `HudLamps`, `HudButtons`, `HudCompone
 `CrenelComponents` ve `CrenelIcons` eski çağrı yerleri için durur ve değerlerini `Hud`'dan
 alır. Ayrıntı `docs/DESIGN.md`'de, görsel kaynak `docs/design/crenel-drive.html` ve
 `docs/design/crenel-drive-native.md` dosyalarındadır. Notch hareketi `NotchMotion` ve
-`CrenelShaders.metal` içindedir, kaynağı `docs/design/crenel-next.html` dosyasıdır.
+`CrenelShaders.metal` içindedir, kaynağı `docs/design/crenel-next.html` dosyasıdır. Kurulum
+sahnelerinin shader'ı `Features/Setup/SetupStage.metal` dosyasındadır.
 
 Hareket kuralları: Reduce Motion canlı izlenir ve açıkken hareket sade geçişe döner. Ses
 seviyesi animasyonu yalnız seviye değişimine bağlıdır. Gizli yüzeylerde `TimelineView` ve VU

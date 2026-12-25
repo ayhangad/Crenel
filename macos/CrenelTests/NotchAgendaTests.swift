@@ -10,6 +10,40 @@ final class NotchAgendaTests: XCTestCase {
         return calendar
     }
 
+    func testClockFollowsTheTwelveOrTwentyFourHourSetting() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        func at(_ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: hour, minute: 5))! }
+        XCTAssertEqual(ClockText.string(at(14), calendar: calendar, uses24Hours: true), "14:05")
+        XCTAssertEqual(ClockText.string(at(14), calendar: calendar, uses24Hours: false), "2:05 PM")
+        XCTAssertEqual(ClockText.string(at(0), calendar: calendar, uses24Hours: false), "12:05 AM")
+        XCTAssertEqual(ClockText.digits(at(12), calendar: calendar, uses24Hours: false), "12:05")
+        XCTAssertTrue(ClockText.uses24Hours(Locale(identifier: "tr_TR")))
+        XCTAssertFalse(ClockText.uses24Hours(Locale(identifier: "en_US")))
+    }
+
+    func testGoogleEventsOpenInGoogleCalendar() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 9))!
+        let link = GoogleCalendarLink.url(day: day, account: "ada@example.com", calendar: calendar)
+        XCTAssertEqual(link?.absoluteString, "https://calendar.google.com/calendar/r/day/2026/12/4?authuser=ada@example.com")
+        XCTAssertEqual(GoogleCalendarLink.url(day: day, account: "Google", calendar: calendar)?.query, nil)
+        XCTAssertEqual(CalendarAppLink.url(for: Meeting(title: "Plan", startDate: day, endDate: day, webURL: link)), link)
+    }
+
+    func testAnEmptyMacWithoutAWorkAccountAsksForOne() {
+        func snapshot(_ kind: CalendarAccountKind, hasOwnEvents: Bool) -> CalendarIntegrationSnapshot {
+            var value = CalendarIntegrationSnapshot(sources: [CalendarSourceSummary(kind: kind, calendarCount: 1)],
+                                                    scannedEventCount: 0, matchedMeetingCount: 0, refreshedAt: Date())
+            value.hasOwnEvents = hasOwnEvents
+            return value
+        }
+        XCTAssertTrue(snapshot(.iCloud, hasOwnEvents: false).needsAccount)
+        XCTAssertFalse(snapshot(.iCloud, hasOwnEvents: true).needsAccount)
+        XCTAssertFalse(snapshot(.google, hasOwnEvents: false).needsAccount)
+    }
+
     func testCalendarDedupKeepsUnlinkedEventsAndPicksStableLinkedOccurrence() throws {
         let date = Date(timeIntervalSince1970: 1000)
         func event(_ calendar: String, linked: Bool, offset: Double = 0) -> Meeting {

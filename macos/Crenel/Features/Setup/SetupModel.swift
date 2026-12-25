@@ -1,259 +1,379 @@
 import Foundation
 
-/// The first run, inside the notch: connect the calendar and start. Everything else has a
-/// working default and sits behind Customize. Also opened from Settings.
+/// Whose calendar someone uses. Crenel reads all of them through the Mac's own calendars.
+enum SetupBrand: String, CaseIterable, Identifiable, Sendable {
+    case google, notion, outlook, apple
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .google: "Google"
+        case .notion: "Notion"
+        case .outlook: "Outlook"
+        case .apple: "Apple"
+        }
+    }
+
+    /// The account that carries this calendar to the Mac. Notion Calendar keeps its events
+    /// in Google.
+    var account: SetupBrand { self == .notion ? .google : self }
+
+    func isServed(by snapshot: CalendarIntegrationSnapshot) -> Bool {
+        switch self {
+        case .apple: true
+        case .google, .notion: snapshot.sources.contains { $0.kind == .google || $0.kind == .calDAV }
+        case .outlook: snapshot.sources.contains { $0.kind == .exchange || $0.kind == .calDAV }
+        }
+    }
+}
+
+/// A part of the setup that was left for later. Today offers it until it is done or put away.
+enum SetupPart: String, CaseIterable, Sendable {
+    case calendar, sound, dictation
+}
+
+/// The first run, inside the notch: what Crenel does, then the calendar, the sound of
+/// calls and dictation. Each permission is asked by the thing that needs it. Engines, the
+/// summary's writer and the notes folder have working defaults and live in Settings.
 @MainActor
 final class SetupModel: ObservableObject {
     enum Step: String, CaseIterable, Sendable {
-        case welcome, customize, transcription, summary, folder, dictation, done
+        case welcome, calendar, account, sound, dictation, done
     }
 
-    /// Something a step couldn't do, in its place.
+    /// Something macOS refused, in place of the step's controls.
     struct Fault: Equatable {
         enum Kind { case refused, failed }
         var kind: Kind
         var title: String
         var message: String
+        /// What to ask for again.
+        var capability: SetupCapability?
     }
 
-    enum Trial: Equatable { case idle, listening, done(String) }
+    /// One picture of the welcome story.
+    struct Chapter {
+        var scene: SetupPicture.Scene?
+        var title: String
+        var duration: Double
+    }
 
-    /// Who writes the summary, as listed.
-    static let summaryProviders: [AgentProviderKind] = [.onDevice, .openAI, .anthropic, .claudeCode, .codex]
-    static let engines: [MeetingTranscriptionEngine] = [.onDevice, .whisper, .deepgram, .elevenLabs]
-    static let triggers: [DictationTrigger] = [.fnHold, .rightOptionHold, .rightCommandHold]
+    static let story: [Chapter] = [
+        Chapter(scene: nil, title: String(localized: "Welcome to Crenel"), duration: 3),
+        Chapter(scene: .day, title: String(localized: "Your day"), duration: 3.9),
+        Chapter(scene: .countdown, title: String(localized: "Your next call"), duration: 3.2),
+        Chapter(scene: .voices, title: String(localized: "Both sides of the call"), duration: 4.6),
+        Chapter(scene: .note, title: String(localized: "Notes when it ends"), duration: 4.6),
+        Chapter(scene: .tasks, title: String(localized: "Your tasks"), duration: 4.9)
+    ]
 
     /// Everything the pages reach outside themselves for.
     struct Actions {
-        var load: () async -> CrenelPreferences = { .default }
-        var save: (CrenelPreferences) async -> SettingsActionResult = { _ in .succeeded() }
         var isGranted: (SetupCapability) -> Bool = { _ in false }
         var obtain: (SetupCapability, NotchAccessRequest.Reason, Bool) async -> Bool = { _, _, _ in false }
-        /// A key for this engine is in Keychain.
-        var hasEngineKey: (MeetingTranscriptionEngine) async -> Bool = { _ in false }
-        /// Checks the key with the provider, then saves it. Returns what went wrong.
-        var saveEngineKey: (MeetingTranscriptionEngine, String) async -> String? = { _, _ in nil }
-        var hasProviderKey: (AgentProviderKind) async -> Bool = { _ in false }
-        var saveProviderKey: (AgentProviderKind, String) async -> String? = { _, _ in nil }
-        var findsCLI: (CLIAgentTool) async -> Bool = { _ in false }
-        /// Why Apple's model can't be used on this Mac; nil when it can.
-        var onDeviceProblem: () async -> String? = { nil }
-        var chooseFolder: () async -> String? = { nil }
-        /// Creates the folder and checks that Crenel may write there.
-        var folderProblem: (String) async -> String? = { _ in nil }
-        var downloadSpeechModel: () -> Void = {}
+        /// What the last calendar reading found; nil before the first one.
+        var calendar: () -> CalendarIntegrationSnapshot? = { nil }
+        var refreshCalendar: () async -> Void = {}
+        var events: () -> [Meeting] = { [] }
+        /// Folds the notch and opens Internet Accounts in System Settings.
+        var openAccounts: () -> Void = {}
+        /// The account came, or nobody waits for it any more; `true` opens the notch again.
+        var endAccounts: (Bool) -> Void = { _ in }
+        /// The dictation key as it is written on the keyboard.
+        var keyLabel: () -> String = { "fn" }
+        /// The dictation key practises from now on, without typing anywhere.
+        var armTrial: () -> Void = {}
         /// Starts or stops listening; the words come back through `trialEnded`.
         var startTrial: () -> Void = {}
         var stopTrial: () -> Void = {}
-        /// Setup is over; `ready` flashes the notch.
-        var finish: () -> Void = {}
+        var endTrial: () -> Void = {}
+        /// Setup is over; these parts are still open.
+        var finish: ([SetupPart]) -> Void = { _ in }
     }
 
+    let stage = SetupStage()
     @Published private(set) var step: Step
     @Published private(set) var fault: Fault?
-    @Published var preferences: CrenelPreferences
-    @Published var key = ""
-    @Published private(set) var isWorking = false
-    @Published private(set) var trial: Trial = .idle
-    @Published private(set) var calendarGranted = false
-    @Published private(set) var calendarRefused = false
-    @Published private(set) var dictationReady = false
-    @Published private(set) var knownKeys: Set<String> = []
-    @Published private(set) var foundCLIs: Set<CLIAgentTool> = []
-    @Published private(set) var appleModelProblem: String?
-    /// A folder picked by hand, listed under the two standard ones.
-    @Published private(set) var customFolder: String?
+    /// Where the welcome story is.
+    @Published private(set) var chapter = 0
+    @Published private(set) var brand: SetupBrand?
+    @Published private(set) var isCalendarConnected = false
+    @Published private(set) var hasMicrophone = false
+    @Published private(set) var hasCallSound = false
+    /// Dictation has heard something here.
+    @Published private(set) var hasSpoken = false
+    @Published private(set) var isListening = false
+    /// Every permission dictation needs is there.
+    @Published private(set) var canDictate = false
 
     private let actions: Actions
-    private var saved: CrenelPreferences
+    /// The steps of this run, in order. `account` belongs to `calendar`.
+    private let plan: [Step]
+    private var isAsking = false
+    /// The dictation key practises.
+    private var isArmed = false
+    private var accountWatch: Task<Void, Never>?
+    private var ending: Task<Void, Never>?
+    private let accountPoll: Duration
+    private let doneDelay: Duration
 
-    init(step: Step = .welcome, preferences: CrenelPreferences = .default, actions: Actions = Actions()) {
-        self.step = step
-        self.preferences = preferences
+    /// - Parameter parts: only what was left the last time; nil for the whole setup.
+    init(step: Step? = nil, parts: [SetupPart]? = nil, actions: Actions = Actions(),
+         accountPoll: Duration = .seconds(2), doneDelay: Duration = .milliseconds(2_300)) {
+        plan = parts.map { parts in SetupPart.allCases.filter(parts.contains).map(Self.step) + [.done] }
+            ?? [.welcome, .calendar, .sound, .dictation, .done]
+        self.step = step ?? plan[0]
         self.actions = actions
-        saved = preferences
-        customFolder = Self.custom(preferences.notesFolder)
+        self.accountPoll = accountPoll
+        self.doneDelay = doneDelay
         refreshGrants()
+        if hasReadyCalendar { isCalendarConnected = true }
+        enter()
     }
 
-    /// Fills in what is stored on this Mac.
-    func load() async {
-        preferences = await actions.load()
-        saved = preferences
-        customFolder = Self.custom(preferences.notesFolder)
-        refreshGrants()
-        for engine in Self.engines where engine.uploadsAudio {
-            if await actions.hasEngineKey(engine) { knownKeys.insert(engine.rawValue) }
+    deinit {
+        accountWatch?.cancel()
+        ending?.cancel()
+    }
+
+    private static func step(_ part: SetupPart) -> Step {
+        switch part {
+        case .calendar: .calendar
+        case .sound: .sound
+        case .dictation: .dictation
         }
-        for provider in Self.summaryProviders where provider.isCloud {
-            if await actions.hasProviderKey(provider) { knownKeys.insert(provider.rawValue) }
+    }
+
+    /// Lit cells of the mark in the band: two for the calendar, one for each side of a
+    /// call, two for dictation.
+    var progress: Int {
+        step == .done ? 6 : (isCalendarConnected ? 2 : 0) + (hasMicrophone ? 1 : 0) + (hasCallSound ? 1 : 0) + (hasSpoken ? 2 : 0)
+    }
+
+    var canGoBack: Bool { step == .account || (plan.firstIndex(of: step) ?? 0) > 0 }
+
+    /// The step has nothing left to ask.
+    var isStepDone: Bool {
+        switch step {
+        case .welcome, .done: true
+        case .calendar: isCalendarConnected
+        case .account: false
+        case .sound: hasMicrophone || hasCallSound
+        case .dictation: hasSpoken
         }
-        appleModelProblem = await actions.onDeviceProblem()
-        for tool in CLIAgentTool.allCases where await actions.findsCLI(tool) { foundCLIs.insert(tool) }
     }
 
     func refreshGrants() {
-        calendarGranted = actions.isGranted(.calendar)
-        if calendarGranted { calendarRefused = false }
-        dictationReady = Self.speechOrder.allSatisfy(actions.isGranted)
+        hasMicrophone = actions.isGranted(.microphone)
+        hasCallSound = actions.isGranted(.systemAudio)
+        canDictate = Self.speechOrder.allSatisfy(actions.isGranted)
+        if step == .sound { stage.setVoices(microphone: hasMicrophone, callSound: hasCallSound) }
+        if step == .dictation, canDictate, !isArmed {
+            isArmed = true
+            actions.armTrial()
+        }
+    }
+
+    /// The calendar was read again while its step stands open.
+    func calendarChanged() {
+        if step == .calendar, !isCalendarConnected, brand == nil, hasReadyCalendar {
+            isCalendarConnected = true
+            showDay()
+        } else if step == .calendar, isCalendarConnected {
+            stage.setEvents(nextEvents)
+        }
     }
 
     // MARK: Moving
 
-    func open(_ step: Step) {
-        fault = nil
-        key = ""
-        self.step = step
-        refreshGrants()
-    }
-
-    func back() {
-        preferences = saved
-        if trial == .listening { actions.stopTrial() }
-        trial = .idle
-        open(step == .customize ? .welcome : .customize)
-    }
-
-    func finish() { actions.finish() }
-
-    /// The footer's main button.
-    func advance() async {
-        guard !isWorking else { return }
+    private func enter() {
         switch step {
-        case .welcome:
-            if calendarGranted { finish() } else { await connectCalendar(direct: calendarRefused) }
-        case .customize, .done:
-            finish()
-        case .transcription: await saveTranscription()
-        case .summary: await saveSummary()
-        case .folder: await saveFolder()
+        case .welcome: show(chapter: 0)
+        case .calendar: showDay()
+        case .account:
+            stage.show(.account, .init(isNotion: brand == .notion), loops: true)
+        case .sound:
+            let now = Date()
+            var content = SetupPicture.Content()
+            content.microphone.send(to: hasMicrophone ? 1 : 0, at: now)
+            content.callSound.send(to: hasCallSound ? 1 : 0, at: now)
+            stage.show(.voices, content)
         case .dictation:
-            switch trial {
-            case .idle: await startTrial()
-            case .listening: actions.stopTrial()
-            case .done: await save()
+            var content = SetupPicture.Content()
+            content.keyLabel = actions.keyLabel()
+            stage.show(.key, content, rest: 5)
+        case .done:
+            stage.showHero()
+            ending = Task { [weak self, doneDelay] in
+                try? await Task.sleep(for: doneDelay)
+                guard !Task.isCancelled else { return }
+                self?.finish()
             }
         }
     }
 
-    /// The fault page's main button.
-    func retry() async {
-        let refused = fault?.kind == .refused
+    private func open(_ step: Step) {
+        if self.step == .dictation {
+            isListening = false
+            isArmed = false
+            actions.endTrial()
+        }
+        if self.step == .account { stopWaiting() }
+        ending?.cancel()
         fault = nil
-        switch step {
-        case .welcome where refused: await connectCalendar(direct: true)
-        case .dictation: await startTrial(direct: refused)
+        self.step = step
+        refreshGrants()
+        enter()
+    }
+
+    func show(chapter: Int) {
+        self.chapter = chapter
+        switch Self.story[chapter].scene {
+        case nil: stage.showHero()
+        case .day: stage.show(.day, .init(isFull: true), loops: true)
+        case .voices:
+            var content = SetupPicture.Content()
+            content.microphone = SetupGlide(1)
+            content.callSound = SetupGlide(1)
+            stage.show(.voices, content, loops: true)
+        case let scene?: stage.show(scene, loops: true)
+        }
+    }
+
+    /// The story goes round until Start is pressed.
+    func nextChapter() {
+        guard step == .welcome else { return }
+        show(chapter: (chapter + 1) % Self.story.count)
+    }
+
+    func back() {
+        if step == .account { return open(.calendar) }
+        guard let index = plan.firstIndex(of: step), index > 0 else { return }
+        open(plan[index - 1])
+    }
+
+    /// Goes on, whether the step is done or left for later.
+    func next() {
+        guard step != .done else { return finish() }
+        let index = plan.firstIndex(of: step == .account ? .calendar : step) ?? 0
+        open(plan[min(plan.count - 1, index + 1)])
+    }
+
+    func finish() {
+        ending?.cancel()
+        stopWaiting()
+        refreshGrants()
+        var left: [SetupPart] = []
+        if !isCalendarConnected { left.append(.calendar) }
+        if !hasMicrophone || !hasCallSound { left.append(.sound) }
+        if !canDictate { left.append(.dictation) }
+        actions.finish(left)
+    }
+
+    // MARK: Refusals
+
+    /// The fault's main button: System Settings, or once more.
+    func retry() async {
+        let old = fault
+        fault = nil
+        switch old?.capability {
+        case .calendar: if let brand { await choose(brand) }
+        case .microphone?, .systemAudio?: if step == .sound, let capability = old?.capability { await turnOn(capability) }
         default: break
         }
     }
 
-    /// Leaves the fault without fixing it.
-    func dismissFault() {
-        if step == .welcome { return finish() }
-        preferences = saved
-        open(.customize)
+    func dismissFault() { fault = nil }
+
+    private func refuse(_ capability: SetupCapability, _ message: String) {
+        fault = Fault(kind: .refused, title: String(localized: "\(capability.title) is off"), message: message, capability: capability)
     }
 
     // MARK: Calendar
 
-    private func connectCalendar(direct: Bool) async {
-        let granted = await actions.obtain(.calendar, .calendar, direct)
-        refreshGrants()
-        if granted { return finish() }
-        calendarRefused = true
-        fault = Fault(kind: .refused, title: String(localized: "Calendar is off"),
-                      message: String(localized: "Events won’t appear in Today until it is on."))
+    /// Something worth showing is already on this Mac.
+    private var hasReadyCalendar: Bool {
+        actions.isGranted(.calendar) && actions.calendar().map { $0.readableCalendarCount > 0 && !$0.needsAccount } == true
     }
 
-    // MARK: Transcription
-
-    var needsEngineKey: Bool {
-        let engine = preferences.meetingProcessing.transcription
-        return engine.uploadsAudio && !knownKeys.contains(engine.rawValue)
-    }
-
-    func choose(_ engine: MeetingTranscriptionEngine) {
-        preferences.meetingProcessing.transcription = engine
-        key = ""
-        fault = nil
-    }
-
-    private func saveTranscription() async {
-        let engine = preferences.meetingProcessing.transcription
-        if needsEngineKey {
-            guard await verify({ [actions, key] in await actions.saveEngineKey(engine, key) }) else { return }
-            knownKeys.insert(engine.rawValue)
+    private var nextEvents: [SetupPicture.Event] {
+        let now = Date()
+        return actions.events().filter { !$0.isAllDay && $0.endDate > now }.prefix(3).map { event in
+            let isToday = Calendar.current.isDate(event.startDate, inSameDayAs: now)
+            return .init(time: isToday ? HudFormat.clock(event.startDate) : HudFormat.cached("EEE", date: event.startDate), title: event.title)
         }
-        if engine == .whisper { actions.downloadSpeechModel() }
-        await save()
     }
 
-    // MARK: Summary
-
-    var provider: AgentProviderKind {
-        let stored = preferences.agent.provider
-        return Self.summaryProviders.contains(stored) ? stored : .onDevice
+    /// The empty day waits for a calendar; a connected one fills with what is really coming.
+    private func showDay() {
+        stage.show(.day, .init(isFull: isCalendarConnected, events: isCalendarConnected ? nextEvents : SetupPicture.sampleEvents),
+                   rest: isCalendarConnected ? 4 : 5)
     }
 
-    var needsProviderKey: Bool { provider.isCloud && !knownKeys.contains(provider.rawValue) }
-
-    /// Claude Code or Codex was chosen but isn't on this Mac.
-    var missesCLI: Bool {
-        guard let tool = CLIAgentTool.allCases.first(where: { $0.kind == provider }) else { return false }
-        return !foundCLIs.contains(tool)
-    }
-
-    func choose(_ provider: AgentProviderKind) {
-        preferences.agent.provider = provider
-        preferences.meetingProcessing.summary = .agent
-        key = ""
-        fault = nil
-    }
-
-    private func saveSummary() async {
-        let provider = provider
-        if needsProviderKey {
-            guard await verify({ [actions, key] in await actions.saveProviderKey(provider, key) }) else { return }
-            knownKeys.insert(provider.rawValue)
+    /// One permission for every brand; then the account, if the Mac doesn't have it yet.
+    func choose(_ brand: SetupBrand) async {
+        guard !isAsking, step == .calendar else { return }
+        isAsking = true
+        defer { isAsking = false }
+        self.brand = brand
+        guard await actions.obtain(.calendar, .calendar, true) else {
+            guard step == .calendar else { return }
+            return refuse(.calendar, String(localized: "Your day stays empty until it is on."))
         }
-        preferences.agent.provider = provider
-        preferences.meetingProcessing.summary = .agent
-        await save()
+        await actions.refreshCalendar()
+        // The first reading follows the permission by a moment.
+        for _ in 0..<20 where actions.calendar() == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        guard step == .calendar else { return }
+        if actions.calendar().map(brand.isServed) ?? true { connect() } else { open(.account) }
     }
 
-    // MARK: Folder
-
-    static var documentsFolder: String {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appending(path: String(localized: "Meetings"), directoryHint: .isDirectory).path
+    private func connect() {
+        isCalendarConnected = true
+        if step == .calendar { showDay() } else { open(.calendar) }
     }
 
-    private static func custom(_ folder: String?) -> String? {
-        folder.flatMap { $0 == documentsFolder ? nil : $0 }
-    }
-
-    func choose(folder: String?) {
-        preferences.notesFolder = folder
-        fault = nil
-    }
-
-    func pickFolder() async {
-        guard let path = await actions.chooseFolder() else { return }
-        customFolder = Self.custom(path)
-        preferences.notesFolder = path
-    }
-
-    private func saveFolder() async {
-        if let folder = preferences.notesFolder {
-            isWorking = true
-            let problem = await actions.folderProblem(folder)
-            isWorking = false
-            if let problem {
-                fault = Fault(kind: .failed, title: String(localized: "Crenel can’t save there"), message: problem)
-                return
+    /// Opens Internet Accounts and goes on by itself once the account is there.
+    func openAccounts() {
+        guard step == .account, let brand else { return }
+        actions.openAccounts()
+        accountWatch?.cancel()
+        accountWatch = Task { [weak self, accountPoll] in
+            for _ in 0..<300 {
+                try? await Task.sleep(for: accountPoll)
+                guard !Task.isCancelled, let self, self.step == .account else { return }
+                await self.actions.refreshCalendar()
+                guard !Task.isCancelled, self.step == .account else { return }
+                if self.actions.calendar().map(brand.isServed) == true {
+                    self.accountWatch = nil
+                    self.actions.endAccounts(true)
+                    return self.connect()
+                }
             }
+            self?.stopWaiting()
         }
-        await save()
+    }
+
+    private func stopWaiting() {
+        guard let accountWatch else { return }
+        accountWatch.cancel()
+        self.accountWatch = nil
+        actions.endAccounts(false)
+    }
+
+    // MARK: Sound
+
+    /// The switches only turn on: macOS alone can take a permission back.
+    func turnOn(_ capability: SetupCapability) async {
+        guard !isAsking, !actions.isGranted(capability) else { return }
+        isAsking = true
+        defer { isAsking = false }
+        let isMicrophone = capability == .microphone
+        let granted = await actions.obtain(capability, isMicrophone ? .recordingMicrophone : .prepare, true)
+        refreshGrants()
+        guard !granted, step == .sound else { return }
+        refuse(capability, isMicrophone ? String(localized: "Your side of a call isn’t recorded until it is on.")
+                                        : String(localized: "The others in a call aren’t recorded until it is on."))
     }
 
     // MARK: Dictation
@@ -261,72 +381,55 @@ final class SetupModel: ObservableObject {
     /// The order dictation asks in: hear, notice the key, type.
     static let speechOrder: [SetupCapability] = [.microphone, .inputMonitoring, .accessibility]
 
-    func choose(_ trigger: DictationTrigger) {
-        preferences.dictationTrigger.trigger = trigger
-    }
-
-    func startTrial(direct: Bool = false) async {
-        guard trial != .listening else { return }
-        for capability in Self.speechOrder where !actions.isGranted(capability) {
-            guard await actions.obtain(capability, .dictation, direct) else {
-                refreshGrants()
-                fault = Fault(kind: .refused, title: String(localized: "\(capability.title) is off"),
-                              message: String(localized: "You can set up dictation later in Settings."))
-                return
-            }
-        }
-        refreshGrants()
-        // The chosen key has to work during the trial, so it is saved first.
-        _ = await actions.save(preferences)
-        saved = preferences
-        trial = .listening
-        actions.startTrial()
-    }
-
-    /// What the trial heard; nil when it heard nothing or couldn't listen.
-    func trialEnded(_ text: String?, problem: String? = nil) {
-        guard step == .dictation else { return }
-        if let text, !text.isEmpty {
-            trial = .done(text)
-        } else {
-            trial = .idle
-            fault = Fault(kind: .failed, title: String(localized: "Dictation didn’t start"),
-                          message: problem ?? String(localized: "No speech was heard. Try once more."))
-        }
-    }
-
-    /// The key was pressed instead of the button.
-    func trialBegan() {
+    /// The drawn key was pressed or let go. The first press asks for what is missing; from
+    /// then on the real key works too.
+    func hold(_ isDown: Bool) {
         guard step == .dictation, fault == nil else { return }
-        trial = .listening
-    }
-
-    // MARK: Saving
-
-    private func verify(_ check: () async -> String?) async -> Bool {
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            fault = Fault(kind: .failed, title: String(localized: "A key is needed"),
-                          message: String(localized: "Paste the provider’s API key, or choose Apple to go on without one."))
-            return false
-        }
-        isWorking = true
-        let problem = await check()
-        isWorking = false
-        guard let problem else { return true }
-        fault = Fault(kind: .failed, title: String(localized: "The key couldn’t be checked"), message: problem)
-        return false
-    }
-
-    private func save() async {
-        isWorking = true
-        let result = await actions.save(preferences)
-        isWorking = false
-        if case .failed(let message) = result {
-            fault = Fault(kind: .failed, title: String(localized: "Settings weren’t saved"), message: message)
+        guard canDictate else {
+            if isDown { Task { await allowDictation() } }
             return
         }
-        saved = preferences
-        trial = .idle
-        open(.customize)
+        if isDown { actions.startTrial() } else { actions.stopTrial() }
+    }
+
+    func allowDictation() async {
+        guard !isAsking else { return }
+        isAsking = true
+        defer { isAsking = false }
+        for capability in Self.speechOrder where !actions.isGranted(capability) {
+            guard await actions.obtain(capability, .dictation, false) else { return refreshGrants() }
+        }
+        refreshGrants()
+    }
+
+    func trialBegan() {
+        guard step == .dictation else { return }
+        fault = nil
+        isListening = true
+        stage.setHolding(true)
+    }
+
+    /// Listening is over; the last words may still be on their way.
+    func trialStopped() {
+        isListening = false
+        stage.setHolding(false)
+    }
+
+    /// Words as they are recognised.
+    func hear(_ text: String) {
+        guard isListening, !text.isEmpty else { return }
+        stage.say(text)
+    }
+
+    /// What the trial heard; nil with a reason when it couldn't listen.
+    func trialEnded(_ text: String?, problem: String? = nil) {
+        guard step == .dictation else { return }
+        trialStopped()
+        if let text, !text.isEmpty {
+            stage.say(text)
+            hasSpoken = true
+        } else if let problem {
+            fault = Fault(kind: .failed, title: String(localized: "Dictation didn’t start"), message: problem)
+        }
     }
 }
