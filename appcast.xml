@@ -3,27 +3,22 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.10</title>
-            <pubDate>Fri, 25 Dec 2026 12:07:49 +0300</pubDate>
-            <sparkle:version>211</sparkle:version>
-            <sparkle:shortVersionString>1.10</sparkle:shortVersionString>
+            <title>1.10.1</title>
+            <pubDate>Fri, 25 Dec 2026 13:03:37 +0300</pubDate>
+            <sparkle:version>212</sparkle:version>
+            <sparkle:shortVersionString>1.10.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.10
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.10.1
 
-- New setup in the notch. It shows what Crenel does in a few short scenes, then sets up your calendar, call sound and dictation one at a time.
-- Pick the calendar you use: Google, Notion, Outlook or Apple. If the account isn't on your Mac yet, Crenel opens Internet Accounts and continues once you add it.
-- Any setup step can wait. Today keeps a "Finish setup" line for what is left.
-- Recording is steadier. A double click on Record no longer stops it, switching tabs in a call no longer looks like the end of the call, and a call you stopped recording isn't offered again.
-- The question about following mute in Zoom and Meet comes after your first recorded call, not during it.
-- One click completes a task. Changing a task's day keeps its time, and you can pick any date and time in the notch.
-- Search and Ask your meetings are one field on the desktop.
-- Events from a Google account open in Google Calendar.
-- If your Mac has no calendar account yet, Today says so and helps you add one.
-- Times follow your Mac's 12 or 24-hour setting everywhere.
-- Settings are simpler: transcription is under Recording, permissions are under General, and calendars are grouped by account.
-- Clearer names and messages for permissions, audio problems and missing files.
+- Restart to update no longer hangs when a window is open over Crenel. If you are updating from 1.10, close Settings before you press Restart this one time.
+- Updates moved to the bottom of Settings, General. You can see the download and unpacking progress there.
+- Settings opens inside the Crenel window, next to the sidebar, instead of on top of it.
+- A click outside a popup closes it. Changes to a task or a speaker's name are kept.
+- Pages, tabs and settings sections blend into each other, and the selection moves with you.
+- The "Nothing today" card in the notch is only as tall as its text.
+- The task archive is called Archived again.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.10/Crenel-1.10.dmg" length="13339350" type="application/octet-stream" sparkle:edSignature="xdXTQCnJdIo93NONxF2D2tJ0+pTfzXZ4pSDrl5FNpS+gyJuUexjdapGS8Mi94+N6NZBR+3hqhEiXsJ+9jkobBQ=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.10.1/Crenel-1.10.1.dmg" length="13386454" type="application/octet-stream" sparkle:edSignature="hQ8nBw37MJ7JZdYNTPbGLYmbd5k8OsVH9ywYiUOQe5kZRLCJXGca6VkqIQ/b2kqWYj5WuRuypuiWHeTzJIc3Bw=="/>
         </item>
     </channel>
 </rss>
