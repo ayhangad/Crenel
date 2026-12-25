@@ -19,7 +19,11 @@ Before recording, explain the purpose, who will have access and any online proce
 
 ## Purchases, security and usage
 
-Apple processes payment. RevenueCat may process an app user ID, app and device details and purchase history as early as app launch to show offers, verify access and restore purchases. This does not involve audio or transcripts. We do not track you for advertising.
+Apple handles payment. We use RevenueCat to check access, restore purchases and analyse subscriptions. RevenueCat may receive a randomly generated app user ID, device details and purchase history as early as app launch. Its customer profile can show the transaction country or, if unavailable, the country estimated from the last connection’s IP address. RevenueCat says it discards the IP address after determining the country. We do not send it audio or transcripts or track you for advertising.
+
+Pocket does not request location permission or use GPS. We use Cloudflare’s estimate of your country and, in Ukraine, your region from your connection’s IP address to check whether automatic titles, summaries and chat are available. We do not save the country or the result of this check in the Pocket database. Your transcription allowance depends on the App Store country of your Apple Account.
+
+The Pocket API derives a temporary value from your IP address to limit device verification requests. These counters do not store your IP address in plain text. Network and hosting providers may keep separate logs.
 
 We verify Apple transaction data and device attestations to check entitlements, prevent duplicate usage charges and limit abuse. We may retain an installation verification key and counter, digests derived from transactions and content, usage totals, processed time ranges and revocation status.
 
@@ -32,6 +36,8 @@ Processing may take place abroad. We require service providers to protect your i
 We obtain information electronically from your choices, recordings and files, device and purchase services. Purposes and legal grounds · {{legalBases}}
 
 If you email us, we process your address and message to handle your request. {{supportProcessing}}
+
+To raise a complaint about how we handle your information, [email us](/pocket/support#privacy-request). We will acknowledge your complaint, investigate it and tell you the outcome. Please do not send audio, transcripts, passwords, verification codes or payment documents.
 
 ## Deletion and your rights
 

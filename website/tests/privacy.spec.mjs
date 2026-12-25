@@ -33,7 +33,7 @@ test("Download buttons fetch the newest DMG directly, GitHub stays a separate li
   for (let index = 0; index < count; index += 1) {
     await expect(downloads.nth(index)).toHaveAttribute("href", "https://github.com/ayhangad/Crenel/releases/latest/download/Crenel.dmg");
   }
-  const github = page.locator(".hero .cta-row").getByRole("link", { name: "GitHub" });
+  const github = page.locator(".nav .right > .github");
   await expect(github).toBeVisible();
   await expect(github).toHaveAttribute("href", "https://github.com/ayhangad/Crenel");
   await expect(github).toHaveAttribute("target", "_blank");

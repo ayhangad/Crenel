@@ -40,7 +40,7 @@ const entry = (await getEntry('pocket', `${version ? `archive/${version}/` : ''}
   .text li + li { margin-top: 14px; }
   .text strong { color: var(--pen-1); font-weight: 600; }
   .text a { color: var(--pen-1); text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
-  .text a[href^='mailto:'] { font-size: 21px; font-weight: 580; letter-spacing: -.02em; }
+  .text #privacy-request + p a { font-size: 21px; font-weight: 580; letter-spacing: -.02em; }
   .text a:hover { text-decoration-color: currentColor; }
   .text mark { padding: 1px 6px; border-radius: 5px; background: #ffb45c; color: #17181a; font: 600 .85em ui-monospace, monospace; }
 </style>

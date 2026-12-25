@@ -19,7 +19,11 @@ Erkläre vor der Aufnahme den Zweck, wer Zugriff bekommt und welche Online-Verar
 
 ## Käufe, Sicherheit und Nutzung
 
-Apple wickelt die Zahlung ab. RevenueCat kann schon beim App-Start eine App-Nutzerkennung, App- und Gerätedaten sowie den Kaufverlauf verarbeiten, um Angebote zu zeigen, den Zugriff zu prüfen und Käufe wiederherzustellen. Audio und Transkripte werden dabei nicht übertragen. Wir setzen kein Werbetracking ein.
+Apple wickelt die Zahlung ab. Wir nutzen RevenueCat, um Zugriffsrechte zu prüfen, Käufe wiederherzustellen und Abos auszuwerten. RevenueCat kann schon beim App-Start eine zufällig erzeugte App-Nutzerkennung, Geräteinformationen und den Kaufverlauf erhalten. Im Kundenprofil kann das Land der Transaktion stehen. Fehlt es, kann RevenueCat das Land anhand der letzten IP-Adresse schätzen und anzeigen. Laut RevenueCat wird die IP-Adresse anschließend verworfen. Wir senden RevenueCat weder Ton noch Transkripte. Wir setzen kein Werbetracking ein.
+
+Pocket fragt keine Standortberechtigung ab und verwendet kein GPS. Cloudflare schätzt anhand deiner IP-Adresse das Land und in der Ukraine auch die Region. Damit prüfen wir, ob automatische Titel, Zusammenfassungen und der Chat verfügbar sind. Wir speichern weder das Land noch das Prüfergebnis in der Pocket-Datenbank. Dein Transkriptionskontingent richtet sich nach dem App Store-Land deines Apple Accounts.
+
+Die Pocket-API erzeugt aus deiner IP-Adresse einen vorübergehenden Wert, um Anfragen zur Geräteprüfung zu begrenzen. In diesen Zählern wird deine IP-Adresse nicht im Klartext gespeichert. Netzwerk- und Hostinganbieter können eigene Protokolle führen.
 
 Wir prüfen Apple-Transaktionsdaten und Gerätebestätigungen, um Berechtigungen zu prüfen, eine doppelte Anrechnung zu vermeiden und Missbrauch vorzubeugen. Wir können Prüfschlüssel und Zähler der Installation, aus Transaktionen und Inhalten abgeleitete Hashwerte, Nutzungsmengen, verarbeitete Zeitabschnitte und den Widerrufsstatus speichern.
 
@@ -32,6 +36,8 @@ Die Verarbeitung kann im Ausland erfolgen. Wir verlangen von Dienstleistern eine
 Wir erhalten Daten elektronisch aus deinen Einstellungen, Aufnahmen und Dateien, von deinem Gerät und von Zahlungsdiensten. Zwecke und Rechtsgrundlagen · {{legalBases}}
 
 Wenn du uns eine E-Mail schreibst, verarbeiten wir deine Adresse und deine Nachricht zur Bearbeitung der Anfrage. {{supportProcessing}}
+
+Wenn du dich über die Verarbeitung deiner Daten beschweren möchtest, [schreib uns](/pocket/support#privacy-request). Wir bestätigen den Eingang, prüfen dein Anliegen und teilen dir das Ergebnis mit. Bitte sende keine Aufnahmen, Transkripte, Passwörter, Bestätigungscodes oder Zahlungsbelege.
 
 ## Löschung und deine Rechte
 

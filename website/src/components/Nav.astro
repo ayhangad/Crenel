@@ -4,7 +4,7 @@ import AppleLogo from './AppleLogo.astro';
 import GitHubLogo from './GitHubLogo.astro';
 import Mark from './Mark.astro';
 import { LATEST_DMG, REPO } from '../lib/site';
-interface Props { brand?: string; home?: string; label?: string; menu?: string; links?: [string, string][]; get?: [string, string] }
+interface Props { brand?: string; home?: string; label?: string; menu?: string; links?: [string, string][]; get?: [string, string] | null }
 const page = Astro.url.pathname === '/' || Astro.url.pathname === '/index.html' ? '' : '/';
 const {
   brand = 'Crenel', home = '/', label = 'Main', menu = 'Menu',
@@ -18,7 +18,7 @@ const {
     <nav class="links" aria-label={label}>{links.map(([text, href]) => <a href={href}>{text}</a>)}</nav>
     <div class="right">
       <slot><a class="github" href={REPO} target="_blank" rel="noopener" aria-label="Crenel on GitHub"><GitHubLogo size={19} /></a></slot>
-      <a class="key dark sm" href={get[1]}><AppleLogo size={15} />{get[0]}</a>
+      {get && <a class="key dark sm" href={get[1]}><AppleLogo size={15} />{get[0]}</a>}
       <details id="nav-menu">
         <summary aria-label={menu}><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7h16M2 13h16"/></svg></summary>
         <nav class="nav-popover" aria-label={menu}>{links.map(([text, href]) => <a href={href}>{text}</a>)}<slot name="menu"><a href={REPO} target="_blank" rel="noopener">GitHub</a></slot></nav>

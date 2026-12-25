@@ -13,6 +13,10 @@ Inform everyone and get permission before recording and online processing. Only 
 
 Recording audio, playing back recordings and exporting existing content need no subscription. Transcription, summaries and Q&A require an active monthly or annual subscription, internet access, a compatible device and AI consent. Automatic titles and summaries are optional.
 
+## Regional availability
+
+Automatic titles, summaries and chat depend on your current region. In unsupported regions, the subscription provides transcription only. This also applies when travelling.
+
 ## Limits
 
 Eligible three-day trials include one hour of transcription in total. After the trial, both plans include 5 hours per month in the Turkish App Store and 10 hours per month in other supported storefronts. Live and file transcription use the same allowance. Usage resets monthly even on the annual plan.

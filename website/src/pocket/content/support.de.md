@@ -26,4 +26,4 @@ Lösche eine Aufnahme in der Mediathek oder wähle Einstellungen → Datenschutz
 
 Nenne bei technischen Problemen dein iPhone-Modell, die iOS- und Pocket-Version und den betroffenen Schritt. Schreib bei Anfragen zu deinen Rechten Datenschutzanfrage in den Betreff. Sende keine Aufnahmen, Transkripte, Belege, Passwörter, Bestätigungscodes oder Ausweisdokumente.
 
-[So verarbeiten wir deine Daten](/pocket/privacy) · {{rightsChannel}}
+[So verarbeiten wir deine Daten](/pocket/privacy)

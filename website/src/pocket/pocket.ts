@@ -9,6 +9,8 @@ export const DOCS = ['privacy', 'support', 'terms'] as const;
 export type Doc = (typeof DOCS)[number];
 
 export const APP_STORE = 'https://apps.apple.com/app/id6851200676';
+/** Set to true once that page is public. Until then the site says the app is coming soon. */
+export const STORE_OPEN = false;
 
 type Field = keyof typeof owner;
 /** A field the owner has to fill in; empty until then. */

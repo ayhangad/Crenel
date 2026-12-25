@@ -26,4 +26,4 @@ Tek bir kayıt için Kütüphane’yi, hepsi için Ayarlar → Gizlilik → Yere
 
 Teknik sorunlarda iPhone modelini, iOS ve Pocket sürümünü, hangi adımda takıldığını yaz. Veri talebin için konu satırına Gizlilik başvurusu yaz. Kayıt, transkript, makbuz, parola, doğrulama kodu veya kimlik belgesi gönderme.
 
-[Verilerini nasıl işliyoruz?](/pocket/privacy) · {{rightsChannel}}
+[Verilerini nasıl işliyoruz?](/pocket/privacy)

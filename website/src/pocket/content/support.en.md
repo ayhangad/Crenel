@@ -26,4 +26,4 @@ Delete one recording from Library or choose Settings → Privacy → Delete loca
 
 For technical issues, include your iPhone model, iOS and Pocket versions and the step that failed. For data rights, use Privacy request as the subject. Do not send recordings, transcripts, receipts, passwords, verification codes or identity documents.
 
-[How we handle your data](/pocket/privacy) · {{rightsChannel}}
+[How we handle your data](/pocket/privacy)

@@ -64,11 +64,11 @@ test("every page has one h1, a title and a description of a readable length", as
   }
 });
 
-test("llms.txt and the sitemap describe the published pages only", async ({ request }) => {
+test("llms.txt and the sitemap describe every page", async ({ request }) => {
   const llms = await (await request.get("/llms.txt")).text();
   expect(llms).toMatch(/^# Crenel\n\n> Crenel is a free, open-source Mac app/);
-  expect(llms).not.toContain("Pocket");
+  expect(llms).toContain("## Crenel Pocket for iPhone");
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  expect(sitemap.match(/<loc>/g)).toHaveLength(2);
-  expect(sitemap.match(/<lastmod>/g)).toHaveLength(2);
+  expect(sitemap.match(/<loc>/g)).toHaveLength(14);
+  expect(sitemap.match(/<lastmod>/g)).toHaveLength(8);
 });

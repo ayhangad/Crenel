@@ -5,7 +5,7 @@ import Footer from '../components/Footer.astro';
 import Mark from '../components/Mark.astro';
 import Nav from '../components/Nav.astro';
 import { copy } from '../pocket/copy';
-import { APP_STORE, LANGS, pocketCanonical, pocketHref, type Doc, type Lang } from '../pocket/pocket';
+import { APP_STORE, LANGS, STORE_OPEN, pocketCanonical, pocketHref, type Doc, type Lang } from '../pocket/pocket';
 import { pocketGraph } from '../lib/schema';
 import { versioned } from '../lib/brandAssets';
 import { EMAIL, REPO } from '../lib/site';
@@ -22,7 +22,7 @@ const at = (hash: string) => (page === 'home' ? hash : `${pocketHref('home', lan
   alternates={[...LANGS.map((l) => ({ lang: l, path: pocketCanonical(page, l) })), { lang: 'x-default', path: bare }]}
   image={{ path: versioned(`/media/pocket/og-${lang}.jpg`), alt: t.liveAlt }}>
   {!version && <script slot="head" type="application/ld+json" set:html={pocketGraph(page, lang)} />}
-  <Nav slot="nav" brand="Crenel Pocket" home={pocketHref('home', lang)} label={t.pages} menu={t.nav.menu} get={[t.get, APP_STORE]}
+  <Nav slot="nav" brand="Crenel Pocket" home={pocketHref('home', lang)} label={t.pages} menu={t.nav.menu} get={STORE_OPEN ? [t.get, APP_STORE] : null}
     links={[[t.nav.features, at('#features')], [t.nav.privacy, at('#privacy')], [t.support, pocketHref('support', lang)], [t.nav.faq, at('#faq')]]}>
     <details class="langs">
       <summary aria-label={`${t.languages}: ${t.language}`}>{t.language}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></summary>
@@ -34,7 +34,7 @@ const at = (hash: string) => (page === 'home' ? hash : `${pocketHref('home', lan
   </Nav>
   <slot />
   <Footer slot="footer" brand="Crenel Pocket" home={pocketHref('home', lang)} about={t.about} label={t.nav.help} note={t.meta} columns={[
-    { head: 'Crenel Pocket', links: [{ text: t.get, href: APP_STORE }, { text: t.nav.features, href: at('#features') }, { text: t.nav.faq, href: at('#faq') }] },
+    { head: 'Crenel Pocket', links: [...(STORE_OPEN ? [{ text: t.get, href: APP_STORE }] : []), { text: t.nav.features, href: at('#features') }, { text: t.nav.faq, href: at('#faq') }] },
     { head: t.nav.help, links: [...(['support', 'privacy', 'terms'] as const).map((doc) => ({ text: t[doc], href: pocketHref(doc, lang), current: doc === page })), { text: EMAIL, href: `mailto:${EMAIL}?subject=Crenel%20Pocket` }] },
     { head: 'Mac', links: [{ text: 'Crenel for macOS', href: '/' }, { text: 'GitHub', href: REPO }] },
   ]}><Mark slot="logo" size={30} /></Footer>

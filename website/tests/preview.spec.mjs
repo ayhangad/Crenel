@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 
 for (const width of [390, 1280]) {
@@ -149,8 +150,11 @@ test("without WebGL 2 the steps stand under each other", async ({ page }) => {
   await expect(page.locator(".story-line .stage")).toBeHidden();
 });
 
-test("unfinished Pocket pages stay off the site", async ({ page, request }) => {
+test("the live build has the Pocket pages with every owner field filled in", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator('a[href^="/pocket"]')).toHaveCount(0);
-  expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/pocket");
+  await expect(page.locator('.hero a[href="/pocket"]').first()).toBeVisible();
+  for (const lang of ["tr", "en", "de"]) for (const name of ["home", "privacy", "support", "terms"]) {
+    const html = readFileSync(`dist/pocket/${lang}/${name}.html`, "utf8");
+    expect(html).not.toMatch(/<mark>|\{\{/);
+  }
 });

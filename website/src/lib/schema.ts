@@ -1,6 +1,6 @@
 // Structured data (schema.org JSON-LD). Every value here is also written on the page it describes.
 import { copy } from '../pocket/copy';
-import { APP_STORE, LANGS, pocketCanonical, type Doc, type Lang } from '../pocket/pocket';
+import { APP_STORE, LANGS, STORE_OPEN, pocketCanonical, type Doc, type Lang } from '../pocket/pocket';
 import { faqs } from './faqs';
 import type { Release } from './releases';
 import { DESCRIPTION, LATEST_DMG, ORIGIN, REPO, X_URL } from './site';
@@ -42,8 +42,8 @@ export function pocketGraph(page: Doc | 'home', lang: Lang) {
   if (page !== 'home') return print(trail(['Crenel Pocket', home], [t[page], pocketCanonical(page, lang)]));
   return print({
     '@type': 'MobileApplication', '@id': at('/pocket#app'), name: 'Crenel Pocket', url: at(home), description: t.lede, inLanguage: LANGS,
-    applicationCategory: 'ProductivityApplication', operatingSystem: 'iOS 26 or later', downloadUrl: APP_STORE, installUrl: APP_STORE, sameAs: APP_STORE,
-    offers: { ...free, description: t.plans.title }, featureList: [...t.plans.free[1], ...t.plans.paid[1]],
+    applicationCategory: 'ProductivityApplication', operatingSystem: 'iOS 26 or later',
+    ...(STORE_OPEN && { downloadUrl: APP_STORE, installUrl: APP_STORE, sameAs: APP_STORE, offers: { ...free, description: t.plans.title } }), featureList: [...t.plans.free[1], ...t.plans.paid[1]],
     image: at(`/media/pocket/og-${lang}.jpg`), author: { '@id': author['@id'] },
   }, website, author, questions(t.faq, `${at(home)}#faq`, lang), trail(['Crenel', '/'], ['Crenel Pocket', home]));
 }

@@ -19,7 +19,11 @@ Birini kaydetmeden önce amacı, kimlerin erişeceğini ve varsa çevrimiçi iş
 
 ## Satın alma, güvenlik ve kullanım
 
-Apple ödemeyi gerçekleştirir. Teklifleri göstermek, erişimi kontrol etmek ve satın alımları geri yüklemek için RevenueCat uygulama açıldığında bile uygulama kullanıcı kimliği, uygulama ve cihaz bilgileri ile satın alma geçmişini işleyebilir. Bu işlem için ses veya transkript gönderilmez. Reklam takibi yapmayız.
+Apple ödemeyi işler. Abonelik hakkını kontrol etmek, satın alımları geri yüklemek ve abonelikleri analiz etmek için RevenueCat kullanırız. Uygulama açıldığında RevenueCat rastgele oluşturulmuş bir uygulama kimliği, cihaz bilgileri ve satın alma geçmişini alabilir. Müşteri profilinde varsa işlem ülkesini, yoksa son bağlantının IP adresinden tahmin ettiği ülkeyi gösterebilir. RevenueCat, ülkeyi belirledikten sonra IP adresini saklamadığını bildirir. RevenueCat’e ses veya metin göndermeyiz. Reklam takibi yapmayız.
+
+Pocket telefonunun konum iznini istemez ve GPS kullanmaz. Otomatik başlık, özet ve sohbetin kullanılabilirliğini kontrol etmek için Cloudflare’ın bağlantının IP adresinden tahmin ettiği ülkeyi ve Ukrayna’da bölgeyi kullanırız. Bu kontrolün sonucunu veya ülkeyi Pocket veritabanına kaydetmeyiz. Abonelikteki transkript süresi ise Apple hesabının App Store ülkesine göre belirlenir.
+
+Pocket API, cihaz doğrulama isteklerini sınırlamak için IP adresinden geçici bir değer üretir. Bu sayaçlarda açık IP adresi tutulmaz. Ağ ve barındırma sağlayıcılarının günlükleri ayrıca değerlendirilir.
 
 Hakkını doğrulamak, aynı işlemi iki kez saymamak ve kötüye kullanımı önlemek için Apple işlem bilgilerini ve cihaz doğrulamasını kontrol ederiz. Kurulumun doğrulama anahtarı ve sayacı, işlem ve içerikten türetilmiş özet değerler, kullanım miktarı, işlenen zaman aralıkları ve iptal durumu tutulabilir.
 
@@ -32,6 +36,8 @@ Pocket API ses, transkript veya sohbet arşivi tutmaz. Saatlik temizlik, 24 saat
 Bilgileri uygulamadaki seçimlerinden, kayıt ve dosyalardan, cihazdan ve satın alma hizmetlerinden elektronik olarak alırız. İşleme amaçları ve hukuki dayanaklar · {{legalBases}}
 
 Bize e-posta gönderirsen adresini ve mesajını talebini yanıtlamak için işleriz. {{supportProcessing}}
+
+Verilerinin nasıl işlendiğiyle ilgili bir şikâyetin varsa [bize yazabilirsin](/pocket/support#privacy-request). Başvurunu aldığımızı bildirir, konuyu inceler ve sonucu sana iletiriz. Ses kaydı, transkript, şifre, doğrulama kodu veya ödeme belgesi gönderme.
 
 ## Silme ve hakların
 

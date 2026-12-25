@@ -1,5 +1,5 @@
 // The questions on the Mac page. Its structured data and llms.txt use the same answers.
-import { pocketPublished } from '../pocket/pocket';
+import { STORE_OPEN, pocketPublished } from '../pocket/pocket';
 
 export const faqs: [string, string][] = [
   ['What is Crenel?', 'Crenel is a free, open-source Mac app that works from the MacBook notch. It shows your next meeting and your calendar, records meetings and turns them into notes and action items, types what you say in any app, and keeps your tasks. Transcription and notes are made on your Mac by default.'],
@@ -12,5 +12,5 @@ export const faqs: [string, string][] = [
   ['Do I need an account?', 'No. There is nothing to sign up for, and there are no analytics.'],
   ['Which calls can it record?', 'Anything your Mac plays. Zoom and Google Meet calls are noticed on their own; for Slack, Teams, FaceTime or anything else, press Record. Nothing to install in the browser.'],
   ['Who is responsible for recording a call?', 'You are. Meet recordings include all audio playing on your Mac. Crenel also records your microphone unless you turn it off in Crenel. It does not notify anyone on the call. Whether you may record, and asking the others, is up to you and the law where you are.'],
-  ...(pocketPublished ? [['Is there an iPhone app?', 'Yes, Crenel Pocket. It records conversations on your iPhone and turns them into text, decisions and action items. It is a separate app and does not sync with the Mac app. Transcription, summaries and Q&A require an in-app purchase.'] as [string, string]] : []),
+  ...(pocketPublished ? [['Is there an iPhone app?', `Yes, Crenel Pocket.${STORE_OPEN ? '' : ' It is coming soon to the App Store.'} It records conversations on your iPhone and turns them into text, decisions and action items. It is a separate app and does not sync with the Mac app. Transcription, summaries and Q&A require an in-app purchase.`] as [string, string]] : []),
 ];

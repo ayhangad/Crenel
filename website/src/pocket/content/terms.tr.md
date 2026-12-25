@@ -13,6 +13,10 @@ Kayıttan ve çevrimiçi işlemeden önce katılımcıları bilgilendirip izinle
 
 Ses kaydetmek, mevcut kayıtları dinlemek ve mevcut içeriği dışa aktarmak için abonelik gerekmez. Transkript, özet ve soru-cevap için etkin aylık veya yıllık abonelik, internet, uyumlu cihaz ve yapay zekâ izni gerekir. Otomatik başlık ve özet isteğe bağlıdır.
 
+## Bölgesel erişim
+
+Otomatik başlık, özet ve sohbet bulunduğun bölgeye bağlıdır. Desteklenmeyen bir bölgede abonelik yalnızca transkript sunar. Bu sınır seyahat ederken de geçerlidir.
+
 ## Kullanım sınırları
 
 Uygun kullanıcıların üç günlük denemesi toplam bir saat transkript içerir. Sonrasında iki planda da süre Türkiye App Store’da ayda 5 saat, diğer desteklenen mağazalarda ayda 10 saattir. Canlı ve dosyadan metne çevirme aynı süreyi kullanır. Yıllık planda da haklar her ay yenilenir.

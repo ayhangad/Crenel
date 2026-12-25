@@ -13,6 +13,10 @@ Informiere alle Beteiligten und hol vor der Aufnahme und der Online-Verarbeitung
 
 Aufnehmen, Abspielen und Exportieren vorhandener Inhalte ist ohne Abo möglich. Für Transkription, Zusammenfassungen und Fragen brauchst du ein aktives Monats- oder Jahresabo, Internetzugang, ein kompatibles Gerät und die KI-Einwilligung. Automatische Titel und Zusammenfassungen sind optional.
 
+## Regionale Verfügbarkeit
+
+Automatische Titel, Zusammenfassungen und der Chat hängen von deiner aktuellen Region ab. In nicht unterstützten Regionen umfasst das Abo nur die Transkription. Das gilt auch auf Reisen.
+
 ## Nutzungsgrenzen
 
 Der dreitägige Probezeitraum umfasst bei Berechtigung insgesamt eine Stunde Transkription. Danach enthalten beide Abos im türkischen App Store 5 Stunden pro Monat und in den übrigen unterstützten Stores 10 Stunden pro Monat. Live- und Dateitranskription teilen sich das Kontingent. Auch beim Jahresabo wird es monatlich erneuert.

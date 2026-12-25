@@ -105,7 +105,7 @@ for (const scheme of ["light", "dark"]) test(`nothing overflows at 320px or with
       if (zoom > 1) await page.addStyleTag({ content: `main :is(h1,h2,p,li,a,button):not(.live-phone *){ font-size: ${17 * zoom}px !important }` });
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${path} ${lang} ${width}`).toBeLessThanOrEqual(width);
       // The hero clips what leaves the screen, so the page width alone does not show it.
-      const cut = await page.evaluate(() => [...document.querySelectorAll(".cta-row a")].filter((a) => { const r = a.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length);
+      const cut = await page.evaluate(() => [...document.querySelectorAll(".cta-row .key")].filter((a) => { const r = a.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).length);
       if (zoom === 1) expect(cut, `${path} ${lang} ${width}`).toBe(0);
     }
   }
@@ -211,7 +211,9 @@ test("the Mac page leads to the iPhone and back", async ({ page }) => {
   await expect(page.locator(".bridge .say")).toHaveCSS("opacity", "1");
   await page.getByRole("link", { name: "See Crenel Pocket" }).click();
   await expect(page).toHaveURL("/pocket");
-  await expect(page.locator('main a[href="https://apps.apple.com/app/id6851200676"]')).toHaveCount(2);
+  // The App Store page is not public yet, so nothing links to it.
+  await expect(page.locator('a[href*="apps.apple.com/app/"]')).toHaveCount(0);
+  await expect(page.locator("main").getByText("Coming soon to the App Store")).toHaveCount(2);
   await page.locator(".open").getByRole("link", { name: "Crenel for macOS" }).click();
   await expect(page).toHaveURL("/");
   await page.locator(".hero").getByRole("link", { name: "Crenel for iPhone", exact: true }).click();

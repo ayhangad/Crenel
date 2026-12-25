@@ -68,8 +68,9 @@ browser's language, then English.
   files to `src/pocket/content/archive/<date>/` under the same names.
 - **Server.** `server/pocket.mjs` runs next to nginx in the same container and picks the language. It
   has no dependencies and needs no environment variables.
-- **The App Store link** is `APP_STORE` in `src/pocket/pocket.ts`. Check that the page is public before
-  the Pocket pages go live.
+- **The App Store link** is `APP_STORE` in `src/pocket/pocket.ts`. While `STORE_OPEN` is `false`, the
+  pages say the app is coming soon and nothing links to the store. Set it to `true` once the page is
+  public.
 
 ## Search and AI assistants
 
