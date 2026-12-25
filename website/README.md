@@ -23,8 +23,7 @@ Needs Node 22.23 or later (see `.nvmrc`).
   `macos/Scripts/release-candidate.sh <version> --publish` redeploys the site through the
   Dokploy API once the release is public and waits until the home page shows the version. A version without a GitHub release shows
   as "Coming soon".
-- **Contact** is `crenel@ayhan.fyi` and X (`src/lib/site.ts`). Cloudflare Email Routing forwards the
-  address. `Base.astro` turns off Cloudflare's email obfuscation so it also works without JavaScript.
+- **Contact** links live in `src/lib/site.ts`.
 
 ## Page layout
 
@@ -74,7 +73,7 @@ browser's language, then English.
 
 ## Search and AI assistants
 
-- `src/lib/schema.ts` holds the structured data: the app, its author and the FAQ on the Mac page, the
+- `src/lib/schema.ts` holds the structured data: the app and the FAQ on the Mac page, the
   version list on `/releases`, the iPhone app and breadcrumbs on the Pocket pages. It repeats only what
   the page says. There are no ratings, because there are none to show.
 - `src/lib/faqs.ts` feeds the FAQ, its structured data and `/llms.txt`.
@@ -82,8 +81,6 @@ browser's language, then English.
   English is `/pocket` without `?lang=`; Turkish and German keep theirs (`pocketCanonical`).
 - After a deploy, `npm run indexnow` reports the addresses to Bing and the other IndexNow engines. The
   key is the 32-character `.txt` file in `public/`.
-- Cloudflare adds its managed rules above `public/robots.txt` for the whole `ayhan.fyi` zone. They stop
-  AI training crawlers (GPTBot, ClaudeBot) and let search crawlers in.
 
 ## Updating the artwork
 
