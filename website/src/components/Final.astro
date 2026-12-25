@@ -1,0 +1,11 @@
+---
+import CrenelLight from './CrenelLight.astro';
+interface Props { title: string; meta: string }
+const { title, meta } = Astro.props;
+---
+<section class="final reveal" id="crenel-light">
+  <CrenelLight standalone />
+  <h2 class="h2">{title}</h2>
+  <div class="cta-row"><slot /></div>
+  <p class="meta">{meta}</p>
+</section>

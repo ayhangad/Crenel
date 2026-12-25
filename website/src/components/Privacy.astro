@@ -1,0 +1,19 @@
+---
+import Lamp from './Lamp.astro';
+import PrivacyIcon from './PrivacyIcon.astro';
+interface Props { tag: string; title: string; text?: string; items: string[][] }
+const { tag, title, text, items } = Astro.props;
+---
+<section class="section wrap split reveal" id="privacy">
+  <div>
+    <span class="tag"><Lamp on="g" />{tag}</span>
+    <h2 class="h2">{title}</h2>
+    {text && <p class="lede">{text}</p>}
+    <slot />
+  </div>
+  <div class="privacy-list">
+    {(['storage', 'recording', 'providers'] as const).map((kind, i) => (
+      <div class="privacy-item"><PrivacyIcon kind={kind} /><h3>{items[i][0]}</h3><p>{items[i][1]}</p></div>
+    ))}
+  </div>
+</section>

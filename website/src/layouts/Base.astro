@@ -1,57 +1,82 @@
 ---
 import '../styles/global.css';
 import { favicon, touchIcon, socialImage } from '../lib/brandAssets';
+import { DESCRIPTION } from '../lib/site';
+import latin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import latinExt from '@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2?url';
 import Sprite from '../components/Sprite.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 
-interface Props { title?: string; description?: string; noindex?: boolean }
+interface Props {
+  title?: string; description?: string; noindex?: boolean;
+  lang?: string; skip?: string; bodyClass?: string;
+  /** The public path when it differs from the built file, with its other languages. */
+  path?: string; alternates?: { lang: string; path: string }[];
+  image?: { path: string; alt: string };
+}
 const {
-  title = "Crenel: your Mac's notch, at work",
-  description = 'Calendar, dictation, tasks and meeting notes in the MacBook notch. Free and open source. On-device transcription and notes by default.',
+  title = 'Crenel: MacBook notch app for calendar, meetings and dictation',
+  description = DESCRIPTION,
   noindex = false,
+  lang = 'en',
+  skip = 'Skip to content',
+  bodyClass,
+  alternates = [],
+  image = socialImage,
 } = Astro.props;
 // Pages are built as files (releases.html); the public URL has no extension.
-const path = Astro.url.pathname.replace(/index\.html$/, '').replace(/\.html$/, '');
+const path = Astro.props.path ?? Astro.url.pathname.replace(/index\.html$/, '').replace(/\.html$/, '');
 const canonical = !noindex && Astro.site ? new URL(path, Astro.site).href : undefined;
-const og = Astro.site ? new URL(socialImage, Astro.site).href : socialImage;
+const locales: Record<string, string> = { en: 'en_US', tr: 'tr_TR', de: 'de_DE' };
+const og = Astro.site ? new URL(image.path, Astro.site).href : image.path;
 ---
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline>document.documentElement.classList.add('js');</script>
     <title>{title}</title>
     <meta name="description" content={description} />
-    {noindex && <meta name="robots" content="noindex" />}
+    <meta name="robots" content={noindex ? 'noindex' : 'max-image-preview:large'} />
     {canonical && <link rel="canonical" href={canonical} />}
+    {canonical && alternates.map((a) => <link rel="alternate" hreflang={a.lang} href={new URL(a.path, Astro.site).href} />)}
+    <link rel="preload" as="font" type="font/woff2" href={latin} crossorigin />
+    {lang === 'tr' && <link rel="preload" as="font" type="font/woff2" href={latinExt} crossorigin />}
     <link rel="icon" href={favicon} type="image/svg+xml" />
     <link rel="apple-touch-icon" href={touchIcon} />
     <meta name="theme-color" content="#090a0b" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Crenel" />
     {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:locale" content={locales[lang]} />
+    {alternates.filter((a) => a.lang !== lang && locales[a.lang]).map((a) => <meta property="og:locale:alternate" content={locales[a.lang]} />)}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:image" content={og} />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Crenel in the MacBook notch showing the next meeting and today’s agenda" />
+    <meta property="og:image:alt" content={image.alt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:creator" content="@ayhangad" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={og} />
+    <meta name="twitter:image:alt" content={image.alt} />
     <slot name="head" />
   </head>
-  <body>
-    <a href="#main" class="skip-link">Skip to content</a>
+  <body class={bodyClass}>
+    <!-- Cloudflare would otherwise hide the email address from visitors without JavaScript. -->
+    <!--email_off-->
+    <a href="#main" class="skip-link">{skip}</a>
     <Sprite />
 
-    <Nav />
+    <slot name="nav"><Nav /></slot>
     <slot />
-    <Footer />
+    <slot name="footer"><Footer /></slot>
+    <!--/email_off-->
     <script>
       // Reveal sections as they scroll in.
       const io = new IntersectionObserver((entries) => {

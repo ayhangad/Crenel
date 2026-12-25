@@ -1,0 +1,28 @@
+---
+// The Mac app on the iPhone page, laid out like the iPhone on the Mac page.
+import Icon from '../Icon.astro';
+import Lamp from '../Lamp.astro';
+import { copy } from '../../pocket/copy';
+import type { Lang } from '../../pocket/pocket';
+const { lang } = Astro.props as { lang: Lang };
+const t = copy[lang].mac;
+---
+<section class="section wrap other reveal" id="mac">
+  <div>
+    <span class="tag"><Lamp on="a" />Mac</span>
+    <h2 class="h2">{t.title}</h2>
+    <p class="lede">{t.text}</p>
+    <a class="key light" href="/" hreflang="en">{t.link}<Icon id="i-arrow-right" size={15} /></a>
+    <p class="meta">{t.meta}</p>
+  </div>
+  <a class="window" href="/" hreflang="en" aria-label="Crenel for macOS"><img src="/media/desktopWindow.webp" width="1060" height="746" loading="lazy" alt="" /></a>
+</section>
+
+<style>
+  .other { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 40px 6vw; }
+  .lede { margin: 20px 0 28px; }
+  .meta { margin-top: 20px; }
+  .window { display: block; margin: 0; transition: translate .4s var(--spring); }
+  .window:hover { translate: 0 -6px; }
+  @media (max-width: 860px) { .other { grid-template-columns: minmax(0, 1fr); } }
+</style>

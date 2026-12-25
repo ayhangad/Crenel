@@ -36,11 +36,13 @@ test("SEO metadata: 404 is noindex without canonical, home emits SoftwareApplica
   await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
 
   await page.goto("/");
-  const jsonLdText = await page.locator('script[type="application/ld+json"]').textContent();
-  expect(jsonLdText).toBeTruthy();
-  const parsed = JSON.parse(jsonLdText);
-  expect(parsed["@type"]).toBe("SoftwareApplication");
-  expect(parsed.name).toBe("Crenel");
+  const { "@graph": graph } = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  const app = graph.find((item) => item["@type"] === "SoftwareApplication");
+  expect(app.name).toBe("Crenel");
+  expect(app.offers.price).toBe("0");
+  // The answers in the structured data are the ones on the page.
+  const { mainEntity } = graph.find((item) => item["@type"] === "FAQPage");
+  expect(mainEntity.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(await page.locator("#faq details").evaluateAll((all) => all.map((d) => [d.querySelector("summary").textContent.trim(), d.querySelector("p").textContent])));
 });
 
 test.describe("without JavaScript", () => {
@@ -51,4 +53,22 @@ test.describe("without JavaScript", () => {
     const opacity = await page.locator(".reveal").first().evaluate((el) => getComputedStyle(el).opacity);
     expect(opacity).toBe("1");
   });
+});
+
+test("every page has one h1, a title and a description of a readable length", async ({ page }) => {
+  for (const path of ["/", "/releases"]) {
+    await page.goto(path);
+    await expect(page.locator("h1")).toHaveCount(1);
+    expect((await page.title()).length).toBeLessThanOrEqual(65);
+    expect((await page.locator("meta[name=description]").getAttribute("content")).length).toBeLessThanOrEqual(165);
+  }
+});
+
+test("llms.txt and the sitemap describe the published pages only", async ({ request }) => {
+  const llms = await (await request.get("/llms.txt")).text();
+  expect(llms).toMatch(/^# Crenel\n\n> Crenel is a free, open-source Mac app/);
+  expect(llms).not.toContain("Pocket");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap.match(/<loc>/g)).toHaveLength(2);
+  expect(sitemap.match(/<lastmod>/g)).toHaveLength(2);
 });

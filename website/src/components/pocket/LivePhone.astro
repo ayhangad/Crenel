@@ -1,0 +1,150 @@
+---
+// The app's recording screen as working HTML, drawn to its own measures: 1em is one point.
+// Set --phone to the width. Inside a link pass `plain`, then nothing in it can be pressed.
+import type { Lang } from '../../pocket/pocket';
+import { recording, spoken } from '../../pocket/recording';
+import { clockSVG } from '../../lib/pocket/wave';
+
+interface Props { lang: Lang; label?: string; auto?: boolean; plain?: boolean }
+const { lang, label, auto = false, plain = false } = Astro.props;
+const { title, speakers, lines, ui } = recording[lang];
+const Key = plain ? 'span' : 'button';
+const key = plain ? {} : { type: 'button' as const };
+const said = spoken(lines);
+const solid = {
+  home: 'M2.1 10.6 Q2.1 9.1 3.5 8 L10 2.7 Q12 .95 14 2.7 L20.5 8 Q21.9 9.1 21.9 10.6 V18.2 Q21.9 22 18 22 H15.6 Q14.4 22 14.4 20.8 V16.1 A2.4 2.4 0 0 0 9.6 16.1 V20.8 Q9.6 22 8.4 22 H6 Q2.1 22 2.1 18.2Z',
+  folder: 'M1.3 7 Q1.3 3.6 4.8 3.6 H8.4 C11.2 3.6 11 6.1 13.6 6.1 H19.3 Q22.7 6.1 22.7 9.5 V16.9 Q22.7 20.8 18.7 20.8 H5.3 Q1.3 20.8 1.3 16.9Z M5.4 8.8 a.85 .85 0 0 0 0 1.7 H18.6 a.85 .85 0 0 0 0 -1.7Z',
+  gear: 'M20.37 9.28 Q20.54 9.87 21.29 10.02 L22.52 10.33 Q23.14 10.43 23.21 11.02 L23.21 12.98 Q23.14 13.57 22.52 13.67 L21.29 13.98 Q20.54 14.13 20.37 14.72 L19.84 16 Q19.54 16.53 19.97 17.17 L20.62 18.26 Q20.98 18.77 20.62 19.23 L19.23 20.62 Q18.77 20.98 18.26 20.62 L17.17 19.97 Q16.53 19.54 16 19.84 L14.72 20.37 Q14.13 20.54 13.98 21.29 L13.67 22.52 Q13.57 23.14 12.98 23.21 L11.02 23.21 Q10.43 23.14 10.33 22.52 L10.02 21.29 Q9.87 20.54 9.28 20.37 L8 19.84 Q7.47 19.54 6.83 19.97 L5.74 20.62 Q5.23 20.98 4.77 20.62 L3.38 19.23 Q3.02 18.77 3.38 18.26 L4.03 17.17 Q4.46 16.53 4.16 16 L3.63 14.72 Q3.46 14.13 2.71 13.98 L1.48 13.67 Q.86 13.57 .79 12.98 L.79 11.02 Q.86 10.43 1.48 10.33 L2.71 10.02 Q3.46 9.87 3.63 9.28 L4.16 8 Q4.46 7.47 4.03 6.83 L3.38 5.74 Q3.02 5.23 3.38 4.77 L4.77 3.38 Q5.23 3.02 5.74 3.38 L6.83 4.03 Q7.47 4.46 8 4.16 L9.28 3.63 Q9.87 3.46 10.02 2.71 L10.33 1.48 Q10.43 .86 11.02 .79 L12.98 .79 Q13.57 .86 13.67 1.48 L13.98 2.71 Q14.13 3.46 14.72 3.63 L16 4.16 Q16.53 4.46 17.17 4.03 L18.26 3.38 Q18.77 3.02 19.23 3.38 L20.62 4.77 Q20.98 5.23 20.62 5.74 L19.97 6.83 Q19.54 7.47 19.84 8 L20.37 9.28Z M12 7.75 A4.25 4.25 0 1 0 12 16.25 A4.25 4.25 0 1 0 12 7.75Z',
+};
+---
+<div class="live-phone" data-state="ready" data-auto={auto || undefined} role={plain ? undefined : 'group'} aria-label={label} aria-hidden={plain ? 'true' : undefined}>
+  <div class="glass">
+    <i class="island"></i>
+    <div class="top ready" aria-hidden="true"><img src="/media/lamps.svg" width="27" height="17" alt="" /><b>Crenel Pocket</b></div>
+    <div class="top live" aria-hidden="true">
+      <i class="round"><svg viewBox="0 0 24 24"><path d="M4.8 8.8 12 16l7.2-7.2" /></svg></i><b>{title}</b>
+      <i class="pair"><svg viewBox="0 0 24 24"><path d="M4.2 14.8 15.4 3.6Q17.9 1.1 20.3 3.5 22.7 5.9 20.2 8.4L9 19.6 3 21ZM13.7 5.3l4.8 4.8" /></svg><svg viewBox="0 0 24 24" class="solid"><circle cx="5" cy="12" r="1.65" /><circle cx="12" cy="12" r="1.65" /><circle cx="19" cy="12" r="1.65" /></svg></i>
+    </div>
+    <div class="state"><i></i><span data-ready={ui.ready} data-recording={ui.recording} data-paused={ui.paused}>{ui.ready}</span></div>
+    <div class="digits" aria-hidden="true" set:html={clockSVG('00:00')} />
+    <canvas aria-hidden="true"></canvas>
+
+    <div class="layer ready">
+      <i class="side" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5V15M7.6 10.7l4.4 4.4 4.4-4.4M6.3 6.5h-.6Q2.8 6.5 2.8 9.5V18q0 3 3 3h12.4q3 0 3-3V9.5q0-3-2.9-3h-.6" /></svg></i>
+      <Key {...key} class="rec" aria-label={plain ? undefined : ui.start}><i></i></Key>
+      <i class="side right" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" /><path d="M2.8 12h18.4M12 2.5c-5.2 3.7-5.2 15.3 0 19 5.2-3.7 5.2-15.3 0-19Z" /></svg></i>
+      <div class="recent" aria-hidden="true">
+        <div class="title"><b>{ui.recent}</b><span>{ui.all} ›</span></div>
+        <div class="row"><b>{title}</b><small>{ui.today} · 12:46</small><span>00:32 ›</span></div>
+      </div>
+      <div class="tabs" aria-hidden="true">
+        <svg viewBox="0 0 24 24" class="solid"><path d={solid.home} /></svg>
+        <svg viewBox="0 0 24 24" class="solid"><rect x="1.4" y="3.4" width="4.8" height="17.8" rx="1.55" /><rect x="7.7" y="2" width="4.8" height="19.2" rx="1.55" /><rect x="15.8" y="4.4" width="5.2" height="16.7" rx="1.55" transform="rotate(-14 18.4 13)" /></svg>
+        <svg viewBox="0 0 24 24" class="solid"><path fill-rule="evenodd" d={solid.folder} /></svg>
+        <svg viewBox="0 0 24 24" class="solid"><path fill-rule="evenodd" d={solid.gear} /></svg>
+      </div>
+    </div>
+
+    <div class="layer live">
+      <div class="head" aria-hidden="true"><b>{ui.live}</b><span>{ui.auto}</span></div>
+      <div class="said" aria-hidden="true">
+        {said.map((words, i) => (
+          <div class="entry" hidden><div class:list={['who', { second: i % 2 }]}><b>{speakers[i % 2]}</b><span>{`00:${String(i * 5).padStart(2, '0')}`}</span></div><div class="text">{words.map(({ text, at }) => <span data-at={at.toFixed(2)}>{text} </span>)}</div></div>
+        ))}
+      </div>
+      <div class="controls">
+        <Key {...key} class="toggle"><svg viewBox="0 0 24 24" class="solid" aria-hidden="true"><rect x="5" y="3.4" width="5.2" height="17.2" rx="1.45" /><rect x="13.8" y="3.4" width="5.2" height="17.2" rx="1.45" /></svg><b data-pause={ui.pause} data-resume={ui.resume}>{ui.pause}</b></Key>
+        <Key {...key} class="end"><svg viewBox="0 0 24 24" class="solid" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5" /></svg><b>{ui.finish}</b></Key>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .live-phone {
+    position: relative; font-size: calc(var(--phone, 330px) / 410); width: 410em; height: 864em; padding: 10em; border-radius: 65em;
+    background: #020202; box-shadow: inset 0 0 0 1px #777b7d, 0 0 0 1.5px #272a2c, 0 0 0 2.5px #45484a, 0 24px 70px #000c;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', var(--font); color: #f5f5f5; text-align: left; letter-spacing: -.02em; line-height: 1.2;
+  }
+  .glass {
+    position: relative; width: 390em; height: 844em; border-radius: 55em; overflow: hidden; isolation: isolate;
+    background: radial-gradient(70% 34% at 50% 32%, #c8702829, transparent), radial-gradient(90% 30% at 30% 104%, #35748f2e, transparent), #09090b;
+  }
+  /* Text gets its size on the inside, so that every box above keeps counting in points. */
+  .glass :where(b, span, small) { font-weight: 500; }
+  .glass :where(b, .who span, .head span, .recent span, .recent small, .state span, .entry .text) { font-size: 16em; }
+  svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .solid { fill: currentColor; stroke: none; }
+  .island { position: absolute; z-index: 2; left: 132em; top: 12em; width: 126em; height: 37em; border-radius: 19em; background: #000; }
+  .top { position: absolute; top: 57em; inset-inline: 20em; height: 44em; display: flex; align-items: center; }
+  .top b { font-size: 20em; font-weight: 600; letter-spacing: -.045em; }
+  .top.ready { gap: 8em; }
+  .top img { width: 27em; height: 17em; }
+  .top.live { gap: 12em; }
+  .round, .pair, .side { display: grid; place-items: center; width: 44em; height: 44em; border-radius: 50em; background: #ffffff1c; box-shadow: inset 0 0 0 1px #ffffff14; }
+  .round svg, .pair svg, .side svg { width: 24em; height: 24em; }
+  .pair { margin-left: auto; width: 88em; grid-template-columns: 1fr 1fr; }
+  .state { position: absolute; top: 122em; inset-inline: 0; height: 18em; display: flex; justify-content: center; align-items: center; gap: 9em; color: #b9b9bf; }
+  .state span { font-size: 14em; }
+  .state i { width: 7em; height: 7em; border-radius: 50%; background: #88d9b3; box-shadow: 0 0 9em #88d9b3; }
+  .digits { position: absolute; top: 151em; left: 0; width: 100%; height: 62em; display: grid; place-items: center; filter: drop-shadow(0 0 12em #ff950042); }
+  .digits :global(svg) { height: 62em; stroke: none; }
+  .digits :global(.off) { opacity: .075; }
+  canvas { position: absolute; left: 0; top: 221em; width: 390em; height: 112em; mask-image: linear-gradient(90deg, transparent, #000 11% 89%, transparent); }
+  .state, .digits, canvas { transition: translate .55s var(--spring); }
+  [data-state=ready] .state { translate: 0 28em; }
+  [data-state=ready] .digits { translate: 0 31em; }
+  [data-state=ready] canvas { translate: 0 52em; }
+
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+  .layer > * { pointer-events: auto; }
+  .ready, .live { transition: opacity .26s, translate .5s var(--spring), visibility 0s; }
+  [data-state=ready] .live, .live-phone:not([data-state=ready]) .ready { opacity: 0; visibility: hidden; transition: opacity .18s, translate .3s, visibility 0s .18s; }
+  [data-state=ready] .layer.live { translate: 0 40em; }
+  .live-phone:not([data-state=ready]) .layer.ready { translate: 0 40em; }
+  .rec { position: absolute; left: 157em; top: 414em; width: 76em; height: 76em; padding: 8em; border-radius: 50%; background: #ff79703d; box-shadow: inset 0 0 0 1px #ffffff26; cursor: pointer; }
+  .rec i { display: block; height: 100%; border-radius: 50%; background: linear-gradient(145deg, #f58072, #e7463a 70%); box-shadow: inset 0 1em 1em #fff6; transition: scale .2s var(--ease); }
+  .rec:active i, .tapped .rec i { scale: .84; }
+  .tapped .rec::after { content: ''; position: absolute; inset: -6em; border-radius: 50%; border: 3em solid #ff7970; animation: ring .5s var(--ease) both; }
+  @keyframes ring { from { scale: .7; opacity: 1; } to { scale: 1.5; opacity: 0; } }
+  .side { position: absolute; left: 73em; top: 426em; width: 52em; height: 52em; }
+  .side.right { left: 265em; }
+  .recent { position: absolute; top: 540em; inset-inline: 20em; }
+  .recent .title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 17em; }
+  .recent .title b { font-size: 20em; font-weight: 600; letter-spacing: -.035em; }
+  .recent span, .recent small { color: #b9b9bf; }
+  .recent .row { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 5em; padding-bottom: 17em; border-bottom: 1px solid #ffffff14; }
+  .recent .row span { grid-area: 1 / 2 / 3; }
+  .recent small { grid-row: 2; font-size: 14em; color: #9a9a9f; }
+  .tabs { position: absolute; left: 21em; top: 762em; width: 348em; height: 61em; padding: 4em; border-radius: 31em; background: #ffffff1f; box-shadow: inset 0 0 0 1px #ffffff1a; display: grid; grid-template-columns: repeat(4, 1fr); place-items: center; }
+  .tabs svg { width: 26em; height: 26em; }
+  .tabs svg:first-child { color: #ffc478; width: 100%; height: 100%; padding: 13em 0; border-radius: 27em; background: #0c0f13; }
+
+  .head { position: absolute; top: 334em; inset-inline: 20em; height: 22em; display: flex; justify-content: space-between; align-items: center; }
+  .head b { font-size: 18em; font-weight: 600; letter-spacing: -.035em; }
+  .head span, .who span { font-size: 13em; color: #9a9a9f; }
+  .said { position: absolute; top: 366em; bottom: 88em; inset-inline: 20em; overflow: hidden; mask-image: linear-gradient(transparent, #000 16em calc(100% - 20em), transparent); }
+  .entry { padding: 18em 0 6em; }
+  .entry[hidden] { display: none; }
+  .who { display: flex; align-items: center; gap: 9em; margin-bottom: 9em; }
+  .who::before { content: ''; width: 3em; height: 14em; border-radius: 2em; background: #ffb45c; }
+  .who.second::before { background: #88d9b3; }
+  .who span { margin-left: auto; }
+  .entry .text { font-size: 17em; line-height: 1.42; }
+  .entry .text span { opacity: 0; }
+  .entry .text span[data-on] { opacity: 1; transition: opacity .28s; }
+  .controls { position: absolute; left: 50%; top: 759em; translate: -50% 0; height: 56em; padding: 4em; border-radius: 28em; display: flex; gap: 4em; background: #ffffff21; box-shadow: inset 0 0 0 1px #ffffff1a; white-space: nowrap; }
+  .controls > * { display: flex; align-items: center; gap: 8em; height: 48em; padding: 0 20em; border-radius: 24em; color: #fff; }
+  .controls button { cursor: pointer; }
+  .controls b { font-weight: 600; }
+  .controls svg { width: 20em; height: 20em; }
+  .end { background: #ff4c42; }
+  [data-state=recording] .state i { background: #ff7970; box-shadow: 0 0 9em #ff7970; animation: pulse .7s ease-in-out infinite alternate; }
+  [data-state=paused] .state i { background: #ffb45c; box-shadow: 0 0 9em #ffb45c; }
+  @keyframes pulse { to { opacity: .54; } }
+</style>
+
+<script>
+  import { phoneOf } from '../../lib/pocket/phone';
+  document.querySelectorAll<HTMLElement>('.live-phone').forEach(phoneOf);
+</script>

@@ -1,0 +1,18 @@
+---
+import Icon from './Icon.astro';
+import Lamp from './Lamp.astro';
+interface Props { tag: string; title: string; items: string[][] }
+const { tag, title, items } = Astro.props;
+---
+<section class="section wrap split faq reveal" id="faq">
+  <div>
+    <span class="tag"><Lamp on="a" />{tag}</span>
+    <h2 class="h2">{title}</h2>
+    <p><slot /></p>
+  </div>
+  <div>
+    {items.map(([q, a]) => (
+      <details><summary>{q}<Icon id="i-plus" size={14} /></summary><div class="faq-answer"><p>{a}</p></div></details>
+    ))}
+  </div>
+</section>

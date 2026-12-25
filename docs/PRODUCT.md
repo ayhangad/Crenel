@@ -184,6 +184,10 @@ Sparkle ile otomatik güncelleme vardır. Güncelleme çağrı sırasında kurul
 
 Ana sayfadaki çentik ilk kez göründüğünde açılır. Altı turkuaz lamba Crenel simgesini oluşturur, kısa karşılamadan sonra Today paneli görünür. Çentiğe tıklamak animasyonu atlar. “Hareketi Azalt” açıksa doğrudan Today gösterilir.
 
+Mac ve iPhone sayfaları aynı düzeni kullanır: başlık ve ürün, tek başına duran bir animasyon, özellik kartları, büyük bir ekran, diğer cihaz, gizlilik, sorular ve kapanış. Üst çubuk, alt bilgi, yazı boyutları, kartlar ve zemin ortaktır. Animasyonla uygulama ekranları aynı bölümde yer almaz.
+
+Mac sayfasındaki animasyon uygulamanın kurulum anlatısını izler: gün, sıradaki görüşme, görüşmenin iki tarafı, notlar, görevler ve dikte. Bölüm ekranda sabit kalır, kaydırdıkça her ışık sahnesi bir öncekinin parçalarından oluşur. Altında yalnızca kısa bir başlık ve cümle durur. Çizgiler adımı gösterir, tıklayınca o adıma gider. Son adımda `fn` tuşuna basılı tutulabilir. “Hareketi Azalt” açıkken her sahne sabit bir kare olarak görünür. WebGL 2 yoksa adımlar düz bir liste olur. Uygulamanın gerçek panelleri sonraki bölümde, özellik kartlarındadır.
+
 Sayfanın altındaki indirme bölümünde aynı altı lamba ilk kareden itibaren şeffaf zeminde birleşir. Bölüm ekrana geldiğinde animasyon bir kez oynar. Simgeye tıklayınca tekrarlanır. Başlığın yanlarından ve masaüstü görünüm düğmelerinden ışık çizgileri geçer. “Hareketi Azalt” açıkken simge ve çizgiler sabit kalır.
 
 Ana sayfada [Drive v2 prototipinden](design/crenel-next.html) alınan örnek verilerle çentiğin açık, şerit ve kapalı halleri denenebilir. Açık panelde Today, Meetings ve Tasks arasında geçiş yapılır. Kayıt ve dikte önizlemeleri mikrofonu açmaz ve izin istemez. Masaüstü penceresinin açık ve koyu görünümleri ayrı ayrı incelenebilir. İndirme düğmesi GitHub’daki son DMG dosyasına gider.
@@ -196,4 +200,14 @@ Sürüm karşılaştırması 9,5 saniyelik sessiz bir döngüdür. İmleç yaln�
 
 ## Crenel Pocket
 
-Crenel Pocket, iPhone için ayrı ve kapalı kaynak bir uygulamadır. Transkripsiyon odaklıdır, abonelikle çalışır ve kendi sunucusunu kullanır. Mac uygulamasıyla senkron yoktur, kod paylaşmaz. Bu repoda Pocket geliştirilmez. Yalnız web sitesinde Pocket sayfası yer alabilir.
+Crenel Pocket, iPhone için ayrı ve kapalı kaynak bir uygulamadır. Transkripsiyon odaklıdır, abonelikle çalışır ve kendi sunucusunu kullanır. Mac uygulamasıyla senkron yoktur, kod paylaşmaz. Bu repoda Pocket geliştirilmez. Yalnız web sitesinde Pocket sayfaları yer alır.
+
+`/pocket`, `/pocket/privacy`, `/pocket/support` ve `/pocket/terms` Türkçe, İngilizce ve Almanca yayımlanır. Dil sağ üstteki menüden seçilir. Seçim yoksa tarayıcının dili, o da desteklenmiyorsa İngilizce kullanılır. Gizlilik, destek ve koşullar sayfalarında hareket yoktur, sistemin açık veya koyu görünümü kullanılır.
+
+Ürün sayfası 32 saniyelik tek bir örnek kaydı kullanır. Baştaki telefon uygulamanın kayıt ekranıdır, kendiliğinden kayda başlar, duraklatılıp bitirilebilir. Ses dalgası telefondan sayfaya taşar. Altındaki bölümler normal kaydırmayla akar, kaydırmaya bağlı sahne yoktur. Önce içe aktarma animasyonu gelir. Özelliklerin ilk kartında kaydın transkripti ve oynatıcısı durur, bir kelimeye dokununca kayıt o andan ilerler. Sayfa ses çalmaz. Kararlar ve aksiyonlar, kayda sorulan bir soru, altı dosya biçimi ve kütüphane diğer dört karttadır.
+
+Kilit ekranı bölümünde süren kayıt duraklatılıp bitirilebilir. İçe aktarma bölümünde çizginin solunda ses, sağında o sesin metni vardır. Bölüm göründüğünde satırlar bir kez yazıya dönüşür, “Hareketi Azalt” açıksa veya JavaScript yoksa tamamlanmış hâliyle durur. Sonra aboneliksiz ve abonelikle gelenler, Mac uygulaması, gizlilik, sık sorulan sorular ve kapanış yer alır. Başlıkta ve kapanışta App Store ile Crenel for macOS düğmeleri durur.
+
+Pocket yayımlandığında ana sayfa iki cihazı birlikte anlatır. Başlıktaki ikinci düğme Crenel for iPhone’dur, GitHub bağlantısı üst çubukta ve altta kalır. Başlığın altında Mac ekranının yanında çalışan bir iPhone durur. Masaüstü bölümünden sonra çentik ekrandan ayrılır, Dynamic Island olur ve telefon çevresinde açılır. Telefona veya düğmeye tıklayınca Pocket sayfası normal bir bağlantı gibi açılır. Senkron olmadığı ve uygulama içi satın alma gerektiği bu bölümde yazar.
+
+İletişim adresi `crenel@ayhan.fyi`dir. Destek sayfasında, gizlilik başvurusu bağlantısının açtığı bölümde ve iki uygulamanın alt menüsünde durur, sitede form yoktur. Paylaşılan bağlantılar her dilde kendi görselini gösterir. Metinlerdeki sahip bilgileri tamamlanana kadar Pocket sayfaları ve bağlantıları yayımlanmaz.

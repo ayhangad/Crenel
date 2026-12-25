@@ -1,0 +1,56 @@
+---
+// The iPhone page. Same sections in the same order as the Mac page (index.astro).
+import Pocket from '../../../layouts/Pocket.astro';
+import Faq from '../../../components/Faq.astro';
+import Final from '../../../components/Final.astro';
+import Icon from '../../../components/Icon.astro';
+import Privacy from '../../../components/Privacy.astro';
+import Section from '../../../components/Section.astro';
+import Features from '../../../components/pocket/Features.astro';
+import Hero from '../../../components/pocket/Hero.astro';
+import Import from '../../../components/pocket/Import.astro';
+import Lock from '../../../components/pocket/Lock.astro';
+import MacBridge from '../../../components/pocket/MacBridge.astro';
+import StoreLinks from '../../../components/pocket/StoreLinks.astro';
+import { copy } from '../../../pocket/copy';
+import { LANGS, pocketHref, pocketPublished, type Lang } from '../../../pocket/pocket';
+
+export const getStaticPaths = () => (pocketPublished ? LANGS : []).map((lang) => ({ params: { lang } }));
+const lang = Astro.params.lang as Lang;
+const t = copy[lang];
+const plans = [t.plans.free, t.plans.paid] as [string, string[]][];
+---
+<Pocket page="home" lang={lang} title={t.pageTitle} description={t.lede.split(/(?<=\.) /).slice(0, 2).join(' ')}>
+  <main id="main">
+    <Hero lang={lang} />
+    <Import lang={lang} />
+    <Features lang={lang} />
+    <Lock lang={lang} />
+
+    <Section tag={t.tags.plans} title={t.plans.title} text={t.plans.text}>
+      <a slot="more" class="limits" href={pocketHref('terms', lang)}>{t.plans.more}</a>
+      <div class="cards">
+        {plans.map(([name, list]) => (
+          <article class="card plan"><h3>{name}</h3><ul role="list">{list.map((item) => <li>{item}</li>)}</ul></article>
+        ))}
+      </div>
+    </Section>
+
+    <MacBridge lang={lang} />
+    <Privacy tag={t.nav.privacy} title={t.consent[0]} text={t.consent[1]} items={t.privacyItems}>
+      <a class="source" href={pocketHref('privacy', lang)}>{t.privacyMore}<Icon id="i-arrow-right" size={13} /></a>
+    </Privacy>
+    <Faq tag={t.nav.faq} title={t.faqTitle} items={t.faq}>{t.faqMore}{' '}<a href={pocketHref('support', lang)}>{t.faqLink}</a>.</Faq>
+    <Final title={t.final} meta={t.meta}><StoreLinks lang={lang} /></Final>
+  </main>
+</Pocket>
+
+<style>
+  .limits { margin-left: .3em; }
+  .plan { padding: 32px; }
+  .plan h3 { font-size: 16px; font-weight: 540; color: var(--ink-2); }
+  .plan ul { display: grid; gap: 14px; margin: 24px 0 0; padding: 0; list-style: none; }
+  .plan li { display: flex; gap: 13px; font-size: clamp(18px, 1.6vw, 21px); line-height: 1.35; letter-spacing: -.02em; }
+  .plan li::before { content: ''; flex: none; width: 6px; height: 11px; margin: .2em 5px 0 4px; border: solid #88d9b3; border-width: 0 2px 2px 0; rotate: 42deg; }
+  @media (max-width: 860px) { .plan { padding: 26px 22px; } }
+</style>

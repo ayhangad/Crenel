@@ -75,7 +75,7 @@ test("standalone logo lights up, replays on click and respects reduced motion", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(replay).toBeHidden();
   await expect.poll(lit).toBe(true);
-  await expect(page.locator("#crenel-light a")).toBeVisible();
+  await expect(page.locator("#crenel-light a").first()).toBeVisible();
 });
 
 test("FAQ smoothly expands and collapses, with instant keyboard toggles under reduced motion", async ({ page }) => {
@@ -107,4 +107,50 @@ test("FAQ smoothly expands and collapses, with instant keyboard toggles under re
   expect(await item.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
   await item.locator("summary").press("Space");
   await expect(item.locator("p")).toBeHidden();
+});
+
+test("the setup story follows the scroll, its pips and the fn key", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#tour");
+  const current = page.locator(".story-line .pips [aria-current]");
+  const caption = page.locator(".story-line .story[data-on] h3");
+  await expect(current).toHaveCount(0);
+  await page.getByRole("button", { name: "Notes when it ends" }).click();
+  await expect(caption).toHaveText("Notes when it ends");
+  await expect(current).toHaveAttribute("data-scene", "notes");
+  const lit = () => page.locator(".story-line canvas").evaluate((canvas) => new Promise((done) => requestAnimationFrame(() => {
+    const copy = Object.assign(document.createElement("canvas"), { width: 100, height: 40 }).getContext("2d");
+    copy.drawImage(canvas, 0, 0, 100, 40);
+    done(copy.getImageData(0, 0, 100, 40).data.some((v, i) => i % 4 === 1 && v > 60));
+  })));
+  await expect.poll(lit).toBe(true);
+  await page.getByRole("button", { name: "Hold fn and speak" }).last().click();
+  await expect(caption).toHaveText("Hold fn and speak");
+  await expect(page.locator(".story-line .fn")).toBeVisible();
+});
+
+test("the light scenes stand apart from the app's panels", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#tour img")).toHaveCount(0);
+  await expect(page.locator("#features canvas")).toHaveCount(0);
+  await expect(page.locator("#features .card img")).toHaveCount(5);
+});
+
+test("without WebGL 2 the steps stand under each other", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+      return type === "webgl2" ? null : getContext.call(this, type, ...options);
+    };
+  });
+  await page.goto("/#tour");
+  await expect(page.locator(".story-line .story")).toHaveCount(6);
+  for (const step of await page.locator(".story-line .story").all()) await expect(step).toBeVisible();
+  await expect(page.locator(".story-line .stage")).toBeHidden();
+});
+
+test("unfinished Pocket pages stay off the site", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator('a[href^="/pocket"]')).toHaveCount(0);
+  expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/pocket");
 });

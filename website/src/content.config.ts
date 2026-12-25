@@ -2,6 +2,8 @@
 // release script embeds into Sparkle's appcast. Adding a file there adds it here.
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+import { pocketLoader } from './pocket/loader';
 
 const releases = defineCollection({
   loader: glob({
@@ -12,4 +14,9 @@ const releases = defineCollection({
   }),
 });
 
-export const collections = { releases };
+const pocket = defineCollection({
+  loader: pocketLoader,
+  schema: z.object({ title: z.string(), description: z.string() }),
+});
+
+export const collections = { releases, pocket };

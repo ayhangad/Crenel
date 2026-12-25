@@ -1,47 +1,34 @@
 ---
 import Base from '../layouts/Base.astro';
 import LiveNotch from '../components/LiveNotch.astro';
+import SetupStory from '../components/SetupStory.astro';
+import Card from '../components/Card.astro';
+import Faq from '../components/Faq.astro';
+import Final from '../components/Final.astro';
+import MacLinks from '../components/MacLinks.astro';
+import Privacy from '../components/Privacy.astro';
+import Section from '../components/Section.astro';
 import GitHubLogo from '../components/GitHubLogo.astro';
 import Icon from '../components/Icon.astro';
 import Lamp from '../components/Lamp.astro';
-import CrenelLight from '../components/CrenelLight.astro';
 import LightGuides from '../components/LightGuides.astro';
-import PrivacyIcon from '../components/PrivacyIcon.astro';
-import AppleLogo from '../components/AppleLogo.astro';
-import { LATEST_DMG, REPO, REQUIREMENTS, X_HANDLE, X_URL } from '../lib/site';
+import { EMAIL, LATEST_DMG, REPO, REQUIREMENTS, X_HANDLE, X_URL } from '../lib/site';
+import LivePhone from '../components/pocket/LivePhone.astro';
+import PocketBridge from '../components/pocket/PocketBridge.astro';
+import { pocketPublished } from '../pocket/pocket';
+import { faqs } from '../lib/faqs';
+import { macGraph } from '../lib/schema';
 import { getReleases } from '../lib/releases';
 
 const releases = await getReleases();
 const current = releases.find((r) => r.latest) ?? releases[0];
-const siteUrl = Astro.site ? Astro.site.href : 'https://crenel.ayhan.fyi/';
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'Crenel',
-  operatingSystem: 'macOS 26 or later',
-  applicationCategory: 'ProductivityApplication',
-  ...(current ? { softwareVersion: current.version } : {}),
-  url: siteUrl,
-  downloadUrl: LATEST_DMG,
-  license: 'https://opensource.org/licenses/MIT',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  description: 'Calendar, dictation, tasks and meeting notes in the MacBook notch. Free and open source. On-device transcription and notes by default.',
-};
-
-const faqs = [
-  { q: 'Is Crenel free?', a: 'Yes. Crenel is free and open source under the MIT license. Every line is on GitHub.' },
-  { q: 'Which Macs does it run on?', a: 'Any Mac on macOS 26 or later, Apple silicon or Intel. It is signed and notarized by Apple.' },
-  { q: 'My Mac has no notch. Does it work?', a: 'Yes. On a display without a notch, Crenel draws its own at the top of the screen, external displays included.' },
-  { q: 'Does anything leave my Mac?', a: "Not unless you choose a provider. Apple Speech transcribes recordings on your Mac by default. You can also download Whisper for local transcription. Choosing ElevenLabs or Deepgram sends that provider the audio. Apple’s model summarizes transcripts locally by default. Choosing OpenAI or Codex sends transcript text (and any meeting screenshots you share in Agent chat) to OpenAI. Choosing Anthropic or Claude Code sends them to Anthropic, including when Claude Code or Codex uses your existing sign-in. Dictation is transcribed on your Mac. If dictation clean-up uses an OpenAI or Anthropic API key, the dictated text goes to that provider; Claude Code and Codex are not used for dictation clean-up." },
-  { q: 'Do I need an account?', a: 'No. There is nothing to sign up for, and there are no analytics.' },
-  { q: 'Which calls can it record?', a: 'Anything your Mac plays. Zoom and Google Meet calls are noticed on their own; for Slack, Teams, FaceTime or anything else, press Record. Nothing to install in the browser.' },
-  { q: 'Who is responsible for recording a call?', a: 'You are. Meet recordings include all audio playing on your Mac. Crenel also records your microphone unless you turn it off in Crenel. It does not notify anyone on the call. Whether you may record, and asking the others, is up to you and the law where you are.' },
-];
+const graph = macGraph(current);
 ---
 <Base>
   <Fragment slot="head">
+    <link rel="preload" as="image" href="/media/forest.webp" fetchpriority="high" />
     <link rel="preload" as="image" href="/media/today.webp" />
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <script type="application/ld+json" set:html={graph} />
   </Fragment>
   <main id="main">
     <section class="hero">
@@ -49,57 +36,50 @@ const faqs = [
         <a class="version" href="/releases" aria-label={current ? `Crenel ${current.version} is here. What’s new` : undefined}>
           <Lamp on="g" dot />{current ? `Crenel ${current.version}` : 'Releases'}<span>What’s new</span><Icon id="i-arrow-right" size={12} />
         </a>
-        <h1 class="display">Your Mac’s notch, <span>at work.</span></h1>
-        <p class="lede">See your day, record meetings, dictate text, and track tasks. All from your notch, with on-device AI.</p>
-        <div class="cta-row">
-          <a class="key light" href={LATEST_DMG}><AppleLogo size={20} />Download for Mac</a>
-          <a class="key dark" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={19} />GitHub</a>
-        </div>
-        <p class="meta">Free and open source · macOS 26+</p>
+        {pocketPublished ? (
+          <h1 class="display">Crenel for your Mac <span>and your iPhone.</span></h1>
+          <p class="lede">On your Mac, your day, meetings, dictation and tasks open from the notch. On your iPhone, record a conversation and read it as text.</p>
+        ) : (
+          <h1 class="display">Your Mac’s notch, <span>at work.</span></h1>
+          <p class="lede">See your day, record meetings, dictate text, and track tasks. All from your notch, with on-device AI.</p>
+        )}
+        <div class="cta-row"><MacLinks /></div>
+        <p class="meta">{pocketPublished ? 'The Mac app is free and open source' : 'Free and open source'} · macOS 26+</p>
       </div>
       <LightGuides placement="hero" />
-      <LiveNotch />
-    </section>
-
-    <section class="section wrap" id="features">
-      <div class="reveal">
-        <span class="tag"><Lamp on="a" />Features</span>
-        <h2 class="h2">From the first call to the last task.</h2>
-      </div>
-      <div class="stories">
-        <article class="story reveal">
-          <figure><img src="/media/record.webp" alt="Live transcript with speaker names, a recording timer and two audio meters" loading="lazy" width="496" height="348" /></figure>
-          <h3>Stay in the conversation.</h3>
-          <p>Crenel spots Zoom and Google Meet calls and asks before recording. Follow the live transcript, then get a summary, decisions and your own action items.</p>
-        </article>
-        <article class="story voice reveal">
-          <figure>
-            <img src="/media/listen.webp" alt="The notch turns your voice into text as you speak" width="440" height="70" loading="lazy" />
-            <div class="sound" aria-hidden="true">
-              {Array.from({length: 49}, (_, i) => <i style={`--level:${Math.round(5+Math.abs(Math.sin(i*.69)*Math.cos(i*.17))*65)}%;--delay:-${i*.13}s`}></i>)}
-              <kbd>fn</kbd>
-            </div>
-          </figure>
-          <h3>Hold fn and talk.</h3>
-          <p>Your words land at the cursor in the app you’re using. Dictation runs on your Mac and never saves the audio. Select a sentence to rewrite it by voice.</p>
-        </article>
-        <article class="story reveal">
-          <figure><img src="/media/tasks.webp" alt="A task list with due dates and completion states" loading="lazy" width="496" height="413" /></figure>
-          <h3>Say it once. Get a reminder.</h3>
-          <p>Say “Add task, call Mom tomorrow at three” or type it in one line. Connect Apple Reminders to see your tasks on your iPhone and Apple Watch.</p>
-        </article>
-        <article class="story reveal">
-          <figure><img src="/media/meetings.webp" alt="Searchable meeting history in Crenel" loading="lazy" width="496" height="333" /></figure>
-          <h3>Find the exact moment.</h3>
-          <p>Ask a question across meetings in the desktop app. Jump from each source to the right line in the transcript, or save notes to your own Markdown folder.</p>
-        </article>
+      <div class="devices">
+        <LiveNotch />
+        {pocketPublished && <a class="with-phone" href="/pocket"><LivePhone lang="en" auto plain /><span>Crenel Pocket for iPhone<Icon id="i-arrow-right" size={13} /></span></a>}
       </div>
     </section>
 
-    <section class="desktop section wrap reveal" id="desktop">
-      <span class="tag"><Lamp on="a" />Desktop</span>
-      <h2 class="h2">More room for your day.</h2>
-      <p class="lede">Open your calendar, read full transcripts and manage your tasks in a standalone window. Use it with or without the notch.</p>
+    <SetupStory />
+
+    <Section id="features" tag="Features" title="What you can do with Crenel.">
+      <div class="cards">
+        <Card wide title="See your day." text="Open the notch for your calendar, a countdown to your next meeting and your tasks. Crenel spots Zoom and Google Meet calls and asks before recording.">
+          <div class="hang"><img src="/media/today.webp" alt="Today panel with a countdown to Design review, a calendar invitation and the afternoon agenda" loading="lazy" width="496" height="566" /></div>
+        </Card>
+        <Card title="Stay in the conversation." text="Follow the live transcript with speaker names, then get a summary, decisions and your own action items.">
+          <div class="hang"><img src="/media/record.webp" alt="Live transcript with speaker names, a recording timer and two audio meters" loading="lazy" width="496" height="348" /></div>
+        </Card>
+        <Card title="Find the exact moment." text="Ask a question across meetings in the desktop app. Jump from each source to the right line in the transcript, or save notes to your own Markdown folder.">
+          <div class="hang"><img src="/media/meetings.webp" alt="Searchable meeting history in Crenel" loading="lazy" width="496" height="333" /></div>
+        </Card>
+        <Card title="Say it once. Get a reminder." text="Say “Add task, call Mom tomorrow at three” or type it in one line. Connect Apple Reminders to see your tasks on your iPhone and Apple Watch.">
+          <div class="hang"><img src="/media/tasks.webp" alt="A task list with due dates and completion states" loading="lazy" width="496" height="413" /></div>
+        </Card>
+        <Card title="Hold fn and talk." text="Your words land at the cursor in the app you’re using. Dictation runs on your Mac and never saves the audio. Select a sentence to rewrite it by voice.">
+          <div class="hang"><img src="/media/listen.webp" alt="The notch turns your voice into text as you speak" loading="lazy" width="440" height="70" /></div>
+          <div class="sound" aria-hidden="true">
+            {Array.from({length: 49}, (_, i) => <i style={`--level:${Math.round(5+Math.abs(Math.sin(i*.69)*Math.cos(i*.17))*65)}%;--delay:-${i*.13}s`}></i>)}
+            <kbd>fn</kbd>
+          </div>
+        </Card>
+      </div>
+    </Section>
+
+    <Section id="desktop" class="desktop" tag="Desktop" title="More room for your day." text="Open your calendar, read full transcripts and manage your tasks in a standalone window. Use it with or without the notch.">
       <div class="switch" aria-label="Desktop appearance" role="group">
         <button type="button" aria-pressed="true">Dark</button>
         <button type="button" aria-pressed="false">Light</button>
@@ -109,55 +89,19 @@ const faqs = [
         <img src="/media/desktopWindow.webp" width="1060" height="746" loading="lazy" alt="Crenel desktop in dark mode, showing today’s agenda and tasks" />
         <img src="/media/desktopLight.webp" width="1060" height="746" loading="lazy" alt="Crenel desktop in light mode, showing today’s agenda and tasks" hidden />
       </div>
-    </section>
+    </Section>
 
-    <section class="section wrap split reveal" id="privacy">
-      <div>
-        <span class="tag"><Lamp on="g" />Privacy</span>
-        <h2 class="h2">On your Mac<br />by default.</h2>
-        <a class="source" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={17} />Read the source<Icon id="i-link" size={13} /></a>
-      </div>
-      <div class="privacy-list">
-        <div class="privacy-item">
-          <PrivacyIcon kind="storage" />
-          <h3>Local storage</h3>
-          <p>Recordings, notes and transcripts live on your Mac. Apple’s models handle transcription and summaries by default. There’s no Crenel account, analytics or tracking.</p>
-        </div>
-        <div class="privacy-item">
-          <PrivacyIcon kind="recording" />
-          <h3>Recording controls</h3>
-          <p>Meet recordings can include sounds from other apps. Mute detection can lag, so turn off your mic in Crenel too. Crenel never joins as a bot or tells other participants you’re recording.</p>
-        </div>
-        <div class="privacy-item">
-          <PrivacyIcon kind="providers" />
-          <h3>Optional providers</h3>
-          <p>You can choose Deepgram or ElevenLabs for audio and OpenAI or Anthropic for text. Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI. External agent access via MCP is off by default.</p>
-        </div>
-      </div>
-    </section>
+    {pocketPublished && <PocketBridge />}
 
-    <section class="section wrap split faq reveal" id="faq">
-      <div>
-        <span class="tag"><Lamp on="a" />FAQ</span>
-        <h2 class="h2">Questions?</h2>
-        <p>Ask me on X, <a href={X_URL}>{X_HANDLE}</a>.</p>
-      </div>
-      <div>
-        {faqs.map(f => (
-          <details>
-            <summary>{f.q}<Icon id="i-plus" size={14} /></summary>
-            <div class="faq-answer"><p>{f.a}</p></div>
-          </details>
-        ))}
-      </div>
-    </section>
-
-    <section class="final reveal" id="crenel-light">
-      <CrenelLight standalone />
-      <h2 class="h2">Put your notch to work.</h2>
-      <a class="key light" href={LATEST_DMG}><AppleLogo size={20} />Download for Mac</a>
-      <p class="meta">{REQUIREMENTS}</p>
-    </section>
+    <Privacy tag="Privacy" title="On your Mac by default." items={[
+      ['Local storage', 'Recordings, notes and transcripts live on your Mac. Apple’s models handle transcription and summaries by default. There’s no Crenel account, analytics or tracking.'],
+      ['Recording controls', 'Meet recordings can include sounds from other apps. Mute detection can lag, so turn off your mic in Crenel too. Crenel never joins as a bot or tells other participants you’re recording.'],
+      ['Optional providers', 'You can choose Deepgram or ElevenLabs for audio and OpenAI or Anthropic for text. Claude Code sends meeting text and shared screenshots to Anthropic, and Codex sends them to OpenAI. External agent access via MCP is off by default.'],
+    ]}>
+      <a class="source" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={17} />Read the source<Icon id="i-link" size={13} /></a>
+    </Privacy>
+    <Faq tag="FAQ" title="Questions?" items={faqs}>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or ask me on X, <a href={X_URL}>{X_HANDLE}</a>.</Faq>
+    <Final title="Put your notch to work." meta={REQUIREMENTS}><MacLinks /></Final>
   </main>
 </Base>
 <script>
@@ -168,3 +112,14 @@ const faqs = [
     previews.forEach((preview, i) => preview.hidden = index !== i);
   }));
 </script>
+
+<style is:global>
+  .devices { position: relative; }
+  .with-phone { --phone: 238px; position: absolute; z-index: 2; top: 104px; right: max(2.5%, 50% - 640px); width: var(--phone); text-decoration: none; transition: translate .4s var(--spring); }
+  .with-phone > span { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 20px; font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+  .with-phone:hover { translate: 0 -8px; }
+  .with-phone:hover > span { color: #fff; }
+  @media (max-width: 1100px) {
+    .with-phone { position: relative; top: auto; right: auto; display: block; margin: 56px auto 10px; }
+  }
+</style>

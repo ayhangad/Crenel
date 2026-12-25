@@ -1,19 +1,21 @@
 ---
 // The release timeline, built from docs/releases/*.md (the notes Sparkle shows in the app).
-import { render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import Seg from '../components/Seg.astro';
 import Lamp from '../components/Lamp.astro';
 import Icon from '../components/Icon.astro';
 import XLogo from '../components/XLogo.astro';
 import { getReleases, formatDate } from '../lib/releases';
+import { releasesGraph } from '../lib/schema';
 import { REPO, X_HANDLE, X_URL, releaseUrl } from '../lib/site';
 
-const releases = await Promise.all(
-  (await getReleases()).map(async (r) => ({ ...r, Content: (await render(r.entry)).Content })),
-);
+// Each note starts with its own h1; on this page it is one section of many.
+const releases = (await getReleases()).map((r) => ({ ...r, html: r.entry.rendered!.html.replace(/<(\/?)h([1-5])/g, (_, end, level) => `<${end}h${Number(level) + 1}`) }));
+const latest = releases.find((r) => r.latest) ?? releases[0];
+const description = `What’s new in every version of Crenel, the MacBook notch app for macOS 26.${latest ? ` The latest is ${latest.version}${latest.date ? `, released on ${formatDate(latest.date)}` : ''}.` : ''}`;
 ---
-<Base title="Releases · Crenel" description="Every Crenel release, newest first, with what changed.">
+<Base title="Crenel releases: what’s new in every version" description={description}>
+  <script slot="head" type="application/ld+json" set:html={releasesGraph(releases)} />
   <main id="main">
     <section class="rel-hero on-paper">
       <div class="wrap">
@@ -37,7 +39,7 @@ const releases = await Promise.all(
               </div>
             </aside>
             <div class="card on-dark">
-              <div class="prose"><r.Content /></div>
+              <div class="prose" set:html={r.html} />
               {r.published && (
                 <div class="actions">
                   <span class="meta"><Lamp on="g" />Signed and notarized</span>
@@ -76,9 +78,9 @@ const releases = await Promise.all(
 
   .card { border-radius: 24px; padding: 40px 44px 30px; background: #161719; box-shadow: inset 0 0 0 1px #ffffff10; }
   .prose { color: var(--ink-2); font-size: 16px; line-height: 1.65; }
-  .prose :global(h1) { font-size: 30px; line-height: 1.1; letter-spacing: -.03em; color: var(--ink-1); }
-  .prose :global(h2) { margin-top: 110px; font-size: 20px; letter-spacing: -.015em; color: var(--ink-1); }
-  .prose :global(h3) { margin-top: 24px; font-size: 17px; color: var(--ink-1); }
+  .prose :global(h2) { font-size: 30px; line-height: 1.1; letter-spacing: -.03em; color: var(--ink-1); }
+  .prose :global(h3) { margin-top: 110px; font-size: 20px; letter-spacing: -.015em; color: var(--ink-1); }
+  .prose :global(h4) { margin-top: 24px; font-size: 17px; color: var(--ink-1); }
   .prose :global(p) { margin-top: 14px; max-width: 42em; }
   .prose :global(ul) { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 16px; }
   .prose :global(li) { position: relative; padding-left: 26px; max-width: 46em; }

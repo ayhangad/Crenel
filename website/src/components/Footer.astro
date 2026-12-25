@@ -1,38 +1,39 @@
 ---
+// The footer of every page. Without props it is the Mac site's; the Pocket pages pass their own.
 import { appIcon } from '../lib/brandAssets';
 import XLogo from './XLogo.astro';
-import { LATEST_DMG, REPO, X_HANDLE, X_URL } from '../lib/site';
-const year = new Date().getFullYear();
+import { pocketPublished } from '../pocket/pocket';
+import { EMAIL, LATEST_DMG, REPO, X_HANDLE, X_URL } from '../lib/site';
+type Link = { text: string; href: string; x?: boolean; current?: boolean };
+interface Props { brand?: string; home?: string; about?: string; label?: string; note?: string; columns?: { head: string; links: Link[] }[] }
+const {
+  brand = 'Crenel', home = '/', about = 'A free, open-source assistant for your Mac.', label = 'Footer', note = 'Made for the notch, on a Mac.',
+  columns = [
+    { head: 'Crenel', links: [
+      { text: 'Download', href: LATEST_DMG }, { text: 'Releases', href: '/releases' }, { text: 'Privacy', href: '/#privacy' },
+      ...(pocketPublished ? [{ text: 'Crenel Pocket', href: '/pocket' }] : []),
+    ] },
+    { head: 'Open source', links: [{ text: 'GitHub', href: REPO }, { text: 'Report a bug', href: `${REPO}/issues` }, { text: 'MIT license', href: `${REPO}/blob/main/LICENSE` }] },
+    { head: 'Contact', links: [{ text: EMAIL, href: `mailto:${EMAIL}` }, { text: X_HANDLE, href: X_URL, x: true }] },
+  ],
+} = Astro.props as Props;
 ---
 <footer class="footer">
   <div class="wrap">
     <div class="top">
       <div>
-        <a class="brand" href="/"><img src={appIcon} alt="" width="30" height="30" />Crenel</a>
-        <p class="about">A free, open-source assistant for your Mac.</p>
+        <a class="brand" href={home}><slot name="logo"><img src={appIcon} alt="" width="30" height="30" /></slot>{brand}</a>
+        <p class="about">{about}</p>
       </div>
-      <nav aria-label="Footer">
-        <div>
-          <span class="head">Crenel</span>
-          <a href={LATEST_DMG}>Download</a>
-          <a href="/releases">Releases</a>
-          <a href="/#privacy">Privacy</a>
-        </div>
-        <div>
-          <span class="head">Open source</span>
-          <a href={REPO} target="_blank" rel="noopener">GitHub</a>
-          <a href={`${REPO}/issues`}>Report a bug</a>
-          <a href={`${REPO}/blob/main/LICENSE`}>MIT license</a>
-        </div>
-        <div>
-          <span class="head">Contact</span>
-          <a class="x" href={X_URL}><XLogo size={14} />{X_HANDLE}</a>
-        </div>
+      <nav aria-label={label}>
+        {columns.map(({ head, links }) => (
+          <div>
+            <span class="head">{head}</span>
+            {links.map(({ text, href, x, current }) => <a href={href} class:list={{ x }} aria-current={current ? 'page' : undefined}>{x && <XLogo size={14} />}{text}</a>)}
+          </div>
+        ))}
       </nav>
     </div>
-    <div class="bottom">
-      <span>© {year} Ayhan Gad</span>
-      <span>Made for the notch, on a Mac.</span>
-    </div>
+    <div class="bottom"><span>© {new Date().getFullYear()} Ayhan Gad</span><span>{note}</span></div>
   </div>
 </footer>

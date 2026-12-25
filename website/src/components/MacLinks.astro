@@ -1,0 +1,12 @@
+---
+// The two buttons of the Mac page. StoreLinks.astro holds the same pair for the iPhone page.
+import AppleLogo from './AppleLogo.astro';
+import GitHubLogo from './GitHubLogo.astro';
+import IPhone from './IPhone.astro';
+import { LATEST_DMG, REPO } from '../lib/site';
+import { pocketPublished } from '../pocket/pocket';
+---
+<a class="key light" href={LATEST_DMG}><AppleLogo size={20} />Download for Mac</a>
+{pocketPublished
+  ? <a class="key dark" href="/pocket"><IPhone />Crenel for iPhone</a>
+  : <a class="key dark" href={REPO} target="_blank" rel="noopener"><GitHubLogo size={19} />GitHub</a>}

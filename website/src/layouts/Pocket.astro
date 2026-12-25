@@ -1,0 +1,81 @@
+---
+// The frame around the four Pocket pages. Every link keeps the visitor's language.
+import Base from './Base.astro';
+import Footer from '../components/Footer.astro';
+import Mark from '../components/Mark.astro';
+import Nav from '../components/Nav.astro';
+import { copy } from '../pocket/copy';
+import { APP_STORE, LANGS, pocketCanonical, pocketHref, type Doc, type Lang } from '../pocket/pocket';
+import { pocketGraph } from '../lib/schema';
+import { versioned } from '../lib/brandAssets';
+import { EMAIL, REPO } from '../lib/site';
+
+interface Props { page: Doc | 'home'; lang: Lang; title: string; description: string; version?: string }
+const { page, lang, title, description, version } = Astro.props;
+const t = copy[lang];
+const bare = `/pocket${page === 'home' ? '' : `/${page}`}`;
+const at = (hash: string) => (page === 'home' ? hash : `${pocketHref('home', lang)}${hash}`);
+---
+<Base title={title} description={description} lang={lang} skip={t.skip} noindex={!!version}
+  bodyClass={page === 'home' ? 'pocket' : 'pocket reading'}
+  path={pocketCanonical(page, lang)}
+  alternates={[...LANGS.map((l) => ({ lang: l, path: pocketCanonical(page, l) })), { lang: 'x-default', path: bare }]}
+  image={{ path: versioned(`/media/pocket/og-${lang}.jpg`), alt: t.liveAlt }}>
+  {!version && <script slot="head" type="application/ld+json" set:html={pocketGraph(page, lang)} />}
+  <Nav slot="nav" brand="Crenel Pocket" home={pocketHref('home', lang)} label={t.pages} menu={t.nav.menu} get={[t.get, APP_STORE]}
+    links={[[t.nav.features, at('#features')], [t.nav.privacy, at('#privacy')], [t.support, pocketHref('support', lang)], [t.nav.faq, at('#faq')]]}>
+    <details class="langs">
+      <summary aria-label={`${t.languages}: ${t.language}`}>{t.language}<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></summary>
+      <nav class="nav-popover" aria-label={t.languages}>
+        {LANGS.map((l) => <a href={pocketHref(page, l)} hreflang={l} lang={l} aria-current={l === lang ? 'true' : undefined}>{copy[l].language}</a>)}
+      </nav>
+    </details>
+    <a slot="menu" href="/" hreflang="en">Crenel for macOS</a>
+  </Nav>
+  <slot />
+  <Footer slot="footer" brand="Crenel Pocket" home={pocketHref('home', lang)} about={t.about} label={t.nav.help} note={t.meta} columns={[
+    { head: 'Crenel Pocket', links: [{ text: t.get, href: APP_STORE }, { text: t.nav.features, href: at('#features') }, { text: t.nav.faq, href: at('#faq') }] },
+    { head: t.nav.help, links: [...(['support', 'privacy', 'terms'] as const).map((doc) => ({ text: t[doc], href: pocketHref(doc, lang), current: doc === page })), { text: EMAIL, href: `mailto:${EMAIL}?subject=Crenel%20Pocket` }] },
+    { head: 'Mac', links: [{ text: 'Crenel for macOS', href: '/' }, { text: 'GitHub', href: REPO }] },
+  ]}><Mark slot="logo" size={30} /></Footer>
+</Base>
+
+<style is:global>
+  .pocket .brand { white-space: nowrap; }
+  .langs { position: relative; }
+  .langs summary { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border-radius: 22px; color: var(--ink-1); font-size: 14px; cursor: pointer; list-style: none; }
+  .langs summary::-webkit-details-marker { display: none; }
+  .langs summary:hover { background: color-mix(in srgb, var(--ink-1) 8%, transparent); }
+  .langs[open] svg { rotate: 180deg; }
+  .langs .nav-popover { z-index: 3; min-width: 150px; padding: 6px; }
+  .nav .langs a { padding: 11px 12px; border-radius: 10px; color: var(--ink-2); }
+  .nav .langs a[aria-current] { color: var(--ink-1); font-weight: 600; }
+  .nav .langs a:hover { background: color-mix(in srgb, var(--ink-1) 8%, transparent); color: var(--ink-1); }
+  .pocket .footer a[aria-current] { color: var(--pen-1); }
+
+  /* Reading pages: text only, no motion, and the visitor's own light or dark. */
+  .reading { color-scheme: light dark; }
+  .reading h1 { hyphens: auto; }
+  html:has(.reading) { scroll-behavior: auto; }
+  .reading .key.dark { background: color-mix(in srgb, var(--ink-1) 7%, transparent); box-shadow: none; }
+  .reading .nav nav a, .reading #nav-menu summary { color: var(--ink-2); }
+  .reading .nav nav a:is(:hover, [aria-current]) { color: var(--ink-1); }
+  .reading .nav { position: static; background: none; box-shadow: none; }
+  .reading .footer .bottom::before { height: 1px; background: currentColor; opacity: .2; mask-image: none; -webkit-mask-image: none; }
+  .reading *, .reading *::before, .reading *::after { animation: none !important; transition: none !important; }
+  @media (prefers-color-scheme: light) {
+    .reading {
+      --ink-1: #17181a; --ink-2: #4d4f54; --ink-3: #5f6167; --paper: #fbfbfc; --blue: #04697c;
+      --pen-1: var(--ink-1); --pen-2: var(--ink-2); --pen-3: var(--ink-2); --pen-4: var(--ink-3);
+    }
+    .reading .mark { filter: brightness(.72) saturate(1.3); }
+    .reading .skip-link, .reading .nav-popover { background: #fff; }
+  }
+  @media (max-width: 740px) {
+    .pocket .nav .brand { font-size: 18px; }
+    .pocket .nav .mark { width: 26px; }
+    .pocket .nav .right { gap: 2px; }
+  }
+  /* The mark alone stands for the name on small phones. */
+  @media (max-width: 440px) { .pocket .nav .brand span { display: none; } }
+</style>

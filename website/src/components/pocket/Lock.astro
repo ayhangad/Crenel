@@ -1,0 +1,99 @@
+---
+// Recording without the app in front: the Live Activity on the Lock Screen pauses and finishes it.
+// It follows the app's own PocketWidgets, 1em is one point.
+import Mark from '../Mark.astro';
+import Section from '../Section.astro';
+import { copy } from '../../pocket/copy';
+import type { Lang } from '../../pocket/pocket';
+import { recording } from '../../pocket/recording';
+const { lang } = Astro.props as { lang: Lang };
+const t = copy[lang].lock, { title, ui } = recording[lang];
+---
+<Section tag={copy[lang].tags.lock} title={t.title} text={t.text}>
+  <div class="lock device" data-state="recording" role="group" aria-label={t.alt}>
+    <div class="glass">
+      <i class="island"></i>
+      <p class="date" aria-hidden="true">{t.date}</p>
+      <p class="hour" aria-hidden="true">12:46</p>
+      <div class="activity">
+        <p><Mark size={25} /><b>{title}</b><span class="state" data-recording={ui.recording} data-paused={ui.paused}><i></i><span>{ui.recording}</span></span></p>
+        <div>
+          <time>0:12</time>
+          <span class="level" aria-hidden="true">{[6, 12, 19, 9, 15, 7, 11].map((h) => <i style={`--h:${h}`}></i>)}</span>
+          <button type="button" class="toggle" aria-label={ui.pause} data-pause={ui.pause} data-resume={ui.resume}><svg viewBox="0 0 24 24" aria-hidden="true"><g class="pause"><rect x="5" y="3.4" width="5.2" height="17.2" rx="1.45" /><rect x="13.8" y="3.4" width="5.2" height="17.2" rx="1.45" /></g><path class="play" d="M7 4.6Q7 2.6 8.8 3.6L20 10.4Q21.6 12 20 13.6L8.8 20.4Q7 21.4 7 19.4Z" /></svg></button>
+          <button type="button" class="stop" aria-label={ui.finish}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5" /></svg></button>
+        </div>
+      </div>
+      <i class="corner"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 2.5h9V6l-2.4 3.6V20q0 1.5-1.5 1.5h-1.2q-1.5 0-1.5-1.5V9.6L7.5 6ZM12 12.5v2" /></svg></i><i class="corner right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9q0-2 2-2h2.4l1.7-2.3h5.8L16.6 7H19q2 0 2 2v8.5q0 2-2 2H5q-2 0-2-2Z" /><circle cx="12" cy="13" r="3.6" /></svg></i><i class="bar-home"></i>
+    </div>
+  </div>
+</Section>
+
+<style>
+  p { margin: 0; }
+  button { cursor: pointer; }
+
+  .device { margin-inline: auto; font-size: calc(min(320px, 100vw - 72px) / 410); width: 410em; height: 864em; padding: 10em; border-radius: 65em; background: #020202; box-shadow: inset 0 0 0 1px #777b7d, 0 0 0 1.5px #272a2c, 0 0 0 2.5px #45484a, 0 24px 70px #000c; font-family: -apple-system, BlinkMacSystemFont, var(--font); line-height: 1.2; }
+  .glass { position: relative; height: 100%; border-radius: 55em; overflow: hidden; background: linear-gradient(#0d141c80, #0a0e1230 40%, #080a0ce0), url('/media/forest.webp') 38% 50% / auto 118%; }
+  .island { position: absolute; left: 132em; top: 12em; width: 126em; height: 37em; border-radius: 19em; background: #000; }
+  .date, .hour { text-align: center; color: #fff; }
+  .date { font: 600 20em/1 -apple-system, system-ui; padding-top: 4em; }
+  .hour { font: 600 98em/1.02 -apple-system, system-ui; letter-spacing: -.04em; color: #ffffffe6; }
+  .activity { position: absolute; left: 14em; right: 14em; bottom: 118em; padding: 14em 20em; border-radius: 26em; background: #141417f2; box-shadow: inset 0 0 0 1px #ffffff14; transition: translate .55s var(--spring), scale .55s var(--spring), opacity .25s; }
+  .activity p { display: flex; align-items: center; }
+  .activity p b { font-size: 17em; margin-left: .5em; font-weight: 600; letter-spacing: -.02em; }
+  .state { display: flex; align-items: center; margin-left: auto; color: #ffffffcc; }
+  .state span { font-size: 12em; margin-left: .5em; }
+  .state i { width: 7em; height: 7em; border-radius: 50%; background: #ff7970; box-shadow: 0 0 6em #ff7970; }
+  .activity > div { display: flex; align-items: center; gap: 10em; margin-top: 14em; }
+  time { width: 3.1em; font: 600 22em/1 ui-rounded, -apple-system, system-ui; color: var(--amber); font-variant-numeric: tabular-nums; }
+  .level { display: flex; align-items: center; gap: 2em; height: 20em; margin-right: auto; }
+  .level i { width: 2em; height: calc(var(--h) * 1em); border-radius: 1em; background: var(--amber); }
+  .activity button { display: grid; place-items: center; width: 44em; height: 44em; border-radius: 50%; background: #ffffff21; color: #fff; }
+  .activity .stop { background: #ff4c42; }
+  .activity button svg { width: 20em; height: 20em; fill: currentColor; }
+  .play, [data-state=paused] .pause { display: none; }
+  [data-state=paused] .play { display: block; }
+  [data-state=paused] .state i { background: var(--amber); box-shadow: 0 0 6em var(--amber); }
+  [data-state=ready] .activity { translate: 0 60em; scale: .9; opacity: 0; pointer-events: none; visibility: hidden; transition: translate .4s, scale .4s, opacity .25s, visibility 0s .4s; }
+  .corner svg { width: 24em; height: 24em; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  .corner { display: grid; place-items: center; position: absolute; left: 46em; bottom: 42em; width: 50em; height: 50em; border-radius: 50%; background: #ffffff26; box-shadow: inset 0 0 0 1px #ffffff1c; }
+  .corner.right { left: auto; right: 46em; }
+  .bar-home { position: absolute; left: 50%; bottom: 8em; width: 138em; height: 5em; margin-left: -69em; border-radius: 3em; background: #fffc; }
+
+</style>
+
+<script>
+  import { level } from '../../lib/pocket/wave';
+  const root = document.querySelector<HTMLElement>('.lock')!, $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const time = $('time'), state = $('.state'), toggle = $('.toggle'), bars = [...root.querySelectorAll<HTMLElement>('.level i')];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let t = 12, last = 0, frame = 0, seen = false, again = 0;
+  function set(next: 'ready' | 'recording' | 'paused') {
+    root.dataset.state = next;
+    if (next === 'ready') return;
+    state.querySelector('span')!.textContent = state.dataset[next]!;
+    toggle.setAttribute('aria-label', toggle.dataset[next === 'paused' ? 'resume' : 'pause']!);
+    if (next === 'paused') bars.forEach((bar) => bar.style.setProperty('--h', '3'));
+    run();
+  }
+  function step(now: number) {
+    frame = 0;
+    if (!seen || root.dataset.state !== 'recording') return;
+    t += Math.min(.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    const text = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    if (text !== time.textContent) time.textContent = text;
+    if (!calm.matches) bars.forEach((bar, i) => bar.style.setProperty('--h', (3 + 16 * level(t - (6 - i) * .09)).toFixed(1)));
+    frame = requestAnimationFrame(step);
+  }
+  const run = () => { if (!frame && seen) { last = performance.now(); frame = requestAnimationFrame(step); } };
+  toggle.addEventListener('click', () => set(root.dataset.state === 'recording' ? 'paused' : 'recording'));
+  $('.stop').addEventListener('click', () => {
+    set('ready');
+    clearTimeout(again);
+    // The next recording begins, so that the card can be used again.
+    again = window.setTimeout(() => { t = 0; set('recording'); }, 2400);
+  });
+  new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; run(); }).observe(root);
+</script>

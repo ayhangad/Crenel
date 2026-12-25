@@ -4,4 +4,5 @@
 !docs/releases/
 website/node_modules
 website/dist
+website/dist-pocket
 website/.astro

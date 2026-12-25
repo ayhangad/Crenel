@@ -1,0 +1,147 @@
+---
+// The setup's own light scenes, by themselves: the six lamps fall apart into the day, and every
+// scene grows out of the one before it. The app's panels are shown further down, in the cards.
+import Lamp from './Lamp.astro';
+
+const steps = [
+  ['day', 'Your day', 'See your calendar and tasks in the notch.'],
+  ['dial', 'Your next call', 'The closed notch counts down to your next meeting.'],
+  ['call', 'Both sides of the call', 'Crenel records you and everyone else.'],
+  ['notes', 'Notes when it ends', 'Get a summary, decisions and your own action items.'],
+  ['tasks', 'Your tasks', 'Say them, or type them in one line.'],
+  ['type', 'Hold fn and speak', 'Your words land at the cursor.'],
+];
+---
+<section class="tour" id="tour">
+  <header class="heading wrap">
+    <span class="tag"><Lamp on="a" />In the notch</span>
+    <h2 class="h2">From the first call to the last task.</h2>
+  </header>
+  <div class="story-line" style={`--scenes:${steps.length}`}>
+    <div class="pin">
+      <div class="stage">
+        <canvas width="992" height="424" aria-hidden="true"></canvas>
+        <button type="button" class="fn" aria-label="Hold fn and speak" hidden></button>
+      </div>
+      <div class="steps wrap">
+        {steps.map(([, title, text]) => <article class="story"><h3>{title}</h3><p>{text}</p></article>)}
+      </div>
+      <div class="pips" role="group" aria-label="In the notch">
+        {steps.map(([scene, title]) => <button type="button" data-scene={scene} aria-label={title}><i></i></button>)}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .tour { padding-top: clamp(65px, 8vw, 114px); }
+  .heading { margin-bottom: 0; }
+  .story-line { --stage: min(1180px, 100vw, 124svh); --pin: min(100svh, var(--stage) * .4274 + 230px); }
+  .stage { position: relative; width: var(--stage); aspect-ratio: 496 / 212; margin-inline: auto; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .fn { position: absolute; left: 9.3%; top: 34%; width: 13.8%; aspect-ratio: 1; border-radius: 34%; touch-action: none; }
+  .story { text-align: center; }
+  h3 { font-size: clamp(26px, 2.6vw, 36px); font-weight: 550; line-height: 1.15; letter-spacing: -.04em; }
+  .story p { margin-top: 10px; color: var(--ink-2); font-size: clamp(16.5px, 1.5vw, 19px); }
+  .pips { display: none; }
+
+  :global(html.js) .story-line:not([data-still]) {
+    height: calc(var(--pin) + var(--scenes) * 70svh);
+    & .pin { position: sticky; top: calc(50svh - var(--pin) / 2 + 20px); height: var(--pin); display: flex; flex-direction: column; justify-content: center; overflow: clip; }
+    & .stage { flex: none; }
+    & .steps { display: grid; margin-top: 12px; }
+    & .story { grid-area: 1 / 1; opacity: 0; visibility: hidden; translate: 0 10px; transition: opacity .16s, translate 0s .16s, visibility 0s .16s; }
+    & .story[data-on] { opacity: 1; visibility: visible; translate: 0; transition: opacity .4s .16s, translate .6s .16s var(--spring); }
+    /* The setup's own progress ruler. */
+    & .pips { display: flex; align-items: flex-end; justify-content: center; height: 40px; margin-top: 24px; }
+  }
+  .pips button { width: 22px; height: 40px; padding-bottom: 6px; display: flex; align-items: flex-end; justify-content: center; }
+  .pips i { width: 2px; height: 8px; border-radius: 1px; background: #fff; opacity: .24; transition: height .36s var(--spring), opacity .2s, background .2s; }
+  .pips button:hover i { opacity: .6; }
+  .pips [data-past] i { background: var(--amber); opacity: .6; }
+  .pips [aria-current] i { height: 20px; background: #ffd9a4; opacity: 1; box-shadow: 0 0 2px var(--amber), 0 0 9px #ffb45c99; }
+
+  /* Without the picture the steps are a plain list. */
+  :global(html:not(.js)) .stage, .story-line[data-still] .stage { display: none; }
+  :global(html:not(.js)) .steps, .story-line[data-still] .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(240px, 30%), 1fr)); gap: 40px 24px; padding-block: 48px 20px; }
+
+  @media (max-width: 860px) {
+    /* The words in the light stay readable; only the faded edges leave the screen. */
+    .story-line { --stage: 118vw; }
+    .stage { margin-left: calc(50% - 59vw); }
+  }
+</style>
+
+<script>
+  import { createStage, wordsReady, type Copy } from '../lib/light/stage';
+
+  const story = document.querySelector<HTMLElement>('.story-line')!;
+  const pin = story.querySelector<HTMLElement>('.pin')!;
+  const pips = [...story.querySelectorAll<HTMLButtonElement>('.pips button')];
+  const steps = [...story.querySelectorAll<HTMLElement>('.story')];
+  const key = story.querySelector<HTMLButtonElement>('.fn')!;
+
+  const now = new Date();
+  const part = (options: Intl.DateTimeFormatOptions) => now.toLocaleDateString('en-GB', options);
+  // The same day, call and tasks as in the app's panels.
+  const copy: Copy = {
+    weekday: part({ weekday: 'long' }), date: String(now.getDate()), month: part({ month: 'long' }),
+    events: ['10:00|Design review', '11:30|Product planning', '13:00|Lunch with Deniz'],
+    minutes: '12', min: 'min', you: 'You', others: 'Others', title: 'Design review',
+    notes: ['Test with six people', 'Keep the setup short', 'Next call on Friday'],
+    tasks: ['Send the schedule', 'Review the copy', 'Prepare the slides'],
+    dictation: 'Let’s meet on Friday at three.',
+  };
+
+  const stage = createStage(story.querySelector('canvas')!);
+  // A phone on its side has no room for a scene and its panel at once.
+  const low = matchMedia('(max-height: 520px)');
+  const settle = () => { if (!stage || low.matches) story.dataset.still = ''; else delete story.dataset.still; };
+  settle();
+  low.addEventListener('change', settle);
+  if (stage) wordsReady().then(() => {
+    let shown = -2;
+    const show = (index: number) => {
+      if (index === shown) return;
+      shown = index;
+      stage.set(index < 0 ? 'mark' : pips[index].dataset.scene!, { copy });
+      steps.forEach((step, i) => step.toggleAttribute('data-on', i === index));
+      pips.forEach((pip, i) => {
+        pip.toggleAttribute('data-past', i < index);
+        if (i === index) pip.setAttribute('aria-current', 'true'); else pip.removeAttribute('aria-current');
+      });
+      key.hidden = index !== pips.length - 1;
+    };
+    // The mark waits until the section holds the screen, then each scene gets the same share.
+    const travel = () => story.offsetHeight - pin.offsetHeight;
+    const share = () => travel() / (pips.length + .4);
+    const held = () => parseFloat(getComputedStyle(pin).top) || 0;
+    const follow = () => {
+      const passed = held() - story.getBoundingClientRect().top;
+      show(passed < share() * .2 ? -1 : Math.min(pips.length - 1, Math.floor(passed / share())));
+    };
+    follow();
+    addEventListener('scroll', follow, { passive: true });
+    addEventListener('resize', follow);
+    pips.forEach((pip, i) => pip.addEventListener('click', () => {
+      scrollTo({ top: story.getBoundingClientRect().top + scrollY - held() + (i + .5) * share() });
+    }));
+
+    const hold = (on: boolean) => {
+      const o = stage.options;
+      if (!o || stage.name !== 'type' || !!o.holding === on && o.auto === false) return;
+      if (on) o.said = [];
+      o.auto = false;
+      o.holding = on;
+      stage.wake();
+    };
+    key.addEventListener('pointerdown', (event) => { key.setPointerCapture(event.pointerId); hold(true); });
+    for (const end of ['pointerup', 'pointercancel', 'blur']) key.addEventListener(end, () => { if (stage.options?.auto === false) hold(false); });
+    key.addEventListener('keydown', (event) => {
+      if (event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      if (!event.repeat) hold(true);
+    });
+    key.addEventListener('keyup', () => hold(false));
+  });
+</script>

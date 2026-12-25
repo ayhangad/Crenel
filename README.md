@@ -9,7 +9,7 @@
 Calendar, dictation, tasks and meeting notes, right beside the camera.
 Open source. On-device transcription and notes by default.
 
-[**Download for macOS**](https://github.com/ayhangad/Crenel/releases/latest/download/Crenel.dmg) · [Watch the video](docs/media/crenel-promo.mp4) · [How it's built](docs/DEVELOPMENT.md)
+[**Download for macOS**](https://github.com/ayhangad/Crenel/releases/latest/download/Crenel.dmg) · [Website](https://crenel.ayhan.fyi) · [Watch the video](docs/media/crenel-promo.mp4) · [How it's built](docs/DEVELOPMENT.md)
 
 <sub>macOS 26 or later · Apple silicon and Intel · signed and notarized by Apple</sub>
 

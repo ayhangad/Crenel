@@ -1,55 +1,44 @@
 ---
+// The bar at the top of every page. Without props it is the Mac site's; the Pocket pages pass their own.
 import AppleLogo from './AppleLogo.astro';
 import GitHubLogo from './GitHubLogo.astro';
 import Mark from './Mark.astro';
 import { LATEST_DMG, REPO } from '../lib/site';
-const home = Astro.url.pathname === '/' || Astro.url.pathname === '/index.html';
-const at = (hash: string) => (home ? hash : `/${hash}`);
+interface Props { brand?: string; home?: string; label?: string; menu?: string; links?: [string, string][]; get?: [string, string] }
+const page = Astro.url.pathname === '/' || Astro.url.pathname === '/index.html' ? '' : '/';
+const {
+  brand = 'Crenel', home = '/', label = 'Main', menu = 'Menu',
+  links = [['Features', `${page}#features`], ['Privacy', `${page}#privacy`], ['Releases', '/releases'], ['FAQ', `${page}#faq`]],
+  get = ['Download', LATEST_DMG],
+} = Astro.props;
 ---
 <header class="nav" id="nav">
   <div class="wrap">
-    <a class="brand" href="/" aria-label="Crenel home"><Mark size={31} />Crenel</a>
-    <nav class="links" aria-label="Main">
-      <a href={at('#features')}>Features</a>
-      <a href={at('#privacy')}>Privacy</a>
-      <a href="/releases">Releases</a>
-      <a href={at('#faq')}>FAQ</a>
-    </nav>
+    <a class="brand" href={home} aria-label={brand}><Mark size={31} /><span>{brand}</span></a>
+    <nav class="links" aria-label={label}>{links.map(([text, href]) => <a href={href}>{text}</a>)}</nav>
     <div class="right">
-      <a class="github" href={REPO} target="_blank" rel="noopener" aria-label="Crenel on GitHub"><GitHubLogo size={19} /></a>
-      <a class="key dark sm" href={LATEST_DMG}><AppleLogo size={15} />Download</a>
+      <slot><a class="github" href={REPO} target="_blank" rel="noopener" aria-label="Crenel on GitHub"><GitHubLogo size={19} /></a></slot>
+      <a class="key dark sm" href={get[1]}><AppleLogo size={15} />{get[0]}</a>
       <details id="nav-menu">
-        <summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6"><path d="M2 7h16M2 13h16"/></svg></summary>
-        <nav class="nav-popover" aria-label="Mobile">
-          <a href={at('#features')}>Features</a>
-          <a href={at('#privacy')}>Privacy</a>
-          <a href="/releases">Releases</a>
-          <a href={at('#faq')}>FAQ</a>
-          <a href={REPO} target="_blank" rel="noopener">GitHub</a>
-        </nav>
+        <summary aria-label={menu}><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7h16M2 13h16"/></svg></summary>
+        <nav class="nav-popover" aria-label={menu}>{links.map(([text, href]) => <a href={href}>{text}</a>)}<slot name="menu"><a href={REPO} target="_blank" rel="noopener">GitHub</a></slot></nav>
       </details>
     </div>
   </div>
 </header>
 <script>
-  const nav = document.getElementById('nav');
-  const onScroll = () => nav?.classList.toggle('scrolled', window.scrollY > 8);
+  const nav = document.getElementById('nav')!;
+  const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 8);
   onScroll();
   addEventListener('scroll', onScroll, { passive: true });
 
-  const menu = document.getElementById('nav-menu') as HTMLDetailsElement | null;
-  if (menu) {
-    menu.querySelectorAll('a').forEach((link) => {
-      link.addEventListener('click', () => { menu.open = false; });
-    });
-    document.addEventListener('click', (event) => {
-      if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
-    });
+  nav.querySelectorAll('details').forEach((menu) => {
+    menu.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => { menu.open = false; }));
+    document.addEventListener('click', (event) => { if (!menu.contains(event.target as Node)) menu.open = false; });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && menu.open) {
-        menu.open = false;
-        menu.querySelector('summary')?.focus();
-      }
+      if (event.key !== 'Escape' || !menu.open) return;
+      menu.open = false;
+      menu.querySelector('summary')!.focus();
     });
-  }
+  });
 </script>

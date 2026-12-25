@@ -6,6 +6,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "preview:pocket": "POCKET_PREVIEW=1 astro build --outDir dist-pocket && node tests/pocket-site.mjs",
+    "indexnow": "node scripts/indexnow.mjs",
+    "test": "playwright test",
     "test:keyboard": "playwright test"
   },
   "dependencies": {

@@ -18,9 +18,12 @@ RUN cd website && npm run build
 
 # Dokploy routes traffic to port 80 by default (see website/README.md).
 FROM nginx:1.29-alpine
+RUN apk add --no-cache nodejs
 COPY website/nginx.conf /etc/nginx/conf.d/default.conf
 COPY website/security_headers.conf /etc/nginx/security_headers.conf
 COPY --from=build /repo/website/dist /usr/share/nginx/html
+COPY --from=build /repo/website/server /opt/pocket
+COPY website/server/start.sh /docker-entrypoint.d/50-pocket.sh
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD wget -qO- http://127.0.0.1/ >/dev/null || exit 1

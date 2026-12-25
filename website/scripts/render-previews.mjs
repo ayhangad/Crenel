@@ -8,7 +8,7 @@ const prototype = new URL('../../docs/design/crenel-next.html', import.meta.url)
 const html = readFileSync(prototype, 'utf8');
 // Desktop photo by Roberto Shumski, https://unsplash.com/photos/oYEGPZebzGw
 const [, wallpaper] = html.match(/#wall\{.*?data:image\/webp;base64,([\w+/=]+)/);
-writeFileSync('public/media/forest.webp', Buffer.from(wallpaper, 'base64'));
+execFileSync('cwebp', ['-quiet', '-m', '6', '-sharp_yuv', '-q', '60', '-o', 'public/media/forest.webp', '--', '-'], { input: Buffer.from(wallpaper, 'base64') });
 
 // Localize the rendered text nodes only, leaving the prototype's state machine intact.
 const labels = {
@@ -54,23 +54,6 @@ async function renderBrand(browser) {
     await page.setContent(`<style>body { margin: 0; } body > svg { width: ${size}px; }</style>${icon(radius)}`);
     await page.locator('body > svg').screenshot({path: `public/${file}.png`, omitBackground: true});
   }
-  const image = name => 'data:image/webp;base64,' + readFileSync('public/media/' + name + '.webp').toString('base64');
-  const font = readFileSync('node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2').toString('base64');
-  await page.setContent(`<style>
-    @font-face {font-family: Geist; src: url(data:font/woff2;base64,${font}); font-weight: 100 900}
-    body {margin: 0; text-align: center; color: #f5f5f5; background: radial-gradient(ellipse at 50% 80%, #1a343b, #090a0b 70%); font: 600 36px Geist; letter-spacing: -.04em}
-    header {display:flex; align-items:center; justify-content:center; gap:14px; padding-top:50px}
-    header svg {width:50px; height:auto}
-    h1 {font-size: 82px; font-weight: 550; letter-spacing: -.06em; margin: 20px auto 55px}
-    span {color:#9fa5a9}
-    main {width: 1040px; margin: auto; height: 650px; background: url(${image('forest')}) center bottom/cover; border: 12px solid #030303; border-radius: 36px; box-shadow: 0 0 0 2px #909396}
-    img {width: 526px; border-radius: 0 0 26px 26px; box-shadow: 0 14px 32px #0005}
-  </style>
-  <header>${lamps} Crenel</header>
-  <h1>Your Mac’s notch, <span>at work.</span></h1>
-  <main><img src="${image('today')}"></main>`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({path: 'public/og.jpg', quality: 93});
 }
 
 const temp = mkdtempSync(tmpdir() + '/crenel-');

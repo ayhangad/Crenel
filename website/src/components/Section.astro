@@ -1,0 +1,15 @@
+---
+// One section of a product page: a label, a heading and one line of text, then its content.
+// The Mac page and the iPhone page are both made of these.
+import Lamp from './Lamp.astro';
+interface Props { tag: string; title: string; text?: string; id?: string; class?: string }
+const { tag, title, text, id, class: extra } = Astro.props;
+---
+<section class:list={['section wrap reveal', extra]} id={id}>
+  <header class="heading">
+    <span class="tag"><Lamp on="a" />{tag}</span>
+    <h2 class="h2">{title}</h2>
+    {text && <p class="lede">{text}<slot name="more" /></p>}
+  </header>
+  <slot />
+</section>

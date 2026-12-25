@@ -1,0 +1,143 @@
+---
+// The passage from the Mac to the iPhone: the recording in the notch lets go of the display,
+// becomes the Dynamic Island, and the phone opens around it.
+import Icon from '../Icon.astro';
+import Lamp from '../Lamp.astro';
+import LivePhone from './LivePhone.astro';
+---
+<section class="bridge" id="iphone">
+  <div class="pin">
+    <div class="mac" aria-hidden="true"><i></i></div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="say">
+        <span class="tag"><Lamp on="a" />iPhone</span>
+        <h2 class="h2">Crenel on your iPhone.</h2>
+        <p class="lede">Crenel Pocket records the conversation in front of you. Read along as people speak, then get the decisions and action items, or ask what was said.</p>
+        <a class="key light" href="/pocket">See Crenel Pocket<Icon id="i-arrow-right" size={15} /></a>
+        <p class="meta">A separate app that doesn’t sync with your Mac. Transcription, summaries and Q&amp;A require an in-app purchase.</p>
+      </div>
+      <a class="phone-link" href="/pocket" aria-label="Crenel Pocket for iPhone"><LivePhone lang="en" plain /></a>
+    </div>
+    <div class="pill" aria-hidden="true"><span>{[.5, 1, .7, .9, .4].map((h, i) => <i style={`--h:${h};--d:${i * -.17}s`}></i>)}</span><b></b></div>
+  </div>
+</section>
+
+<style>
+  .bridge { --phone: min(330px, (100svh - 124px) * .474); position: relative; padding-block: 60px; }
+  .pin { position: relative; overflow: clip; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 40px 9vw; }
+  .say { max-width: 520px; }
+  .lede { margin: 20px 0 28px; }
+  .meta { margin-top: 20px; max-width: 430px; }
+  .phone-link { display: block; width: var(--phone); margin-right: 4vw; border-radius: calc(var(--phone) * .158); }
+  .mac, canvas, .pill { display: none; }
+
+  [data-run] { height: 300svh; padding: 0; }
+  [data-run] .pin { position: sticky; top: 0; height: 100svh; padding-top: 70px; display: grid; align-items: center; }
+  [data-run] .wrap { position: relative; z-index: 1; }
+  [data-run] :is(.mac, canvas, .pill) { display: block; position: absolute; }
+  [data-run] canvas { inset: 0; width: 100%; height: 100%; }
+  .mac { top: 17svh; left: 50%; width: min(1200px, 91%); height: 75svh; margin-left: calc(min(1200px, 91%) / -2); padding: 12px; border-radius: 38px 38px 0 0; background: #030303; box-shadow: inset 0 1px 1px #fff9, inset 0 0 0 2px #55595b, inset 0 0 0 3px #181a1b; mask-image: linear-gradient(#000 52%, transparent); transform-origin: 50% 0; }
+  .mac i { display: block; height: 100%; border-radius: 26px 26px 0 0; background: linear-gradient(#19253c66, #35445812 55%, #19222c40), url('/media/forest.webp') center 73% / cover; }
+  .pill { z-index: 2; left: 0; top: 0; background: #000; overflow: hidden; color: var(--amber); }
+  .pill span { position: absolute; left: 14px; top: 0; height: 100%; display: flex; align-items: center; gap: 3px; }
+  .pill i { width: 3px; height: calc(var(--h) * 16px); border-radius: 2px; background: currentColor; animation: beat .7s var(--d) ease-in-out infinite alternate; }
+  .pill b { position: absolute; right: 16px; top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: #ff5a47; box-shadow: 0 0 9px #ff5a47; }
+  @keyframes beat { from { scale: 1 .4; } }
+
+  @media (max-width: 860px) {
+    .bridge { --phone: 270px; }
+    .wrap { grid-template-columns: minmax(0, 1fr); }
+    .phone-link { margin: 0 auto; }
+    [data-run] .pin { align-items: start; padding-top: 0; }
+    [data-run] .wrap { padding-top: 84px; gap: 30px; }
+    .h2 { font-size: clamp(30px, 8.4vw, 44px); }
+    .lede { font-size: 17px; line-height: 1.45; margin: 14px 0 20px; }
+    .mac { padding: 7px; border-radius: 21px 21px 0 0; }
+    .mac i { border-radius: 14px 14px 0 0; }
+  }
+</style>
+
+<script>
+  import { phoneOf } from '../../lib/pocket/phone';
+  import { drawWideWave } from '../../lib/pocket/wave';
+
+  const root = document.querySelector<HTMLElement>('.bridge')!;
+  const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+  const mac = $('.mac'), pill = $('.pill'), link = $('.phone-link'), say = $('.say'), canvas = $<HTMLCanvasElement>('.pin > canvas'), ctx = canvas.getContext('2d')!;
+  const phone = phoneOf($('.live-phone')), calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (x: number) => Math.min(1, Math.max(0, x));
+  const part = (q: number, a: number, b: number) => { const x = clamp((q - a) / (b - a)); return x * x * (3 - 2 * x); };
+  const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+  let q = 0, frame = 0, seen = false, W = 0, H = 0;
+
+  const goal = () => { const r = root.getBoundingClientRect(); return clamp(-r.top / ((r.height - innerHeight) * .82)); };
+  function setup() {
+    const run = !calm.matches && innerHeight >= 560;
+    root.toggleAttribute('data-run', run);
+    if (!run) {
+      [say, link].forEach((el) => el.removeAttribute('style'));
+      return;
+    }
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    q = goal();
+    paint();
+    go();
+  }
+  function paint() {
+    const leave = part(q, .16, .58), fly = part(q, .08, .46), open = part(q, .43, .8), word = part(q, .5, .8);
+    mac.style.opacity = String(1 - leave);
+    mac.style.transform = `translateY(${-leave * 9}vh) scale(${1 - leave * .06})`;
+    // The notch of this display, then the island of the phone.
+    const size = link.offsetWidth / 410, pinned = root.querySelector('.pin')!.getBoundingClientRect(), r = link.getBoundingClientRect();
+    const edge = W > 860 ? 12 : 7, notch = { w: Math.min(300, W * .5), h: 32, x: W / 2, y: H * .17 + edge };
+    const island = { w: 126 * size, h: 37 * size, x: r.left + r.width / 2, y: r.top - pinned.top + 22 * size };
+    const w = mix(notch.w, island.w, fly), h = mix(notch.h, island.h, fly) + Math.sin(Math.PI * fly) * 12, round = mix(11, h / 2, clamp(fly * 2));
+    pill.style.width = `${w}px`; pill.style.height = `${h}px`;
+    pill.style.transform = `translate(${mix(notch.x, island.x, fly) - w / 2}px, ${mix(notch.y, island.y, fly) - Math.sin(Math.PI * fly) * 26 * (W > 860 ? 1 : 0)}px)`;
+    pill.style.borderRadius = `${mix(0, h / 2, clamp(fly * 3))}px ${mix(0, h / 2, clamp(fly * 3))}px ${round}px ${round}px`;
+    pill.style.boxShadow = `0 0 0 1px rgba(255,255,255,${.16 * Math.sin(Math.PI * clamp(fly * 1.05))}), 0 0 60px rgba(255,150,40,${.3 * Math.sin(Math.PI * fly)})`;
+    pill.style.opacity = String(1 - part(q, .84, .9));
+    pill.querySelectorAll<HTMLElement>('span, b').forEach((el) => { el.style.opacity = String(1 - open); });
+    const top = 22 * size, side = (410 - 126) / 2 * size, below = (864 - 59) * size;
+    link.style.clipPath = open >= 1 ? 'none' : `inset(${mix(top, 0, open)}px ${mix(side, 0, open)}px ${mix(below, 0, open)}px round ${mix(18, 65, open) * size}px)`;
+    link.style.opacity = open > 0 ? '1' : '0';
+    say.style.opacity = String(word);
+    say.style.translate = `0 ${(1 - word) * 28}px`;
+    [say, link].forEach((el) => { el.style.pointerEvents = word > .5 ? '' : 'none'; });
+    if (open > .7 && phone.state === 'ready') phone.press();
+    if (open < .3 && phone.state !== 'ready') phone.finish();
+    ctx.clearRect(0, 0, W, H);
+    if (open > 0 && open < 1) {
+      ctx.strokeStyle = `rgba(255,190,110,${.55 * Math.sin(Math.PI * open)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(r.left + mix(side, 0, open), r.top - pinned.top + mix(top, 0, open), r.width - 2 * mix(side, 0, open), r.height - mix(top, 0, open) - mix(below, 0, open), mix(18, 65, open) * size);
+      ctx.stroke();
+    }
+    if (phone.state !== 'ready') drawWideWave(ctx, W, island.x, r.top - pinned.top + (10 + 221 + 50) * size, phone.t, 62 * size);
+    // The words on the left stay readable.
+    canvas.style.maskImage = W > 860 ? `linear-gradient(90deg, #0002, #0003 ${say.getBoundingClientRect().right}px, #000 ${r.left}px)` : 'none';
+  }
+  function step() {
+    frame = 0;
+    if (!seen || !root.hasAttribute('data-run')) return;
+    q += (goal() - q) * .16;
+    paint();
+    frame = requestAnimationFrame(step);
+  }
+  const go = () => { if (!frame && seen) frame = requestAnimationFrame(step); };
+  root.addEventListener('focusin', () => {
+    if (root.hasAttribute('data-run') && goal() < .9) scrollTo({ top: root.getBoundingClientRect().bottom + scrollY - innerHeight, behavior: 'instant' });
+  });
+  new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; go(); }).observe(root);
+  // Set up before the first paint, so links into the page land where they should.
+  setup();
+  let size = `${innerWidth}x${document.documentElement.clientHeight}`;
+  new ResizeObserver(() => { const next = `${innerWidth}x${document.documentElement.clientHeight}`; if (next !== size) { size = next; setup(); } }).observe(document.documentElement);
+  calm.addEventListener('change', setup);
+</script>

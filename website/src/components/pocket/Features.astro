@@ -1,0 +1,190 @@
+---
+// What the app does with a recording, shown with its own transcript, summary, answer, files and
+// library. Only the player moves, and only when it is used.
+import Card from '../Card.astro';
+import Section from '../Section.astro';
+import { copy } from '../../pocket/copy';
+import type { Lang } from '../../pocket/pocket';
+import { level } from '../../lib/pocket/wave';
+import { clock, LENGTH, LINE, recording, spoken } from '../../pocket/recording';
+
+const { lang } = Astro.props as { lang: Lang };
+const t = copy[lang];
+const { title, speakers, lines, decision, actions, question, answer, library, ui } = recording[lang];
+const said = spoken(lines);
+const SOURCE = 3; // the line that answers the question
+const start = said[SOURCE][2].at;
+const current = said.flat().filter(({ at }) => at <= start).pop();
+const BARS = 88;
+const wave = Array.from({ length: BARS }, (_, i) => {
+  const h = 2 + 15 * level((i + .5) / BARS * LENGTH);
+  return `M${i * 5 + 2} ${(18 - h).toFixed(1)}V${(18 + h).toFixed(1)}`;
+}).join('');
+// Line widths of each sheet; a negative one is the time above a caption.
+const sheets = { PDF: [62, 100, 92, 97], DOCX: [48, 96, 100, 70], TXT: [100, 86, 95, 40], Markdown: [54, 90, 72, 66], SRT: [-46, 88, -46, 74], VTT: [-52, 94, -52, 82] };
+---
+<Section id="features" tag={t.nav.features} title={t.can}>
+  <div class="cards">
+    <Card wide title={t.words[0]} text={t.words[1]}>
+    <div class="panel" style={`--at:${start / LENGTH * 100}%`}>
+      <div class="player">
+        <button type="button" aria-label={ui.listen} data-play={ui.listen} data-pause={ui.pause}><svg viewBox="0 0 24 24" aria-hidden="true"><path class="play" d="M7 4.6Q7 2.6 8.8 3.6L20 10.4Q21.6 12 20 13.6L8.8 20.4Q7 21.4 7 19.4Z" /><g class="pause"><rect x="5" y="3.4" width="5.2" height="17.2" rx="1.45" /><rect x="13.8" y="3.4" width="5.2" height="17.2" rx="1.45" /></g></svg></button>
+        <div class="track">
+          <svg viewBox={`0 0 ${BARS * 5} 36`} preserveAspectRatio="none" aria-hidden="true"><path d={wave} /></svg>
+          <svg class="done" viewBox={`0 0 ${BARS * 5} 36`} preserveAspectRatio="none" aria-hidden="true"><path d={wave} /></svg>
+          <i></i>
+          <input type="range" min="0" max={LENGTH} step="0.1" value={start.toFixed(1)} aria-label={`${ui.listen}: ${title}`} aria-valuetext={clock(start)} />
+        </div>
+        <output aria-hidden="true">{clock(start)}</output>
+      </div>
+      {said.map((line, i) => (
+        <div class:list={['line', { second: i % 2 }]}>
+          <p class="who"><b>{speakers[i % 2]}</b><span>{clock(i * LINE)}</span></p>
+          <p class="text">{line.map((word) => <><span data-at={word.at.toFixed(2)} class:list={{ now: word === current }}>{word.text}</span>{' '}</>)}</p>
+        </div>
+      ))}
+    </div>
+    </Card>
+
+    <Card title={t.decide[0]} text={t.decide[1]}>
+      <div class="found">
+        <p class="label">{ui.decisions}</p>
+        <p class="decision">{decision}</p>
+        <p class="label">{ui.actions}</p>
+        {actions.map((action) => <p class="action">{action}</p>)}
+      </div>
+    </Card>
+
+    <Card title={t.ask[0]} text={t.ask[1]}>
+      <div class="asked">
+        <p class="question">{question}</p>
+        <p class="answer">{answer}</p>
+        <div class:list={['heard', { second: SOURCE % 2 }]}>
+          <p class="who"><b>{speakers[SOURCE % 2]}</b><span>{clock(SOURCE * LINE)}</span></p>
+          <p class="text">{lines[SOURCE]}</p>
+        </div>
+      </div>
+    </Card>
+
+    <Card title={t.files} text={t.share}>
+      <ul class="files" role="list">
+        {Object.entries(sheets).map(([name, rows]) => <li><b>{name}</b>{rows.map((w) => <i class:list={{ stamp: w < 0 }} style={`width:${Math.abs(w)}%`}></i>)}</li>)}
+      </ul>
+    </Card>
+
+    <Card title={t.keep[0]} text={t.keep[1]}>
+      <div class="library" aria-hidden="true">
+        <p class="search"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m15.8 15.8 5 5" /></svg>{library.search}</p>
+        <p class="folders">{library.folders.map((name) => <span><svg viewBox="0 0 24 24"><path d="M2.5 7Q2.5 4.5 5 4.5h3.8c2.4 0 2.4 2.3 4.6 2.3H19q2.5 0 2.5 2.5V17q0 2.5-2.5 2.5H5Q2.5 19.5 2.5 17Z" /></svg>{name}</span>)}</p>
+        {library.items.map(([name, when, length]) => <p class="row"><b>{name}</b><small>{when}</small><span>{length}</span></p>)}
+      </div>
+    </Card>
+  </div>
+</Section>
+
+<style>
+  p { margin: 0; }
+  .panel { width: 100%; }
+
+  .player { display: flex; align-items: center; gap: 16px; padding-bottom: 18px; margin-bottom: 20px; box-shadow: 0 1px #ffffff14; }
+  button { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #f5f5f5; color: #101113; cursor: pointer; transition: scale .14s var(--ease); }
+  button:active { scale: .94; }
+  button svg { width: 20px; height: 20px; fill: currentColor; }
+  .pause, .playing .play { display: none; }
+  .playing .pause { display: block; }
+  .track { position: relative; flex: 1; min-width: 0; height: 46px; }
+  .track svg { position: absolute; inset: 5px 0; width: 100%; height: 36px; }
+  .track path { fill: none; stroke: #77777d; stroke-width: 2.4; stroke-linecap: round; }
+  .done { clip-path: inset(0 calc(100% - var(--at)) 0 0); }
+  .done path { stroke: #ffb45c; }
+  .track i { position: absolute; top: 3px; bottom: 3px; left: var(--at); width: 2px; border-radius: 2px; background: #ffb45c; }
+  input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .track:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 6px; }
+  output { flex: none; width: 42px; text-align: right; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+  .line + .line { margin-top: 16px; }
+  .who { display: flex; align-items: center; gap: 9px; color: var(--ink-3); font-size: 13.5px; }
+  .who b { font-weight: 540; color: var(--ink-2); }
+  .who::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--amber); }
+  .second .who::before { background: #88d9b3; }
+  .text { margin-top: 3px; font-size: 18.5px; line-height: 1.4; letter-spacing: -.02em; }
+  .text span { border-radius: 5px; }
+  .text .now { color: #ffcb7b; background: #ffb45c26; box-shadow: 0 0 0 1.5px #ffb45c26; }
+  html.js .text [data-at] { cursor: pointer; }
+  .text [data-at]:hover { color: #ffcb7b; }
+
+  .label { font-size: 14px; font-weight: 540; color: var(--ink-3); }
+  .action + .label, .decision + .label { margin-top: 26px; }
+  .decision, .action { display: flex; gap: 13px; margin-top: 11px; font-size: 18.5px; line-height: 1.35; letter-spacing: -.025em; }
+  .action::before { content: ''; flex: none; width: 16px; height: 16px; margin-top: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #88d9b3; }
+  .decision::before { content: ''; flex: none; width: 10px; height: 10px; margin: 8px 3px 0; border-radius: 2.5px; rotate: 45deg; background: var(--amber); }
+
+  .asked { display: grid; }
+  .question { justify-self: end; max-width: 88%; padding: 12px 18px; border-radius: 22px 22px 6px; background: #ffffff17; font-size: 18px; letter-spacing: -.02em; }
+  .answer { margin-top: 18px; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.28; letter-spacing: -.035em; }
+  .heard { margin-top: 18px; padding: 14px 18px 16px; border-radius: 16px; background: #ffb45c12; box-shadow: inset 0 0 0 1px #ffb45c38; }
+
+  .files { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: center; gap: 16px; list-style: none; }
+  .files li { padding: 16px 16px 20px; border-radius: 8px 22px 8px 8px; background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff14; }
+  .files b { display: block; margin-bottom: 14px; font-size: 16px; font-weight: 560; letter-spacing: -.02em; }
+  .files i { display: block; height: 3px; margin-top: 9px; border-radius: 2px; background: #ffffff40; }
+  .files i:first-of-type { background: var(--amber); }
+  .files i.stamp { background: #88d9b3; }
+
+  .library svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 15px; border-radius: 22px; background: #ffffff12; color: var(--ink-3); font-size: 16px; }
+  .folders { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 6px; color: var(--ink-2); font-size: 14.5px; }
+  .folders span { display: flex; align-items: center; gap: 7px; }
+  .folders svg { color: var(--amber); }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 13px 0; }
+  .row + .row { box-shadow: 0 -1px #ffffff14; }
+  .row b { font-size: 17px; font-weight: 520; letter-spacing: -.02em; }
+  .row small { grid-row: 2; font-size: 13.5px; color: var(--ink-3); }
+  .row span { grid-area: 1 / 2 / 3; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+  html:not(.js) :is(button, input, output, .track i) { display: none; }
+  @media (max-width: 860px) {
+    .files { gap: 10px; }
+    .files li { padding: 13px 12px 16px; border-radius: 7px 18px 7px 7px; }
+    .files b { font-size: 14px; }
+  }
+  @media (max-width: 375px) {
+    .files { gap: 8px; }
+    .files li { padding-inline: 9px; }
+    .files b { font-size: 12.5px; }
+    .search { font-size: 14.5px; white-space: nowrap; }
+  }
+</style>
+
+<script>
+  import { clock, LENGTH } from '../../pocket/recording';
+  const panel = document.querySelector<HTMLElement>('.panel')!, button = panel.querySelector('button')!, range = panel.querySelector('input')!, output = panel.querySelector('output')!;
+  const words = [...panel.querySelectorAll<HTMLElement>('[data-at]')];
+  let at = +range.value, playing = false, frame = 0, last = 0;
+  function show(time: number) {
+    at = time;
+    panel.style.setProperty('--at', `${at / LENGTH * 100}%`);
+    range.value = String(at);
+    range.setAttribute('aria-valuetext', output.textContent = clock(at));
+    const now = words.filter((word) => +word.dataset.at! <= at + .01).pop() ?? words[0];
+    words.forEach((word) => word.classList.toggle('now', word === now));
+  }
+  function play(on: boolean) {
+    playing = on;
+    panel.classList.toggle('playing', on);
+    button.setAttribute('aria-label', button.dataset[on ? 'pause' : 'play']!);
+    cancelAnimationFrame(frame);
+    if (on) { last = performance.now(); frame = requestAnimationFrame(step); }
+  }
+  function step(now: number) {
+    const next = at + Math.min(.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (next >= LENGTH) { show(0); return play(false); }
+    show(next);
+    frame = requestAnimationFrame(step);
+  }
+  button.addEventListener('click', () => play(!playing));
+  range.addEventListener('input', () => show(+range.value));
+  words.forEach((word) => word.addEventListener('click', () => { show(+word.dataset.at!); play(true); }));
+  new IntersectionObserver(([entry]) => { if (!entry.isIntersecting && playing) play(false); }).observe(panel);
+</script>
