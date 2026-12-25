@@ -3,20 +3,27 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.9.1</title>
-            <pubDate>Tue, 22 Dec 2026 17:32:57 +0300</pubDate>
-            <sparkle:version>208</sparkle:version>
-            <sparkle:shortVersionString>1.9.1</sparkle:shortVersionString>
+            <title>1.10</title>
+            <pubDate>Fri, 25 Dec 2026 12:07:49 +0300</pubDate>
+            <sparkle:version>211</sparkle:version>
+            <sparkle:shortVersionString>1.10</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.9.1
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.10
 
-- The notch shows your events on other days again, under Upcoming.
-- Meeting notes in the notch show decisions again, and who a task is for, its date and the moment it was said.
-- Upcoming on the desktop Today page is always open. It no longer starts folded under "Later".
-- All-day events on other days show which day they are on.
-- Includes everything in 1.9: the new notch and desktop design, live transcript while you record, and optional on-device transcription.
+- New setup in the notch. It shows what Crenel does in a few short scenes, then sets up your calendar, call sound and dictation one at a time.
+- Pick the calendar you use: Google, Notion, Outlook or Apple. If the account isn't on your Mac yet, Crenel opens Internet Accounts and continues once you add it.
+- Any setup step can wait. Today keeps a "Finish setup" line for what is left.
+- Recording is steadier. A double click on Record no longer stops it, switching tabs in a call no longer looks like the end of the call, and a call you stopped recording isn't offered again.
+- The question about following mute in Zoom and Meet comes after your first recorded call, not during it.
+- One click completes a task. Changing a task's day keeps its time, and you can pick any date and time in the notch.
+- Search and Ask your meetings are one field on the desktop.
+- Events from a Google account open in Google Calendar.
+- If your Mac has no calendar account yet, Today says so and helps you add one.
+- Times follow your Mac's 12 or 24-hour setting everywhere.
+- Settings are simpler: transcription is under Recording, permissions are under General, and calendars are grouped by account.
+- Clearer names and messages for permissions, audio problems and missing files.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.9.1/Crenel-1.9.1.dmg" length="13088982" type="application/octet-stream" sparkle:edSignature="IwqA9HkNdPo1nQkoeQUwiUR3A5QdCZEOsGSUvZ29K0EUp7niOuTsjSSR0pJ4z0IelV6NCBtl0tXbwRZDgUkXAw=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.10/Crenel-1.10.dmg" length="13339350" type="application/octet-stream" sparkle:edSignature="xdXTQCnJdIo93NONxF2D2tJ0+pTfzXZ4pSDrl5FNpS+gyJuUexjdapGS8Mi94+N6NZBR+3hqhEiXsJ+9jkobBQ=="/>
         </item>
     </channel>
 </rss>
