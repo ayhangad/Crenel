@@ -1,46 +1,40 @@
 # Crenel Pocket gizlilik politikası
 
-Yürürlük tarihi · {{effectiveDate}}
+Yürürlük tarihi · {{effectiveDate}}  
+İletişim · {{operator}}
 
-Bu metin iPhone için Pocket uygulamasını ve Pocket destek sayfalarını kapsar. İletişim · {{operator}}
+Bu metin iPhone için Crenel Pocket uygulamasını ve destek sayfalarını kapsar.
 
 ## Telefonunda neler kalır?
 
-Pocket hesabı açmadan ses kaydedebilirsin. Mikrofonu kayıt için kullanırız. Kayıtlar, içe alınan ses, klasörler, özel kelimeler, konuşmacı adları, metinler, özetler ve sohbetler iPhone’unda saklanır. Yedekler cihaz ayarlarına bağlıdır. Yalnızca yerel kayıt yaparken sesini yapay zekâ hizmetlerine göndermeyiz.
+Hesap açmadan ses kaydedebilirsin. Kayıtların, metinlerin, özetlerin ve sohbetlerin iPhone’unda saklanır. Yedekler cihaz ayarlarına bağlıdır. Yalnızca kayıt yaparken sesin yapay zekâ hizmetlerine gitmez.
 
-Birini kaydetmeden önce amacı, kimlerin erişeceğini ve varsa çevrimiçi işlemeyi anlat. Herkesin iznini al. Başkasından gelen dosyaları yalnızca işlemeye yetkin varsa kullan. Sesin bir kayıtta yer alıyorsa yerel kopya için kaydı yapan kişiye, bizim işlediğimiz bilgiler için [bize ulaşabilirsin](/pocket/support#privacy-request).
+Birini kaydetmeden önce haber ver ve iznini al. Yalnızca işlemeye hakkın olan dosyaları kullan.
 
-## Çevrimiçi işlemeyi seçtiğinde
+## Çevrimiçi işleme
 
-- **Transkript.** Yapay zekâ izninle Pocket API, canlı veya dosyadan alınan sesi, dil ayarını ve varsa özel kelimelerini Deepgram’a iletir. Konuşmayı metne çevirir ve konuşmacıları ayırır. Her istekte model geliştirme programı dışında kalmayı seçeriz. Genel hizmet adresi belirli bir ülkede işleme garantisi vermez.
-- **Başlık ve özet.** Otomatik başlık ve özet ilk kurulumda kapalıdır. Açarsan tamamlanan yeni transkriptler, kapalıyken özet istersen seçtiğin metin, dil ve özet tercihiyle birlikte Anthropic’e gider.
-- **Sorular.** Anthropic sorunla birlikte ilgili transkript bölümlerini ve varsa son dört soru-cevap çiftini alabilir. Bu işlem için ses gönderilmez. Yanıtlar hatalı olabilir. Önemli bilgileri kayıttan kontrol et.
-- **İznini değiştirme.** Ayarlar → Gizlilik’te otomatik özeti kapatabilirsin. Elle özet istemek veya soru sormak yine metin gönderir. Yapay zekâ iznini geri çekmek bu hizmetlere yeni aktarımları durdurur. Önceden iletilen bilgileri geri almaz. Yerel kayıt ve mevcut içerikleri dışa aktarma çalışmaya devam eder.
+Yapay zekâ özellikleri iznin olmadan çalışmaz.
 
-## Satın alma, güvenlik ve kullanım
+- **Transkript.** Ses, dil ayarın ve özel kelimelerin yazıya çevrilmek için Deepgram’a gider. Sesinin model geliştirmede kullanılmasına izin vermeyiz.
+- **Özet ve sorular.** Transkript metni, sorun ve sohbetin önceki mesajları Anthropic’e gider. Ses gitmez. Otomatik özet ilk kurulumda kapalıdır.
+- **İznini geri alma.** Ayarlar → Gizlilik’ten yapay zekâ iznini kapatabilirsin. Bundan sonra bu hizmetlere yeni veri gitmez. Daha önce gönderilenler geri alınamaz.
 
-Apple ödemeyi işler. Abonelik hakkını kontrol etmek, satın alımları geri yüklemek ve abonelikleri analiz etmek için RevenueCat kullanırız. Uygulama açıldığında RevenueCat rastgele oluşturulmuş bir uygulama kimliği, cihaz bilgileri ve satın alma geçmişini alabilir. Müşteri profilinde varsa işlem ülkesini, yoksa son bağlantının IP adresinden tahmin ettiği ülkeyi gösterebilir. RevenueCat, ülkeyi belirledikten sonra IP adresini saklamadığını bildirir. RevenueCat’e ses veya metin göndermeyiz. Reklam takibi yapmayız.
+## Satın alma ve güvenlik
 
-Pocket telefonunun konum iznini istemez ve GPS kullanmaz. Otomatik başlık, özet ve sohbetin kullanılabilirliğini kontrol etmek için Cloudflare’ın bağlantının IP adresinden tahmin ettiği ülkeyi ve Ukrayna’da bölgeyi kullanırız. Bu kontrolün sonucunu veya ülkeyi Pocket veritabanına kaydetmeyiz.
+Ödemeyi Apple işler. Aboneliğini kontrol etmek, satın alımını geri yüklemek ve abonelikleri analiz etmek için RevenueCat kullanırız. RevenueCat rastgele bir kullanıcı kimliği, cihaz bilgileri, satın alma geçmişi ve IP adresinden tahmin edilen ülkeyi alabilir. Ses veya metin almaz. Reklam takibi yapmayız.
 
-Pocket API, cihaz doğrulama isteklerini sınırlamak için IP adresinden geçici bir değer üretir. Bu sayaçlarda açık IP adresi tutulmaz. Ağ ve barındırma sağlayıcılarının günlükleri ayrıca değerlendirilir.
+Hizmeti kötüye kullanıma karşı korumak için cihaz doğrulama, satın alma ve kullanım bilgilerini işleriz. IP adresini güvenlik için ve özet ile sohbetin bulunduğun yerde kullanılabildiğini kontrol etmek için kullanırız. Konum izni istemeyiz.
 
-Hakkını doğrulamak, aynı işlemi iki kez saymamak ve kötüye kullanımı önlemek için Apple işlem bilgilerini ve cihaz doğrulamasını kontrol ederiz. Kurulumun doğrulama anahtarı ve sayacı, işlem ve içerikten türetilmiş özet değerler, kullanım miktarı, işlenen zaman aralıkları ve iptal durumu tutulabilir.
+## Saklama ve paylaşım
 
-## Saklama ve aktarım
+Ses, transkript ve sohbetlerini sunucularımızda saklamayız. Abonelik ve kullanım kayıtlarını artık gerekmediğinde sileriz. Cihaz doğrulama ve iptal kayıtlarını güvenlik için gerektiği sürece tutarız. Anthropic aldığı metinleri normalde 30 gün içinde siler, güvenlik ve hukuk istisnaları olabilir. Apple ve RevenueCat kendi kayıtlarını kendi politikalarına göre saklar.
 
-Pocket API ses, transkript veya sohbet arşivi tutmaz. Saatlik temizlik, 24 saati aşan işlem kayıtlarını, başlangıcından 40 gün geçen kota dönemlerini ve alındıktan sonra 40 günü geçen RevenueCat olaylarını siler. Kurulum ve iptal kayıtlarında otomatik son tarih yoktur. Anthropic API girdilerini ve çıktılarını normalde 30 gün içinde siler. Güvenlik, hukuk ve sözleşme istisnaları olabilir. {{retention}}
-
-İşleme yurt dışında gerçekleşebilir. Hizmet sağlayıcılarımızdan bilgilerini bu politikayla eşdeğer düzeyde korumalarını isteriz. {{transfers}}
-
-Bilgileri uygulamadaki seçimlerinden, kayıt ve dosyalardan, cihazdan ve satın alma hizmetlerinden elektronik olarak alırız. İşleme amaçları ve hukuki dayanaklar · {{legalBases}}
+Hizmet sağlayıcılarımızdan bilgilerini bu politikayla eşdeğer düzeyde korumalarını isteriz. İşleme, ABD dahil yurt dışında gerçekleşebilir. Verilerini iznine, seninle aramızdaki sözleşmeye, meşru menfaatimize veya yasal yükümlülüklerimize dayanarak işleriz.
 
 Bize e-posta gönderirsen adresini ve mesajını talebini yanıtlamak için işleriz.
 
-Verilerinin nasıl işlendiğiyle ilgili bir şikâyetin varsa [bize yazabilirsin](/pocket/support#privacy-request). Başvurunu aldığımızı bildirir, konuyu inceler ve sonucu sana iletiriz. Ses kaydı, transkript, şifre, doğrulama kodu veya ödeme belgesi gönderme.
-
 ## Silme ve hakların
 
-Kütüphane’den bir kaydı silebilir veya Ayarlar → Gizlilik → Yerel kayıtları ve içerikleri sil’i seçebilirsin. Bu işlem aboneliğini iptal etmez. Dışa aktardığın kopyalar, yedekler, teknik kayıtlar ve sağlayıcılardaki bilgiler ayrıca yönetilir.
+Kütüphane’den bir kaydı silebilir veya Ayarlar → Gizlilik → Yerel kayıtları ve içerikleri sil’i seçebilirsin. Bu işlem aboneliğini iptal etmez. Dışa aktardığın kopyaları ve yedekleri ayrıca silmen gerekir.
 
-Uygulanabilir hukuka göre işleme ve alıcılar hakkında bilgi, erişim, düzeltme, silme, kısıtlama, taşınabilirlik ve değişikliklerin alıcılara bildirilmesini isteyebilir, işlemeye itiraz edebilir, rızanı geri çekebilir ve yetkili kuruma şikâyette bulunabilirsin. Yalnızca otomatik analizden doğan aleyhine sonuçlara itiraz ve hukuka aykırı işlemeden doğan zararın giderilmesini talep etme hakların saklıdır. [Özel başvuru gönder](/pocket/support#privacy-request). Gerekirse yalnızca talebi doğrulamaya yetecek ek bilgi isteriz. {{rightsChannel}}
+Verilerine erişmek, onları düzeltmek, sildirmek, taşımak veya işlenmesine itiraz etmek için [bize yaz](/pocket/support#privacy-request). Yetkili veri koruma kurumuna da şikâyette bulunabilirsin. Kayıt, şifre veya ödeme belgesi gönderme.

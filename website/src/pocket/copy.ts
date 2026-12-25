@@ -39,7 +39,7 @@ export const copy = {
     },
     privacyMore: 'Gizlilik politikası',
     privacyItems: [
-      ['Kütüphanen', 'Kayıtlar, metinler, özetler ve sohbetler iPhone’unda saklanır. Pocket API ses arşivi tutmaz. Reklam takibi yapmayız.'],
+      ['Kütüphanen', 'Kayıtlar, metinler, özetler ve sohbetler iPhone’unda saklanır. Sesini sunucularımızda saklamayız. Reklam takibi yapmayız.'],
       ['Kayıt', 'Yalnızca kayıt yaparken sesin yapay zekâ hizmetlerine gitmez. Pocket telefon görüşmelerini kaydetmez.'],
       ['Çevrimiçi işleme', 'İzin verirsen ses Deepgram’a, metin ve soruların Anthropic’e gider. İzni Ayarlar’dan geri alabilirsin.'],
     ],
@@ -90,7 +90,7 @@ export const copy = {
     },
     privacyMore: 'Privacy policy',
     privacyItems: [
-      ['Your library', 'Recordings, transcripts, summaries and chats are stored on your iPhone. The Pocket API keeps no audio archive. We do no ad tracking.'],
+      ['Your library', 'Recordings, transcripts, summaries and chats are stored on your iPhone. We do not store your audio on our servers. We do no ad tracking.'],
       ['Recording', 'While you only record, your audio is not sent to AI services. Pocket does not record phone calls.'],
       ['Online processing', 'With your permission, audio goes to Deepgram, and text and questions go to Anthropic. You can withdraw it in Settings.'],
     ],
@@ -141,7 +141,7 @@ export const copy = {
     },
     privacyMore: 'Datenschutzerklärung',
     privacyItems: [
-      ['Deine Mediathek', 'Aufnahmen, Transkripte, Zusammenfassungen und Chats liegen auf deinem iPhone. Die Pocket API führt kein Audioarchiv. Es gibt kein Werbetracking.'],
+      ['Deine Mediathek', 'Aufnahmen, Transkripte, Zusammenfassungen und Chats liegen auf deinem iPhone. Wir speichern dein Audio nicht auf unseren Servern. Es gibt kein Werbetracking.'],
       ['Aufnahme', 'Solange du nur aufnimmst, geht kein Ton an KI-Dienste. Pocket zeichnet keine Telefonate auf.'],
       ['Online-Verarbeitung', 'Mit deiner Einwilligung geht Audio an Deepgram, Text und Fragen gehen an Anthropic. In den Einstellungen kannst du sie widerrufen.'],
     ],

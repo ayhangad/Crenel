@@ -15,13 +15,13 @@ Aufnehmen, Abspielen und Exportieren vorhandener Inhalte ist ohne Abo möglich. 
 
 ## Regionale Verfügbarkeit
 
-Automatische Titel, Zusammenfassungen und der Chat hängen von deiner aktuellen Region ab. In nicht unterstützten Regionen umfasst das Abo nur die Transkription. Das gilt auch auf Reisen.
+Automatische Titel, Zusammenfassungen und der Chat sind nicht überall verfügbar. Wo sie fehlen, umfasst das Abo nur die Transkription. Auf Reisen zählt dein aktueller Standort.
 
 ## Nutzungsgrenzen
 
-Der dreitägige Probezeitraum umfasst bei Berechtigung insgesamt eine Stunde Transkription. Danach enthalten beide Abos ein monatliches Transkriptionskontingent. Die Stundenzahl siehst du in der App, bevor du ein Abo abschließt. Live- und Dateitranskription teilen sich das Kontingent. Auch beim Jahresabo wird es monatlich erneuert.
+Berechtigte Nutzer testen drei Tage lang mit insgesamt einer Stunde Transkription. Danach gilt für Transkription, Zusammenfassungen und Fragen ein monatliches Nutzungslimit. Auch beim Jahresabo wird es jeden Monat erneuert.
 
-Die Probezeit zählt als ein Nutzungszeitraum. In der Probezeit und in jedem folgenden Monat stehen für Zusammenfassungen und Fragen zusammen 60 erfolgreiche Anfragen zur Verfügung. Automatische Zusammenfassungen zählen mit. Bei langen Zusammenfassungen zählt jeder erfolgreiche Teil, auch wenn ein späterer Teil fehlschlägt. Bereits verarbeitete Audioabschnitte können pro Zeitraum insgesamt 10 Minuten lang erneut verarbeitet werden. Restkontingent und Zeitpunkt der Erneuerung siehst du in den Einstellungen.
+Die monatliche Transkriptionszeit siehst du in der App, bevor du ein Abo abschließt. Dein Restkontingent und den Zeitpunkt der Erneuerung findest du in den Einstellungen.
 
 ## Zahlung und Kündigung
 

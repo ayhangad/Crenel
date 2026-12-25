@@ -15,13 +15,13 @@ Recording audio, playing back recordings and exporting existing content need no 
 
 ## Regional availability
 
-Automatic titles, summaries and chat depend on your current region. In unsupported regions, the subscription provides transcription only. This also applies when travelling.
+Automatic titles, summaries and chat are not available everywhere. Where they are unavailable, the subscription provides transcription only. When you travel, your current location applies.
 
 ## Limits
 
-Eligible three-day trials include one hour of transcription in total. After the trial, both plans include a monthly transcription allowance. The app shows the number of hours before you subscribe. Live and file transcription use the same allowance. Usage resets monthly even on the annual plan.
+Eligible users can try it for three days with one hour of transcription in total. After the trial, transcription, summaries and questions have a monthly usage limit. It resets every month on the annual plan too.
 
-The trial counts as one usage period. During the trial and each monthly period thereafter, summaries and questions share 60 successful requests. Automatic summaries count too. Each successful part of a long summary counts even if a later part fails. Reprocessing previously covered audio is limited to 10 minutes per period. Check Settings for remaining usage and the reset date.
+The app shows your monthly transcription time before you subscribe. Check Settings for your remaining usage and the reset date.
 
 ## Payment and cancellation
 

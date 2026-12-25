@@ -1,46 +1,40 @@
 # Datenschutzerklärung für Crenel Pocket
 
-Gültig ab · {{effectiveDate}}
+Gültig ab · {{effectiveDate}}  
+Kontakt · {{operator}}
 
-Diese Erklärung gilt für Pocket auf dem iPhone und die zugehörigen Supportseiten. Kontakt · {{operator}}
+Diese Erklärung gilt für Crenel Pocket auf dem iPhone und die zugehörigen Supportseiten.
 
-## Was bleibt auf dem iPhone?
+## Was bleibt auf deinem iPhone?
 
-Du kannst ohne Pocket-Konto aufnehmen. Dafür nutzen wir das Mikrofon. Aufnahmen, importierte Audiodaten, Ordner, eigene Begriffe, Namen von Sprechenden, Transkripte, Zusammenfassungen und Chats bleiben in deiner Mediathek auf dem iPhone. Backups hängen von deinen Geräteeinstellungen ab. Bei einer lokalen Aufnahme ohne KI senden wir kein Audio an KI-Dienste.
+Du kannst ohne Konto aufnehmen. Deine Aufnahmen, Transkripte, Zusammenfassungen und Chats liegen auf deinem iPhone. Backups hängen von deinen Geräteeinstellungen ab. Solange du nur aufnimmst, geht kein Ton an KI-Dienste.
 
-Erkläre vor der Aufnahme den Zweck, wer Zugriff bekommt und welche Online-Verarbeitung geplant ist. Hol die Zustimmung aller Beteiligten ein. Verarbeite nur Dateien, die du dafür nutzen darfst. Wenn jemand dich aufgenommen hat, wende dich wegen der lokalen Kopie an diese Person. Bei Fragen zu unserer Verarbeitung kannst du [uns kontaktieren](/pocket/support#privacy-request).
+Informiere alle, bevor du sie aufnimmst, und hol ihre Zustimmung ein. Verwende nur Dateien, die du verarbeiten darfst.
 
-## Wenn du die Online-Verarbeitung wählst
+## Online-Verarbeitung
 
-- **Transkription.** Mit deiner KI-Einwilligung leitet die Pocket API Live-Audio oder importiertes Audio, die Spracheinstellung und gegebenenfalls eigene Begriffe an Deepgram weiter. Der Dienst wandelt Sprache in Text um und unterscheidet Sprechende. Bei jeder Anfrage schließen wir die Teilnahme am Programm zur Modellverbesserung aus. Der globale Endpunkt garantiert keine Verarbeitung in einem bestimmten Land.
-- **Titel und Zusammenfassungen.** Die Automatik ist anfangs aus. Schaltest du sie ein, erhält Anthropic neu fertiggestellte Transkripte samt Sprache und Einstellungen zur Zusammenfassung. Bei ausgeschalteter Automatik übermitteln wir für eine manuell angeforderte Zusammenfassung den betreffenden Text und die Einstellungen.
-- **Fragen.** Anthropic kann deine Frage, relevante Textstellen und bis zu vier vorherige Fragen mit Antworten erhalten. Dafür senden wir kein Audio. Antworten können Fehler enthalten. Prüfe wichtige Details anhand der Aufnahme.
-- **Einwilligung ändern.** Unter Einstellungen → Datenschutz kannst du die Automatik ausschalten. Manuelle Zusammenfassungen und Fragen übertragen weiterhin Text. Widerrufst du die KI-Einwilligung, stoppen neue Übermittlungen an diese Dienste. Bereits gesendete Daten werden dadurch nicht zurückgeholt. Lokale Aufnahmen und der Export bestehender Inhalte bleiben möglich.
+KI-Funktionen laufen nicht ohne deine Einwilligung.
 
-## Käufe, Sicherheit und Nutzung
+- **Transkription.** Audio, Spracheinstellung und eigene Wörter gehen an Deepgram und werden dort in Text umgewandelt. Wir erlauben nicht, dass dein Audio zur Modellverbesserung verwendet wird.
+- **Zusammenfassungen und Fragen.** Transkripttext, deine Frage und frühere Nachrichten im Chat gehen an Anthropic. Audio wird nicht gesendet. Automatische Zusammenfassungen sind anfangs ausgeschaltet.
+- **Einwilligung widerrufen.** Unter Einstellungen → Datenschutz kannst du die KI-Einwilligung ausschalten. Danach gehen keine neuen Daten an diese Dienste. Bereits gesendete Daten lassen sich nicht zurückholen.
 
-Apple wickelt die Zahlung ab. Wir nutzen RevenueCat, um Zugriffsrechte zu prüfen, Käufe wiederherzustellen und Abos auszuwerten. RevenueCat kann schon beim App-Start eine zufällig erzeugte App-Nutzerkennung, Geräteinformationen und den Kaufverlauf erhalten. Im Kundenprofil kann das Land der Transaktion stehen. Fehlt es, kann RevenueCat das Land anhand der letzten IP-Adresse schätzen und anzeigen. Laut RevenueCat wird die IP-Adresse anschließend verworfen. Wir senden RevenueCat weder Ton noch Transkripte. Wir setzen kein Werbetracking ein.
+## Käufe und Sicherheit
 
-Pocket fragt keine Standortberechtigung ab und verwendet kein GPS. Cloudflare schätzt anhand deiner IP-Adresse das Land und in der Ukraine auch die Region. Damit prüfen wir, ob automatische Titel, Zusammenfassungen und der Chat verfügbar sind. Wir speichern weder das Land noch das Prüfergebnis in der Pocket-Datenbank.
+Apple wickelt die Zahlung ab. Wir nutzen RevenueCat, um dein Abo zu prüfen, Käufe wiederherzustellen und Abos auszuwerten. RevenueCat kann eine zufällige Nutzerkennung, Geräteinformationen, den Kaufverlauf und ein anhand der IP-Adresse geschätztes Land erhalten. Audio oder Text erhält RevenueCat nicht. Es gibt kein Werbetracking.
 
-Die Pocket-API erzeugt aus deiner IP-Adresse einen vorübergehenden Wert, um Anfragen zur Geräteprüfung zu begrenzen. In diesen Zählern wird deine IP-Adresse nicht im Klartext gespeichert. Netzwerk- und Hostinganbieter können eigene Protokolle führen.
+Zum Schutz vor Missbrauch verarbeiten wir Angaben zu Geräteprüfung, Kauf und Nutzung. Deine IP-Adresse nutzen wir für die Sicherheit und um zu prüfen, ob Zusammenfassungen und Chat an deinem Standort verfügbar sind. Wir fragen keine Standortberechtigung ab.
 
-Wir prüfen Apple-Transaktionsdaten und Gerätebestätigungen, um Berechtigungen zu prüfen, eine doppelte Anrechnung zu vermeiden und Missbrauch vorzubeugen. Wir können Prüfschlüssel und Zähler der Installation, aus Transaktionen und Inhalten abgeleitete Hashwerte, Nutzungsmengen, verarbeitete Zeitabschnitte und den Widerrufsstatus speichern.
+## Speicherung und Weitergabe
 
-## Speicherung und Übermittlung
+Wir speichern dein Audio, deine Transkripte und deine Chats nicht auf unseren Servern. Abo- und Nutzungsdaten löschen wir, wenn sie nicht mehr gebraucht werden. Daten zu Geräteprüfung und Widerruf bewahren wir so lange auf, wie es die Sicherheit erfordert. Anthropic löscht erhaltene Texte in der Regel innerhalb von 30 Tagen, Ausnahmen aus Sicherheits- und Rechtsgründen sind möglich. Apple und RevenueCat bewahren ihre eigenen Aufzeichnungen nach ihren eigenen Richtlinien auf.
 
-Die Pocket API archiviert weder Audio noch Transkripte oder Chats. Die stündliche Bereinigung löscht Vorgangsdaten nach 24 Stunden, Kontingentdaten 40 Tage nach Beginn des Zeitraums und RevenueCat-Ereignisse 40 Tage nach Eingang. Für Installations- und Widerrufsdaten gibt es keine automatische Löschfrist. Anthropic löscht API-Eingaben und -Ausgaben in der Regel innerhalb von 30 Tagen. Sicherheitsbedingte, gesetzliche und vertragliche Ausnahmen sind möglich. {{retention}}
-
-Die Verarbeitung kann im Ausland erfolgen. Wir verlangen von Dienstleistern einen dieser Erklärung gleichwertigen Datenschutz. {{transfers}}
-
-Wir erhalten Daten elektronisch aus deinen Einstellungen, Aufnahmen und Dateien, von deinem Gerät und von Zahlungsdiensten. Zwecke und Rechtsgrundlagen · {{legalBases}}
+Wir verlangen von unseren Dienstleistern einen dieser Erklärung gleichwertigen Datenschutz. Die Verarbeitung kann im Ausland erfolgen, auch in den USA. Grundlage sind deine Einwilligung, unser Vertrag mit dir, unsere berechtigten Interessen oder unsere gesetzlichen Pflichten.
 
 Wenn du uns eine E-Mail schreibst, verarbeiten wir deine Adresse und deine Nachricht zur Bearbeitung der Anfrage.
 
-Wenn du dich über die Verarbeitung deiner Daten beschweren möchtest, [schreib uns](/pocket/support#privacy-request). Wir bestätigen den Eingang, prüfen dein Anliegen und teilen dir das Ergebnis mit. Bitte sende keine Aufnahmen, Transkripte, Passwörter, Bestätigungscodes oder Zahlungsbelege.
+## Löschen und deine Rechte
 
-## Löschung und deine Rechte
+Lösche eine Aufnahme in der Mediathek oder wähle Einstellungen → Datenschutz → Lokale Aufnahmen und Inhalte löschen. Das beendet dein Abo nicht. Exportierte Kopien und Backups musst du getrennt löschen.
 
-Lösche eine Aufnahme in der Mediathek oder wähle Einstellungen → Datenschutz → Lokale Aufnahmen und Inhalte löschen. Dein Abo läuft weiter. Exporte, Backups, technische Einträge und bei Dienstleistern gespeicherte Daten werden separat verwaltet.
-
-Je nach anwendbarem Recht kannst du Auskunft über Verarbeitung und Empfänger, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit oder die Benachrichtigung von Empfängern verlangen. Du kannst der Verarbeitung widersprechen, deine Einwilligung widerrufen oder dich bei einer Aufsichtsbehörde beschweren. Weitere Rechte können die Anfechtung nachteiliger, ausschließlich automatisierter Entscheidungen und Schadenersatz bei rechtswidriger Verarbeitung umfassen. [Vertrauliche Anfrage senden](/pocket/support#privacy-request). Zur Prüfung fragen wir bei Bedarf nur die erforderlichen Angaben ab. {{rightsChannel}}
+Wenn du Auskunft möchtest, deine Daten berichtigen, löschen oder übertragen lassen oder der Verarbeitung widersprechen willst, [schreib uns](/pocket/support#privacy-request). Du kannst dich auch bei deiner Datenschutzaufsichtsbehörde beschweren. Sende keine Aufnahmen, Passwörter oder Zahlungsbelege.

@@ -45,7 +45,7 @@ test.describe("without JavaScript", () => {
   });
 
   test("privacy requests lead to the email address, and no page has a form", async ({ page }) => {
-    for (const [lang, link] of [["tr", "Özel başvuru gönder"], ["en", "Send a private request"], ["de", "Vertrauliche Anfrage senden"]]) {
+    for (const [lang, link] of [["tr", "bize yaz"], ["en", "write to us"], ["de", "schreib uns"]]) {
       await page.goto(`/pocket/privacy?lang=${lang}`);
       await page.getByRole("link", { name: link }).click();
       await expect(page).toHaveURL(`/pocket/support?lang=${lang}#privacy-request`);

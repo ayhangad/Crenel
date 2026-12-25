@@ -56,10 +56,9 @@ browser's language, then English.
   line and the text on the right. `Lock.astro` is the Live Activity from the app's `PocketWidgets`.
   Nothing on this page is tied to scrolling. On the home page `PocketBridge.astro` turns the Mac's
   notch into the phone.
-- **Texts** live in `src/pocket/content/<page>.<lang>.md` and `src/pocket/copy.ts`. They are written
-  in the Pocket repository; copy changes over without rewording them. That copy still describes a
-  support form: keep the email address in `support` and in the support sentence of `privacy`.
-- **Owner fields** (`{{operator}}`, `{{effectiveDate}}` and so on) are filled per language in
+- **Texts** live in `src/pocket/content/<page>.<lang>.md` and `src/pocket/copy.ts`. Keep them
+  short: what a visitor needs and what Apple's review guidelines ask for, no internal details.
+- **Owner fields** (`{{operator}}` and `{{effectiveDate}}`) are filled per language in
   `src/pocket/owner.json`. While one is empty, the Pocket pages, their links and their sitemap entries
   are left out of the build and the Mac site ships as usual. `POCKET_PREVIEW=1` builds them with the
   empty fields marked; it refuses to run together with `SITE_URL`.

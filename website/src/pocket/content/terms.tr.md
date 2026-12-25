@@ -15,13 +15,13 @@ Ses kaydetmek, mevcut kayıtları dinlemek ve mevcut içeriği dışa aktarmak i
 
 ## Bölgesel erişim
 
-Otomatik başlık, özet ve sohbet bulunduğun bölgeye bağlıdır. Desteklenmeyen bir bölgede abonelik yalnızca transkript sunar. Bu sınır seyahat ederken de geçerlidir.
+Otomatik başlık, özet ve sohbet her yerde kullanılamaz. Kullanılamadığı yerlerde abonelik yalnızca transkript sunar. Seyahat ederken de bulunduğun yer geçerlidir.
 
 ## Kullanım sınırları
 
-Uygun kullanıcıların üç günlük denemesi toplam bir saat transkript içerir. Sonrasında iki planda da aylık transkript süresi vardır. Kaç saat olduğunu abone olmadan önce uygulamada görürsün. Canlı ve dosyadan metne çevirme aynı süreyi kullanır. Yıllık planda da haklar her ay yenilenir.
+Uygun kullanıcılar üç gün boyunca, toplam bir saat transkriptle dener. Denemeden sonra transkript, özet ve sorular için aylık kullanım sınırı vardır. Yıllık planda da haklar her ay yenilenir.
 
-Deneme boyunca toplam 60 başarılı özet ve soru işlemi yapabilirsin. Deneme sonrasında bu hak her ay 60 işleme yenilenir. Otomatik özetler de sayılır. Uzun özetin her başarılı bölümü, sonraki bölüm başarısız olsa bile ayrı işlem sayılır. Önceden işlenen ses aralıklarının yeniden işlenmesi dönem başına toplam 10 dakika ile sınırlıdır. Kalan haklarını ve yenilenme zamanını Ayarlar’da kontrol edebilirsin.
+Aylık transkript süreni abone olmadan önce uygulamada görürsün. Kalan haklarını ve yenilenme tarihini Ayarlar’da kontrol edebilirsin.
 
 ## Ödeme ve iptal
 
