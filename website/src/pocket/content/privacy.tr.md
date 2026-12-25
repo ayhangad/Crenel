@@ -21,7 +21,7 @@ Birini kaydetmeden önce amacı, kimlerin erişeceğini ve varsa çevrimiçi iş
 
 Apple ödemeyi işler. Abonelik hakkını kontrol etmek, satın alımları geri yüklemek ve abonelikleri analiz etmek için RevenueCat kullanırız. Uygulama açıldığında RevenueCat rastgele oluşturulmuş bir uygulama kimliği, cihaz bilgileri ve satın alma geçmişini alabilir. Müşteri profilinde varsa işlem ülkesini, yoksa son bağlantının IP adresinden tahmin ettiği ülkeyi gösterebilir. RevenueCat, ülkeyi belirledikten sonra IP adresini saklamadığını bildirir. RevenueCat’e ses veya metin göndermeyiz. Reklam takibi yapmayız.
 
-Pocket telefonunun konum iznini istemez ve GPS kullanmaz. Otomatik başlık, özet ve sohbetin kullanılabilirliğini kontrol etmek için Cloudflare’ın bağlantının IP adresinden tahmin ettiği ülkeyi ve Ukrayna’da bölgeyi kullanırız. Bu kontrolün sonucunu veya ülkeyi Pocket veritabanına kaydetmeyiz. Abonelikteki transkript süresi ise Apple hesabının App Store ülkesine göre belirlenir.
+Pocket telefonunun konum iznini istemez ve GPS kullanmaz. Otomatik başlık, özet ve sohbetin kullanılabilirliğini kontrol etmek için Cloudflare’ın bağlantının IP adresinden tahmin ettiği ülkeyi ve Ukrayna’da bölgeyi kullanırız. Bu kontrolün sonucunu veya ülkeyi Pocket veritabanına kaydetmeyiz.
 
 Pocket API, cihaz doğrulama isteklerini sınırlamak için IP adresinden geçici bir değer üretir. Bu sayaçlarda açık IP adresi tutulmaz. Ağ ve barındırma sağlayıcılarının günlükleri ayrıca değerlendirilir.
 

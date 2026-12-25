@@ -21,7 +21,7 @@ Before recording, explain the purpose, who will have access and any online proce
 
 Apple handles payment. We use RevenueCat to check access, restore purchases and analyse subscriptions. RevenueCat may receive a randomly generated app user ID, device details and purchase history as early as app launch. Its customer profile can show the transaction country or, if unavailable, the country estimated from the last connection’s IP address. RevenueCat says it discards the IP address after determining the country. We do not send it audio or transcripts or track you for advertising.
 
-Pocket does not request location permission or use GPS. We use Cloudflare’s estimate of your country and, in Ukraine, your region from your connection’s IP address to check whether automatic titles, summaries and chat are available. We do not save the country or the result of this check in the Pocket database. Your transcription allowance depends on the App Store country of your Apple Account.
+Pocket does not request location permission or use GPS. We use Cloudflare’s estimate of your country and, in Ukraine, your region from your connection’s IP address to check whether automatic titles, summaries and chat are available. We do not save the country or the result of this check in the Pocket database.
 
 The Pocket API derives a temporary value from your IP address to limit device verification requests. These counters do not store your IP address in plain text. Network and hosting providers may keep separate logs.
 

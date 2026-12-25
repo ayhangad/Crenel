@@ -19,7 +19,7 @@ Otomatik başlık, özet ve sohbet bulunduğun bölgeye bağlıdır. Desteklenme
 
 ## Kullanım sınırları
 
-Uygun kullanıcıların üç günlük denemesi toplam bir saat transkript içerir. Sonrasında iki planda da süre Türkiye App Store’da ayda 5 saat, diğer desteklenen mağazalarda ayda 10 saattir. Canlı ve dosyadan metne çevirme aynı süreyi kullanır. Yıllık planda da haklar her ay yenilenir.
+Uygun kullanıcıların üç günlük denemesi toplam bir saat transkript içerir. Sonrasında iki planda da aylık transkript süresi vardır. Kaç saat olduğunu abone olmadan önce uygulamada görürsün. Canlı ve dosyadan metne çevirme aynı süreyi kullanır. Yıllık planda da haklar her ay yenilenir.
 
 Deneme boyunca toplam 60 başarılı özet ve soru işlemi yapabilirsin. Deneme sonrasında bu hak her ay 60 işleme yenilenir. Otomatik özetler de sayılır. Uzun özetin her başarılı bölümü, sonraki bölüm başarısız olsa bile ayrı işlem sayılır. Önceden işlenen ses aralıklarının yeniden işlenmesi dönem başına toplam 10 dakika ile sınırlıdır. Kalan haklarını ve yenilenme zamanını Ayarlar’da kontrol edebilirsin.
 

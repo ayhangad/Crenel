@@ -21,7 +21,7 @@ Erkläre vor der Aufnahme den Zweck, wer Zugriff bekommt und welche Online-Verar
 
 Apple wickelt die Zahlung ab. Wir nutzen RevenueCat, um Zugriffsrechte zu prüfen, Käufe wiederherzustellen und Abos auszuwerten. RevenueCat kann schon beim App-Start eine zufällig erzeugte App-Nutzerkennung, Geräteinformationen und den Kaufverlauf erhalten. Im Kundenprofil kann das Land der Transaktion stehen. Fehlt es, kann RevenueCat das Land anhand der letzten IP-Adresse schätzen und anzeigen. Laut RevenueCat wird die IP-Adresse anschließend verworfen. Wir senden RevenueCat weder Ton noch Transkripte. Wir setzen kein Werbetracking ein.
 
-Pocket fragt keine Standortberechtigung ab und verwendet kein GPS. Cloudflare schätzt anhand deiner IP-Adresse das Land und in der Ukraine auch die Region. Damit prüfen wir, ob automatische Titel, Zusammenfassungen und der Chat verfügbar sind. Wir speichern weder das Land noch das Prüfergebnis in der Pocket-Datenbank. Dein Transkriptionskontingent richtet sich nach dem App Store-Land deines Apple Accounts.
+Pocket fragt keine Standortberechtigung ab und verwendet kein GPS. Cloudflare schätzt anhand deiner IP-Adresse das Land und in der Ukraine auch die Region. Damit prüfen wir, ob automatische Titel, Zusammenfassungen und der Chat verfügbar sind. Wir speichern weder das Land noch das Prüfergebnis in der Pocket-Datenbank.
 
 Die Pocket-API erzeugt aus deiner IP-Adresse einen vorübergehenden Wert, um Anfragen zur Geräteprüfung zu begrenzen. In diesen Zählern wird deine IP-Adresse nicht im Klartext gespeichert. Netzwerk- und Hostinganbieter können eigene Protokolle führen.
 

@@ -19,7 +19,7 @@ Automatische Titel, Zusammenfassungen und der Chat hängen von deiner aktuellen 
 
 ## Nutzungsgrenzen
 
-Der dreitägige Probezeitraum umfasst bei Berechtigung insgesamt eine Stunde Transkription. Danach enthalten beide Abos im türkischen App Store 5 Stunden pro Monat und in den übrigen unterstützten Stores 10 Stunden pro Monat. Live- und Dateitranskription teilen sich das Kontingent. Auch beim Jahresabo wird es monatlich erneuert.
+Der dreitägige Probezeitraum umfasst bei Berechtigung insgesamt eine Stunde Transkription. Danach enthalten beide Abos ein monatliches Transkriptionskontingent. Die Stundenzahl siehst du in der App, bevor du ein Abo abschließt. Live- und Dateitranskription teilen sich das Kontingent. Auch beim Jahresabo wird es monatlich erneuert.
 
 Die Probezeit zählt als ein Nutzungszeitraum. In der Probezeit und in jedem folgenden Monat stehen für Zusammenfassungen und Fragen zusammen 60 erfolgreiche Anfragen zur Verfügung. Automatische Zusammenfassungen zählen mit. Bei langen Zusammenfassungen zählt jeder erfolgreiche Teil, auch wenn ein späterer Teil fehlschlägt. Bereits verarbeitete Audioabschnitte können pro Zeitraum insgesamt 10 Minuten lang erneut verarbeitet werden. Restkontingent und Zeitpunkt der Erneuerung siehst du in den Einstellungen.
 

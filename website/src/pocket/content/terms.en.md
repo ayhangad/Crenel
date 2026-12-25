@@ -19,7 +19,7 @@ Automatic titles, summaries and chat depend on your current region. In unsupport
 
 ## Limits
 
-Eligible three-day trials include one hour of transcription in total. After the trial, both plans include 5 hours per month in the Turkish App Store and 10 hours per month in other supported storefronts. Live and file transcription use the same allowance. Usage resets monthly even on the annual plan.
+Eligible three-day trials include one hour of transcription in total. After the trial, both plans include a monthly transcription allowance. The app shows the number of hours before you subscribe. Live and file transcription use the same allowance. Usage resets monthly even on the annual plan.
 
 The trial counts as one usage period. During the trial and each monthly period thereafter, summaries and questions share 60 successful requests. Automatic summaries count too. Each successful part of a long summary counts even if a later part fails. Reprocessing previously covered audio is limited to 10 minutes per period. Check Settings for remaining usage and the reset date.
 
