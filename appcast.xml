@@ -3,22 +3,25 @@
     <channel>
         <title>Crenel</title>
         <item>
-            <title>1.10.1</title>
-            <pubDate>Fri, 25 Dec 2026 13:03:37 +0300</pubDate>
-            <sparkle:version>212</sparkle:version>
-            <sparkle:shortVersionString>1.10.1</sparkle:shortVersionString>
+            <title>1.11</title>
+            <pubDate>Tue, 29 Dec 2026 19:36:31 +0300</pubDate>
+            <sparkle:version>223</sparkle:version>
+            <sparkle:shortVersionString>1.11</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[# Crenel 1.10.1
+            <description sparkle:format="markdown"><![CDATA[# Crenel 1.11
 
-- Restart to update no longer hangs when a window is open over Crenel. If you are updating from 1.10, close Settings before you press Restart this one time.
-- Updates moved to the bottom of Settings, General. You can see the download and unpacking progress there.
-- Settings opens inside the Crenel window, next to the sidebar, instead of on top of it.
-- A click outside a popup closes it. Changes to a task or a speaker's name are kept.
-- Pages, tabs and settings sections blend into each other, and the selection moves with you.
-- The "Nothing today" card in the notch is only as tall as its text.
-- The task archive is called Archived again.
+- Summary and Transcript are two tabs under the meeting's title in the notch. The button beside them copies the open one and says which.
+- Search inside a transcript with ⌘F. Typing jumps to the matching line, Return goes to the next one.
+- While the audio plays, the spoken line lights up and the transcript follows it. Playback speed is in the notch too.
+- The transcript opens where you left it when you switch between Summary and Transcript.
+- Undo after deleting a meeting or a task, for 6 seconds. Deleted meetings go to the Trash.
+- Join and record opens the call and starts recording with one click.
+- Five minutes before a repeating meeting, the notch shows how many decisions and open tasks last time left. Show opens them.
+- The notch folds under the camera while you watch a video and comes back when the video stops. Events about to start, calls and recordings still show. Turn it off in Settings, General, Hide during video.
+- "Note ready" stays small beside the camera after Later, and goes away once you open the note.
+- The menu in a meeting no longer closes right after it opens.
 ]]></description>
-            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.10.1/Crenel-1.10.1.dmg" length="13386454" type="application/octet-stream" sparkle:edSignature="hQ8nBw37MJ7JZdYNTPbGLYmbd5k8OsVH9ywYiUOQe5kZRLCJXGca6VkqIQ/b2kqWYj5WuRuypuiWHeTzJIc3Bw=="/>
+            <enclosure url="https://github.com/ayhangad/Crenel/releases/download/v1.11/Crenel-1.11.dmg" length="13690581" type="application/octet-stream" sparkle:edSignature="x+Yi39PxJxRxKSaXTjNzxbeB46akITbUqnFRFihbvqaCkdVV1+Pl2m9DCSoG4ZpVFRq81mWWA8mbjScTQ0jBDQ=="/>
         </item>
     </channel>
 </rss>
