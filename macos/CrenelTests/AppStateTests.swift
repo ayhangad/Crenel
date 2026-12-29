@@ -310,6 +310,29 @@ final class AppStateTests: XCTestCase {
         XCTAssertNil(state.quietReadyMeeting)
     }
 
+    func testOpeningANoteEndsItsReadyAnnouncement() {
+        let state = AppState(), session = RecordingSession(startedAt: .now)
+        func meeting(_ id: UUID) -> StoredMeeting {
+            StoredMeeting(id: id, title: "Weekly", startedAt: Date(), endedAt: Date(), sourceMeeting: nil, audioFileName: "recording.m4a")
+        }
+        let ready = meeting(session.id), other = meeting(UUID())
+        state.prepareForRecording()
+        state.recordingStarted(session)
+        state.stopRecording()
+        state.recordingSaved(RecordingCaptureResult(session: session, tracks: []), storedMeeting: ready)
+        XCTAssertEqual(state.completedMeeting, ready)
+
+        state.noteOpened(other.id)
+        XCTAssertEqual(state.completedMeeting, ready, "another note says nothing about this one")
+        state.noteOpened(ready.id)
+        XCTAssertNil(state.completedMeeting)
+        XCTAssertFalse(state.closedNotchState(now: Date()).isStrip)
+
+        state.quietReadyMeeting = ready
+        state.noteOpened(ready.id)
+        XCTAssertNil(state.quietReadyMeeting)
+    }
+
     func testARecordingWaitingForWhisperIsNotCalledReady() {
         let state = AppState(), session = RecordingSession(startedAt: .now)
         let meeting = StoredMeeting(id: session.id, title: "Weekly", startedAt: Date(), endedAt: Date(), sourceMeeting: nil, audioFileName: "recording.m4a")

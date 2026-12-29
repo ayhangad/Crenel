@@ -87,6 +87,9 @@ struct CrenelNotchFuse: Equatable {
 struct CrenelNotchClosedTraits: Equatable {
     /// Ears plus one line with buttons. A strip never opens the panel on hover.
     var isStrip = false
+    /// Nothing may be seen: under the camera housing, or off a screen without one. The
+    /// pointer still opens the panel from there.
+    var isTucked = false
     var fuse: CrenelNotchFuse?
 }
 
@@ -103,6 +106,35 @@ extension View {
     /// Tells the notch shape what the closed content is: a strip, and its fuse.
     func crenelNotchClosedTraits(_ traits: CrenelNotchClosedTraits) -> some View {
         preference(key: CrenelNotchClosedTraitsKey.self, value: traits)
+    }
+}
+
+/// A menu opened from the panel is a window of its own and usually hangs past the panel's
+/// edge. The panel stays open under it, and for a moment after a choice so its result is
+/// seen and the pointer has time to come back.
+struct CrenelNotchMenuHold {
+    static let grace: TimeInterval = 2
+    private var menu: ObjectIdentifier?
+    private var releasesAt: Date?
+
+    mutating func began(_ menu: ObjectIdentifier) {
+        self.menu = menu
+        releasesAt = nil
+    }
+
+    mutating func ended(_ menu: ObjectIdentifier, now: Date = Date()) {
+        guard self.menu == menu else { return }
+        self.menu = nil
+        releasesAt = now.addingTimeInterval(Self.grace)
+    }
+
+    /// The pointer is back on the panel: from here on hover decides alone.
+    mutating func pointerReturned() { releasesAt = nil }
+
+    mutating func reset() { self = Self() }
+
+    func holds(now: Date = Date()) -> Bool {
+        menu != nil || releasesAt.map { now < $0 } ?? false
     }
 }
 
@@ -154,6 +186,8 @@ final class CrenelNotchController: ObservableObject {
     private var expandedHoverFrame = CGRect.null
     private var lastShapeShrinkAt = Date.distantPast
     private var isPinned = false
+    private var menuHold = CrenelNotchMenuHold()
+    private var menuObservers: [NSObjectProtocol] = []
     private var hoverPoll: Task<Void, Never>?
     private var mouseMonitors: [Any] = []
     private var screen: NSScreen?
@@ -183,6 +217,7 @@ final class CrenelNotchController: ObservableObject {
         if let dragMonitor { NSEvent.removeMonitor(dragMonitor) }
         if let globalDragEndMonitor { NSEvent.removeMonitor(globalDragEndMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        for observer in menuObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     func setPinned(_ pinned: Bool) {
@@ -223,6 +258,7 @@ final class CrenelNotchController: ObservableObject {
         guard model.presentation != presentation else { return }
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if presentation == .expanded { model.openedAt = Date() }
+        menuHold.reset()
         withAnimation(reduceMotion ? .linear(duration: 0.01) : Hud.Motion.move) {
             model.presentation = presentation
             if presentation != .compact {
@@ -374,6 +410,27 @@ final class CrenelNotchController: ObservableObject {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             MainActor.assumeIsolated { self?.handleKeyDown(event) ?? event }
         }
+        startMenuTracking()
+    }
+
+    private func startMenuTracking() {
+        func observe(_ name: Notification.Name, _ handle: @escaping @MainActor (ObjectIdentifier) -> Void) {
+            menuObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { note in
+                guard let menu = (note.object as? NSMenu).map({ ObjectIdentifier($0) }) else { return }
+                MainActor.assumeIsolated { handle(menu) }
+            })
+        }
+        observe(NSMenu.didBeginTrackingNotification) { [weak self] menu in
+            // Menus of the desktop window and the menu bar are not the notch's.
+            guard let self, model.presentation == .expanded, pointerIsOnShape else { return }
+            menuHold.began(menu)
+        }
+        observe(NSMenu.didEndTrackingNotification) { [weak self] menu in self?.menuHold.ended(menu) }
+    }
+
+    private var pointerIsOnShape: Bool {
+        guard let panel else { return false }
+        return screenRect(fromWindowRect: shapeFrameInWindow, in: panel).contains(NSEvent.mouseLocation)
     }
 
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
@@ -515,7 +572,9 @@ final class CrenelNotchController: ObservableObject {
         case .hidden:
             hoverZone = .null
         }
-        let hovering = hasPresentedModal || hoverZone.contains(mouse)
+        let onNotch = hoverZone.contains(mouse)
+        if onNotch { menuHold.pointerReturned() }
+        let hovering = hasPresentedModal || onNotch || (model.presentation == .expanded && menuHold.holds())
         if hovering != isHovering {
             isHovering = hovering
         }
@@ -770,7 +829,7 @@ struct CrenelNotchRootView: View {
                     radius: 24,
                     y: 10
                 )
-                .opacity(model.presentation == .hidden && !metrics.hasPhysicalNotch ? 0 : 1)
+                .opacity(isTucked || model.presentation == .hidden && !metrics.hasPhysicalNotch ? 0 : 1)
                 .scaleEffect(bounce ? 1.04 : 1, anchor: .top)
                 .overlay(alignment: .top) {
                     Color.clear.frame(width: size.width + 2 * top, height: size.height)
@@ -812,6 +871,10 @@ struct CrenelNotchRootView: View {
         if next.tone.signals { signal = NotchLight(tone: next.tone) }
     }
 
+    private var isTucked: Bool {
+        model.presentation == .compact && closedTraits.isTucked && !model.isApproaching && !model.isDragging
+    }
+
     private var notchSize: CrenelNotchSize {
         switch model.presentation {
         case .expanded: .open
@@ -827,6 +890,8 @@ struct CrenelNotchRootView: View {
         case .hidden:
             return notch
         case .compact:
+            // Without a housing to go under, it leaves through the top edge.
+            if isTucked { return CGSize(width: notch.width, height: metrics.hasPhysicalNotch ? notch.height : 0) }
             guard compactSize.width > 0 else { return notch }
             // Approach: the compact notch leans in before it opens. A strip never does.
             let lean = model.isApproaching && notchSize == .compact ? Hud.Notch.lean : .zero

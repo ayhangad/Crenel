@@ -56,6 +56,18 @@ struct MeetingDetailContent: Identifiable {
     let audioURL: URL
 
     var id: UUID { meeting.id }
+
+    /// What Copy summary copies: summary, decisions and tasks, never the transcript.
+    var summaryText: String? {
+        guard let stored = storedTranscription, stored.summaryFailure == nil else { return nil }
+        return stored.summary.map(MeetingMarkdownFormatter.notes)
+    }
+
+    /// What Copy transcript copies; nil when nothing was said.
+    var transcriptText: String? {
+        let text = storedTranscription.map { TranscriptTextFormatter.plainText($0.transcript) } ?? ""
+        return text.isEmpty ? nil : text
+    }
 }
 
 @MainActor
@@ -63,6 +75,7 @@ final class MeetingAudioPlayer: ObservableObject {
     @Published private(set) var currentTime: TimeInterval = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var playbackFailed = false
+    @Published private(set) var rate: Float = 1
 
     let duration: TimeInterval
     private let player: AVPlayer
@@ -128,15 +141,24 @@ final class MeetingAudioPlayer: ObservableObject {
             if currentTime >= duration - 0.1 {
                 seek(to: 0)
             }
-            player.play()
-            isPlaying = true
+            start()
         }
     }
 
     func play(from seconds: TimeInterval) {
         guard !playbackFailed else { return }
         seek(to: seconds)
+        start()
+    }
+
+    func nextRate() {
+        rate = PlaybackRate.next(after: rate)
+        if isPlaying { player.rate = rate }
+    }
+
+    private func start() {
         player.play()
+        player.rate = rate
         isPlaying = true
     }
 
@@ -177,8 +199,8 @@ final class MeetingDetailActionRelay: ObservableObject {
 
 // MARK: - Band
 
-/// The detail's band (`tpl-detail` `.band`, 32 pt): back to Recordings on the left;
-/// Copy (xs) and the "more" menu on the right. The camera gap stays empty between them.
+/// The detail's head: back, title, play and the "more" menu; under them the Summary and
+/// Transcript tabs, with a Copy that names the tab it copies.
 ///
 ///     MeetingDetailToolbar(content: detail, onBack: close, onCopyText: copy)
 ///     MeetingDetailToolbar(content: detail, onBack: close, onCopyText: copy, menuActions: actions)
@@ -195,6 +217,7 @@ struct MeetingDetailToolbar: View {
     private var brief: Binding<MeetingBriefState>?
     private var section: MeetingSection { brief?.wrappedValue.section ?? .notes }
     private var isChatting: Bool { brief?.wrappedValue.isChatting ?? false }
+    private var showsTabs: Bool { brief?.wrappedValue.showsTabs(content) ?? false }
 
     @ObservedObject private var relay = MeetingDetailActionRelay.shared
     @State private var copied = false
@@ -220,17 +243,44 @@ struct MeetingDetailToolbar: View {
 
     private var title: String {
         if let tool { return tool.title }
-        return isChatting ? String(localized: "Chat") : section == .notes ? content.meeting.title : section.title
+        return isChatting ? String(localized: "Chat") : section == .details ? section.title : content.meeting.title
     }
 
     private var meta: String {
-        guard !isChatting, tool == nil, section == .notes else { return content.meeting.title }
+        guard !isChatting, tool == nil, section != .details else { return content.meeting.title }
         return DesktopFormat.dayGroup(content.meeting.startedAt, now: Date()) + " · " + HudFormat.stamp(content.meeting.duration)
     }
 
     private var hasAudio: Bool { FileManager.default.fileExists(atPath: content.audioURL.path) }
 
     var body: some View {
+        VStack(spacing: 0) {
+            head.frame(height: 53)
+            if showsTabs, let brief {
+                Group {
+                    if brief.wrappedValue.find != nil, section == .transcript {
+                        TranscriptFindField(find: brief.find).padding(.trailing, -6)
+                    } else {
+                        tabs(brief)
+                    }
+                }
+                .frame(height: Self.tabsHeight, alignment: .top).transition(.hudFade)
+            }
+        }
+        .driveRule()
+        .hudMove(showsTabs)
+        .animation(Hud.Motion.touch, value: copied)
+        .task(id: copyRevision) {
+            guard copied else { return }
+            do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+            copied = false
+        }
+    }
+
+    /// The tab row with the space under it.
+    static let tabsHeight: CGFloat = 42
+
+    private var head: some View {
         HStack(spacing: 4) {
             HStack(spacing: 8) {
                 HudIconButton(.chevronLeft, help: "Back to meetings", action: onBack)
@@ -243,50 +293,54 @@ struct MeetingDetailToolbar: View {
 
             Spacer(minLength: 8)
 
-            if copied { NotchWord(.good, String(localized: "Copied")).transition(.hudFade) }
+            // With the tabs on screen their Copy button says it.
+            if copied, !showsTabs { NotchWord(.good, String(localized: "Copied")).transition(.hudFade) }
             if !isChatting, tool == nil {
-                if let brief, content.storedTranscription != nil {
-                    let next: MeetingSection = section == .notes ? .transcript : .notes
-                    HudButton(next == .notes ? "Summary" : "Transcript", glyph: next == .notes ? .queue : .transcript,
-                              kind: .ghost, size: .small) { brief.wrappedValue.section = next }
-                }
                 if let brief, hasAudio {
                     let playing = brief.wrappedValue.isPlaying
                     HudIconButton(playing ? .pause : .play, small: true, help: playing ? "Pause" : "Play audio") {
                         brief.wrappedValue.isPlaying.toggle()
                     }
                 }
-                MeetingDetailMoreMenu(content: content, onCopyText: { text in
-                    onCopyText(text)
-                    copied = true
-                    copyRevision += 1
-                }, actions: menuActions ?? relay.actions[content.id], onShowDetails: brief.map { brief in
-                    { brief.wrappedValue.section = .details }
-                }, notes: copyText)
+                MeetingDetailMoreMenu(content: content, onCopyText: copy, actions: menuActions ?? relay.actions[content.id],
+                                      onShowDetails: section == .details ? nil : brief.map { brief in
+                                          { brief.wrappedValue.section = .details }
+                                      })
                 // The dots end on the page's edge, not the button's box.
                 .padding(.trailing, -(6 + Hud.Layout.glyphInset))
             }
         }
-        .frame(height: 53)
-        .driveRule()
-        .animation(Hud.Motion.touch, value: copied)
-        .task(id: copyRevision) {
-            guard copied else { return }
-            do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
-            copied = false
+    }
+
+    private func tabs(_ brief: Binding<MeetingBriefState>) -> some View {
+        HStack(spacing: 8) {
+            HudSegmented(items: [(MeetingSection.notes, String(localized: "Summary")), (.transcript, String(localized: "Transcript"))],
+                         selection: brief.section) { tab in
+                HudIcon(tab == .notes ? .queue : .transcript, size: 14)
+                    .foregroundStyle(tab == section ? Hud.Ink.ink1 : Hud.Ink.ink3)
+            }
+            Spacer(minLength: 8)
+            if section == .transcript, content.storedTranscription?.transcript.segments.isEmpty == false {
+                HudIconButton(.search, small: true, help: "Find in transcript") { brief.wrappedValue.find = TranscriptFind() }
+                    .hudShortcut("f", modifiers: .command)
+            }
+            if let text = section == .transcript ? content.transcriptText : content.summaryText {
+                HudButton(copied ? "Copied" : section == .transcript ? "Copy transcript" : "Copy summary",
+                          glyph: copied ? .check : .copy, kind: .ghost, size: .small) { copy(text) }
+                    .padding(.trailing, -8)
+            }
         }
     }
 
-    /// Notes and transcript as Markdown when there are any, the plain transcript otherwise.
-    private var copyText: String {
-        if section == .transcript, let stored = content.storedTranscription { return TranscriptTextFormatter.plainText(stored.transcript) }
-        if let markdown = content.markdown { return markdown }
-        return content.storedTranscription.map { TranscriptTextFormatter.plainText($0.transcript) } ?? ""
+    private func copy(_ text: String) {
+        onCopyText(text)
+        copied = true
+        copyRevision += 1
     }
 }
 
-/// The "more" menu (`menu-more`): Copy as text · Save as Markdown · Save as PDF · Save
-/// as plain text · Show audio in Finder · Retry processing — Delete meeting.
+/// The "more" menu. Every entry names what it acts on: Copy summary · Copy transcript —
+/// the whole note as a file — the recording — Delete meeting.
 ///
 ///     MeetingDetailMoreMenu(content: detail, onCopyText: copy, actions: actions)
 struct MeetingDetailMoreMenu: View {
@@ -296,31 +350,32 @@ struct MeetingDetailMoreMenu: View {
     var framed = false
     /// Recording details: speakers, audio, screenshots.
     var onShowDetails: (() -> Void)?
-    /// Notes and transcript together, for Copy.
-    var notes: String?
 
     var body: some View {
         Menu {
-            if let onShowDetails {
-                Button("Details", action: onShowDetails)
-                Divider()
+            if let summary = content.summaryText { Button("Copy summary") { onCopyText(summary) } }
+            if let transcript = content.transcriptText { Button("Copy transcript") { onCopyText(transcript) } }
+            if let actions, content.markdown != nil || content.storedTranscription != nil {
+                Section(content.summaryText == nil ? "Transcript" : "Summary and transcript") {
+                    if let markdown = content.markdown {
+                        Button("Save as Markdown") { actions.onExportMarkdown(markdown) }
+                    }
+                    if content.storedTranscription != nil {
+                        Button("Save as PDF") { actions.onExport(.pdf) }
+                        Button("Save as plain text") { actions.onExport(.plainText) }
+                    }
+                }
             }
-            if let notes, !notes.isEmpty { Button("Copy notes") { onCopyText(notes) } }
-            if let transcription = content.storedTranscription {
-                Button("Copy as text") { onCopyText(TranscriptTextFormatter.plainText(transcription.transcript)) }
+            Section("Recording") {
+                if let onShowDetails { Button("Details", action: onShowDetails) }
+                if let actions {
+                    Button("Show audio in Finder") { actions.onRevealAudio(content.audioURL) }
+                    if content.meeting.processingStatus != .processing {
+                        Button("Retry processing") { actions.onRetry(content.meeting) }
+                    }
+                }
             }
             if let actions {
-                if let markdown = content.markdown {
-                    Button("Save as Markdown") { actions.onExportMarkdown(markdown) }
-                }
-                if content.storedTranscription != nil {
-                    Button("Save as PDF") { actions.onExport(.pdf) }
-                    Button("Save as plain text") { actions.onExport(.plainText) }
-                }
-                Button("Show audio in Finder") { actions.onRevealAudio(content.audioURL) }
-                if content.meeting.processingStatus != .processing {
-                    Button("Retry processing") { actions.onRetry(content.meeting) }
-                }
                 Divider()
                 Button("Delete meeting", role: .destructive) { actions.onDelete(content.meeting) }
             }
@@ -366,6 +421,13 @@ struct MeetingBriefState: Equatable {
     var isPlaying = false
     var isChatting = false
     var tool: MeetingBriefTool?
+    /// Looking for words in the transcript; nil when the field is closed.
+    var find: TranscriptFind?
+
+    /// Summary and Transcript sit side by side; details, chat and tools are pages over them.
+    func showsTabs(_ content: MeetingDetailContent) -> Bool {
+        content.storedTranscription != nil && !isChatting && tool == nil && section != .details
+    }
 }
 
 /// A meeting in the notch: what it came to, what was decided and what is left to do.
@@ -547,6 +609,7 @@ struct MeetingDetailView: View {
     @State private var showPlayer = false
     @StateObject private var player: MeetingAudioPlayer
     @State private var hasAudio: Bool
+    @Environment(\.notchScroller) private var scroller
 
     init(
         content: MeetingDetailContent,
@@ -591,108 +654,134 @@ struct MeetingDetailView: View {
     var body: some View {
         // Rows stay direct children of the scroll view's LazyVStack: a nested stack
         // would turn the whole transcript into one eager child.
-        LazyVStack(alignment: .leading, spacing: 0) {
-            if let tool = state.wrappedValue.tool {
-                toolPage(tool).padding(.horizontal, Hud.Layout.rowPad).padding(.top, 6)
-            } else if showChat, let model = controls.meetingChat {
-                DriveChat(model: model, meeting: content.meeting)
-                    .frame(height: 365).clipShape(.rect(cornerRadius: 14))
-            } else {
-                if hasAudio && showPlayer {
-                    MeetingPlayerView(player: player, audioURL: content.audioURL)
-                } else if !hasAudio {
-                    HStack(spacing: 10) {
-                        HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
-                        Text(content.storedTranscription == nil ? "The audio file is missing" : "Audio deleted after the transcript was saved")
-                            .hudTrimmed(.meta, Hud.Ink.ink3)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, Hud.Layout.rowPad)
-                    .padding(.vertical, 8)
-                }
-
-                if section == .details {
-                    MeetingDetailHeader(meeting: content.meeting, transcript: content.storedTranscription?.transcript)
-                        .padding(.top, 16)
-                    RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
-                               hasAudio: hasAudio,
-                               onSeek: play, onOpen: { savedCombined = false; state.wrappedValue.tool = $0 }, savedCombined: savedCombined)
-                    .padding(.horizontal, Hud.Layout.rowPad)
-                    .padding(.top, Hud.Layout.block)
-
-                    screenshots(content.meeting.screenshots ?? [])
-                }
-                if let stored = content.storedTranscription {
-                    let transcript = stored.transcript
-                    if section == .details && !transcript.segments.isEmpty {
-                        MeetingTalkTimeBar(talk: MeetingTalkTime(transcript: transcript), isDisabled: isProcessing || savingSpeaker) { speaker in
-                            editingSpeakerID = speaker.id
-                            editingSpeakerName = speaker.storedName ?? ""
-                            analysisFailure = nil
-                            state.wrappedValue.tool = .speaker
-                        }
-                        .padding(.top, Hud.Layout.block)
-                    }
-
-                    if let analysisFailure, editingSpeakerID == nil {
-                        HStack(spacing: 12) {
-                            HudStatusShape(.err).frame(width: 13)
-                            Text(analysisFailure).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+            // The player stays on screen while the transcript moves under it.
+            Section {
+                if let tool = state.wrappedValue.tool {
+                    toolPage(tool).padding(.horizontal, Hud.Layout.rowPad).padding(.top, 6)
+                } else if showChat, let model = controls.meetingChat {
+                    DriveChat(model: model, meeting: content.meeting)
+                        .frame(height: 365).clipShape(.rect(cornerRadius: 14))
+                } else {
+                    if !hasAudio {
+                        HStack(spacing: 10) {
+                            HudIcon(.waveform, size: 14).foregroundStyle(Hud.Ink.ink3)
+                            Text(content.storedTranscription == nil ? "The audio file is missing" : "Audio deleted after the transcript was saved")
+                                .hudTrimmed(.meta, Hud.Ink.ink3)
+                            Spacer(minLength: 0)
                         }
                         .padding(.horizontal, Hud.Layout.rowPad)
-                        .padding(.top, Hud.Layout.block)
-                        .transition(.hudFade)
+                        .padding(.vertical, 8)
                     }
 
-                    if section == .notes {
-                        notes(stored)
-                    } else if section == .transcript {
-                        if transcript.segments.isEmpty {
-                            screenshots(content.meeting.screenshots ?? [])
-                            Text(transcript.text)
-                                .hud(.read)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .hudTrim(.read)
-                                .padding(.horizontal, Hud.Layout.rowPad)
-                        } else {
-                            let selectable = TranscriptPresentationPolicy.allowsInlineTextSelection(segmentCount: transcript.segments.count)
-                            let placed = MeetingMarkdownFormatter.placement(of: content.meeting.screenshots ?? [], in: transcript.segments)
-                            ForEach(Array(transcript.segments.enumerated()), id: \.element.id) { index, segment in
-                                MeetingTranscriptRow(
-                                    segment: segment,
-                                    allowsInlineTextSelection: selectable,
-                                    onPlay: { play(segment.startTime) },
-                                    onCopy: { onCopyText(segment.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-                                )
-                                .equatable()
-                                .hudGlide(segment.id, hovered: $hoveredSegment, in: segmentGlide)
-                                if let shots = placed[index] { screenshots(shots) }
+                    if section == .details {
+                        MeetingDetailHeader(meeting: content.meeting, transcript: content.storedTranscription?.transcript)
+                            .padding(.top, 16)
+                        RecordingTools(meeting: content.meeting, actions: analysisActions, isProcessing: isProcessing,
+                                   hasAudio: hasAudio,
+                                   onSeek: play, onOpen: { savedCombined = false; state.wrappedValue.tool = $0 }, savedCombined: savedCombined)
+                        .padding(.horizontal, Hud.Layout.rowPad)
+                        .padding(.top, Hud.Layout.block)
+
+                        screenshots(content.meeting.screenshots ?? [])
+                    }
+                    if let stored = content.storedTranscription {
+                        let transcript = stored.transcript
+                        if section == .details && !transcript.segments.isEmpty {
+                            MeetingTalkTimeBar(talk: MeetingTalkTime(transcript: transcript), isDisabled: isProcessing || savingSpeaker) { speaker in
+                                editingSpeakerID = speaker.id
+                                editingSpeakerName = speaker.storedName ?? ""
+                                analysisFailure = nil
+                                state.wrappedValue.tool = .speaker
+                            }
+                            .padding(.top, Hud.Layout.block)
+                        }
+
+                        if let analysisFailure, editingSpeakerID == nil {
+                            HStack(spacing: 12) {
+                                HudStatusShape(.err).frame(width: 13)
+                                Text(analysisFailure).hud(.meta, Hud.Ink.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.horizontal, Hud.Layout.rowPad)
+                            .padding(.top, Hud.Layout.block)
+                            .transition(.hudFade)
+                        }
+
+                        if section == .notes {
+                            notes(stored)
+                        } else if section == .transcript {
+                            if transcript.segments.isEmpty {
+                                screenshots(content.meeting.screenshots ?? [])
+                                Text(transcript.text)
+                                    .hud(.read)
+                                    .textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .hudTrim(.read)
+                                    .padding(.horizontal, Hud.Layout.rowPad)
+                            } else {
+                                let selectable = TranscriptPresentationPolicy.allowsInlineTextSelection(segmentCount: transcript.segments.count)
+                                let placed = MeetingMarkdownFormatter.placement(of: content.meeting.screenshots ?? [], in: transcript.segments)
+                                ForEach(Array(transcript.segments.enumerated()), id: \.element.id) { index, segment in
+                                    MeetingTranscriptRow(
+                                        segment: segment,
+                                        mark: TranscriptLineMark(id: segment.id, spoken: spokenLine, find: state.wrappedValue.find),
+                                        allowsInlineTextSelection: selectable,
+                                        onPlay: { play(segment.startTime) },
+                                        onCopy: { onCopyText(segment.text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                                    )
+                                    .equatable()
+                                    .hudGlide(segment.id, hovered: $hoveredSegment, in: segmentGlide)
+                                    if let shots = placed[index] { screenshots(shots) }
+                                }
                             }
                         }
+                    } else {
+                        MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus), hasAudio: hasAudio) {
+                            onRetry(content.meeting)
+                        }
+                        .padding(.top, Hud.Layout.section)
                     }
-                } else {
-                    MeetingTranscriptStateConsole(state: MeetingTranscriptState(content.meeting.processingStatus), hasAudio: hasAudio) {
-                        onRetry(content.meeting)
-                    }
-                    .padding(.top, Hud.Layout.section)
+                }
+            } header: {
+                if hasAudio, showPlayer, !showChat, state.wrappedValue.tool == nil {
+                    MeetingPlayerView(player: player, audioURL: content.audioURL)
+                        .padding(.bottom, 8)
+                        .background(Hud.Ink.canvas)
                 }
             }
         }
+        .scrollTargetLayout()
         .onAppear {
+            scroller?.lines = segments.map(\.id)
             MeetingDetailActionRelay.shared.register(menuActions, for: content.id)
         }
         .onDisappear {
             player.pause()
+            scroller?.spoken = nil
             MeetingDetailActionRelay.shared.unregister(content.id)
         }
+        .onChange(of: segments.map(\.id)) { _, lines in scroller?.lines = lines }
+        .onChange(of: spokenLine) { old, new in
+            scroller?.spoken = player.isPlaying ? new : nil
+            guard showsTranscript, let new, let scroller, TranscriptFollow.moves(from: old, visible: scroller.visible) else { return }
+            show(new)
+        }
+        .onChange(of: state.wrappedValue.find?.query) { _, query in
+            guard query != nil else { return }
+            state.wrappedValue.find?.update(in: segments, from: scroller?.top)
+        }
+        .onChange(of: state.wrappedValue.find?.current) { _, line in if let line { show(line) } }
+        .onChange(of: showsTranscript) { _, shows in if !shows { state.wrappedValue.find = nil } }
         // The band's play button and the player keep each other's state.
         .onChange(of: state.wrappedValue.isPlaying) { _, playing in
             guard hasAudio, playing != player.isPlaying else { return }
             if playing { showPlayer = true }
             player.togglePlayback()
         }
-        .onChange(of: player.isPlaying) { _, playing in state.wrappedValue.isPlaying = playing }
+        .onChange(of: player.isPlaying) { _, playing in
+            state.wrappedValue.isPlaying = playing
+            scroller?.spoken = playing ? spokenLine : nil
+        }
         .onReceive(NotificationCenter.default.publisher(for: .desktopDidClose)) { _ in player.pause() }
         .hudMove(showPlayer)
         .hudMove(hasAudio)
@@ -736,6 +825,15 @@ struct MeetingDetailView: View {
         guard let transcript = content.storedTranscription?.transcript else { return [] }
         let invited = content.meeting.sourceMeeting?.attendees ?? []
         return MeetingSpeakers.unusedGuests(MeetingSpeakers.list(in: transcript, invited: invited), invited: invited)
+    }
+
+    private var segments: [TranscriptSegment] { content.storedTranscription?.transcript.segments ?? [] }
+    private var showsTranscript: Bool { section == .transcript && !showChat && state.wrappedValue.tool == nil }
+    /// Where the audio stands, once it has been started.
+    private var spokenLine: UUID? { showPlayer ? TranscriptFollow.line(at: player.currentTime, in: segments) : nil }
+
+    private func show(_ line: UUID) {
+        withAnimation(reduceMotion ? nil : Hud.Motion.move) { scroller?.scrollTo(line, .center) }
     }
 
     private func play(_ offset: TimeInterval) {

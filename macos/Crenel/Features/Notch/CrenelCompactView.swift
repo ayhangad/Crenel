@@ -71,7 +71,7 @@ struct CrenelCompactView: View {
         }
         let dismissResult = actions.dismissResult
         resolved.dismissResult = {
-            appState.resetFlow()
+            appState.foldResult()
             dismissResult()
         }
         let openSettings = actions.openSettings
@@ -187,6 +187,13 @@ extension AppState {
         )
     }
 
+    /// Undo for something deleted in the notch, once the panel has closed over it.
+    private var deletionNotice: NotchNotice? {
+        guard let deletion = pendingDeletion, deletion.isInNotch else { return nil }
+        return NotchNotice(id: "deleted.\(deletion.id)", glyph: .trash, title: deletion.name, sentence: deletion.text,
+                           answers: [.init(title: String(localized: "Undo"), key: "⌘Z", run: deletion.undo)])
+    }
+
     /// The closed notch's state: the compact status, plus the prompts, dictation text and
     /// results that turn it into a strip.
     func closedNotchState(now: Date, dismissedStartingMeetingID: UUID? = nil) -> NotchClosedState {
@@ -216,11 +223,13 @@ extension AppState {
             updateNotices: updateNotices,
             justUpdatedTo: justUpdatedTo,
             wait: permissionWait,
-            notice: notchNotice,
+            notice: notchNotice ?? deletionNotice,
             isAgentReading: isAgentReading,
             isSetupReady: isSetupReady,
             quietReady: quietReadyMeeting,
             uploadsAudio: processingUploadsAudio,
+            // A call in the browser shows video too; it is not being watched.
+            isWatchingVideo: isWatchingVideo && meetingSessionDetection == nil,
             now: now
         ))
     }

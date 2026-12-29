@@ -272,6 +272,14 @@ final class NotchShellGalleryTests: XCTestCase {
             ("c-dict-failed-nospeech", .dictationFailed(.noSpeechDetected), 0),
             ("c-dict-failed-model", .dictationFailed(.speechAssetsMissing(localeIdentifier: "en-US")), 0),
             ("c-ready", .ready(stored, actionItems: 3), 0),
+            ("c-ready-long", .ready(StoredMeeting(id: UUID(), title: "Quarterly planning with the whole design and product team",
+                startedAt: now.addingTimeInterval(-48 * 60), endedAt: now, sourceMeeting: nil, audioFileName: "a.m4a"), actionItems: 3), 0),
+            ("c-ready-quiet", .readyQuiet(stored), 0),
+            ("c-deleted", .notice(NotchNotice(id: "deleted", glyph: .trash, title: stored.title, sentence: "Meeting deleted",
+                answers: [.init(title: "Undo", key: "⌘Z") {}])), 0),
+            ("c-last-time", .notice(NotchNotice(id: "last.time", glyph: .video, title: review.title, detail: "in 5 min",
+                sentence: MeetingPreparation.sentence(decisions: 12, openTasks: 10) ?? "",
+                answers: [.init(title: "Not now", key: "esc") {}, .init(title: "Show", key: "↩", isPrimary: true) {}])), 0),
             ("c-failed", .failed(.network("Couldn’t reach transcription"), title: "Design review", audioSaved: true), 0),
             ("c-failed-permission", .failed(.permission("Microphone access is off.", settings: true), title: nil, audioSaved: false), 0)
         ]

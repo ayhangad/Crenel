@@ -22,6 +22,9 @@ protocol MeetingRepository: MeetingRetentionRepository {
     func recoveryDirectoryURL() async -> URL
     /// Removes a finished meeting's audio; the transcript, notes and screenshots stay.
     func deleteAudio(for meeting: StoredMeeting) async throws
+    /// The user deleted it: the whole folder goes to the Trash. No default on purpose: Swift
+    /// would pick an async default over the store's own method and delete for good.
+    func moveToTrash(id: UUID) async throws
     /// The meeting's own folder (`meeting.md`, `screenshots/`, audio).
     func meetingDirectoryURL(for meetingID: UUID) async -> URL
     /// The folder that holds every meeting's folder.
@@ -77,6 +80,7 @@ enum MeetingRepositoryError: LocalizedError, Equatable {
 
 actor FileMeetingRepository: MeetingRepository {
     private let fileManager: FileManager
+    private let trash: @Sendable (URL) throws -> Void
     private let layout: AppStorageLayout
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
@@ -87,9 +91,13 @@ actor FileMeetingRepository: MeetingRepository {
 
     init(
         fileManager: FileManager = .default,
-        rootURL: URL? = nil
+        rootURL: URL? = nil,
+        trash: @escaping @Sendable (URL) throws -> Void = {
+            try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+        }
     ) {
         self.fileManager = fileManager
+        self.trash = trash
         let defaultRoot = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fileManager.homeDirectoryForCurrentUser
                 .appending(path: "Library/Application Support", directoryHint: .isDirectory)
@@ -469,6 +477,14 @@ actor FileMeetingRepository: MeetingRepository {
         let directory = layout.meetings.appending(path: id.uuidString, directoryHint: .isDirectory)
         guard fileManager.fileExists(atPath: directory.path) else { return }
         try fileManager.removeItem(at: directory)
+    }
+
+    /// The folder keeps its name, so dragging it back restores the meeting.
+    func moveToTrash(id: UUID) throws {
+        try prepare()
+        let directory = layout.meetings.appending(path: id.uuidString, directoryHint: .isDirectory)
+        guard fileManager.fileExists(atPath: directory.path) else { return }
+        try trash(directory)
     }
 
     func audioFileURL(for meeting: StoredMeeting) -> URL {

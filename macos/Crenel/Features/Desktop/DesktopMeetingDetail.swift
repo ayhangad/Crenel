@@ -10,8 +10,6 @@ final class DesktopAudioPlayer: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var rate: Float = 1
 
-    static let rates: [Float] = [1, 1.25, 1.5, 2]
-
     let duration: TimeInterval
     private let player: AVPlayer
     private var timeObserver: Any?
@@ -55,20 +53,22 @@ final class DesktopAudioPlayer: ObservableObject {
     }
 
     func nextRate() {
-        let index = Self.rates.firstIndex(of: rate) ?? 0
-        rate = Self.rates[(index + 1) % Self.rates.count]
+        rate = PlaybackRate.next(after: rate)
         if isPlaying { player.rate = rate }
     }
 
-    var rateLabel: String {
-        rate == rate.rounded() ? "\(Int(rate))×" : "\(String(format: "%g", rate))×"
-    }
+    var rateLabel: String { PlaybackRate.label(rate) }
 
     private func start() {
         player.play()
         player.rate = rate
         isPlaying = true
     }
+}
+
+/// The transcript lines on screen. A class, so scrolling never redraws the page.
+private final class DesktopTranscriptLines {
+    var visible: Set<UUID> = []
 }
 
 // MARK: - Waveform
@@ -180,6 +180,9 @@ struct DesktopMeetingDetail: View {
     @State private var messageFailed = false
     @State private var importing = Set<UUID>()
     @State private var hoveredSegment: AnyHashable?
+    /// Looking for words in the transcript; nil when the field is closed.
+    @State private var find: TranscriptFind?
+    @State private var lines = DesktopTranscriptLines()
     @State private var hasAudio = true
     @State private var audioFileBytes: Int64?
     @FocusState private var speakerFieldFocused: Bool
@@ -215,6 +218,14 @@ struct DesktopMeetingDetail: View {
                 HStack {
                     HudSegmented(items: MeetingSection.choices, selection: $section)
                     Spacer()
+                    if section == .transcript, !segments.isEmpty {
+                        if find != nil {
+                            TranscriptFindField(find: $find).frame(width: 340).transition(.hudFade)
+                        } else {
+                            HudIconButton(.search, help: "Find in transcript") { find = TranscriptFind() }
+                                .keyboardShortcut("f", modifiers: .command)
+                        }
+                    }
                     if hasAudio && !showPlayer {
                         HudButton("Play audio", glyph: .play, kind: .ghost) {
                             showPlayer = true
@@ -244,9 +255,22 @@ struct DesktopMeetingDetail: View {
                                            hasAudio: hasAudio, onChanged: onChanged, onSeek: play)
                             screenshots(meeting.screenshots ?? [])
                         }
-                    }.padding(.vertical, 10)
-                }.scrollIndicators(.never) }
+                    }.padding(.vertical, 10).scrollTargetLayout()
+                }.scrollIndicators(.never)
+                .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.2) { ids in
+                    if !ids.isEmpty { lines.visible = Set(ids) }
+                } }
                 .task(id: moment) { await showMoment(scroll) }
+                .onChange(of: spokenLine) { old, new in
+                    guard section == .transcript, let new, TranscriptFollow.moves(from: old, visible: lines.visible) else { return }
+                    show(new, scroll)
+                }
+                .onChange(of: find?.query) { _, query in
+                    guard query != nil else { return }
+                    find?.update(in: segments, from: segments.first { lines.visible.contains($0.id) }?.id)
+                }
+                .onChange(of: find?.current) { _, line in if let line { show(line, scroll) } }
+                .onChange(of: section) { _, section in if section != .transcript { find = nil } }
                 }
             }
             .padding(.top, 20).padding(.horizontal, 28)
@@ -298,6 +322,14 @@ struct DesktopMeetingDetail: View {
         guard hasAudio else { return }
         showPlayer = true
         player.play(from: offset)
+    }
+
+    private var segments: [TranscriptSegment] { stored?.transcript.segments ?? [] }
+    /// Where the audio stands, once it has been started.
+    private var spokenLine: UUID? { showPlayer ? TranscriptFollow.line(at: player.currentTime, in: segments) : nil }
+
+    private func show(_ line: UUID, _ scroll: ScrollViewProxy) {
+        withAnimation(reduceMotion ? nil : Hud.Motion.move) { scroll.scrollTo(line, anchor: .center) }
     }
 
     /// Scrolls to the line an answer came from and marks it.
@@ -375,7 +407,7 @@ struct DesktopMeetingDetail: View {
         Menu {
             if let stored {
                 Button("Open in Agent window") { actions.continueInAgent(meeting) }
-                Button("Copy as text") { actions.copyText(TranscriptTextFormatter.plainText(stored.transcript)) }
+                Button("Copy transcript") { actions.copyText(TranscriptTextFormatter.plainText(stored.transcript)) }
             }
             if let markdown = content.markdown {
                 Button("Save as Markdown") { actions.exportMarkdown(markdown, meeting) }
@@ -497,6 +529,7 @@ struct DesktopMeetingDetail: View {
     private func segmentRow(_ segment: TranscriptSegment, speaker: Int, selectable: Bool) -> some View {
         let stamp = DesktopFormat.length(segment.startTime)
         let text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mark = TranscriptLineMark(id: segment.id, spoken: spokenLine, find: find)
         return HStack(alignment: .top, spacing: 12) {
             Button { play(segment.startTime) } label: {
                 // Cap-aligned with the speaker's name.
@@ -510,16 +543,16 @@ struct DesktopMeetingDetail: View {
             .accessibilityLabel(Text(verbatim: "Play from \(stamp)"))
             VStack(alignment: .leading, spacing: Hud.Layout.pair) {
                 Text(verbatim: DesktopFormat.speakerName(segment))
-                    .hudTrimmed(.label, Hud.Ink.ink1)
+                    .hudTrimmed(.label, mark.isSpoken ? Hud.Ink.signal : Hud.Ink.ink1)
                     .onTapGesture {
                         editingSpeakerName = segment.speakerName ?? ""
                         editingSpeakerID = segment.speakerID
                     }.help("Rename speaker")
                 Group {
                     if selectable {
-                        Text(verbatim: text).textSelection(.enabled)
+                        mark.text(text).textSelection(.enabled)
                     } else {
-                        Text(verbatim: text)
+                        mark.text(text)
                     }
                 }
                 .hud(.read)
@@ -529,6 +562,7 @@ struct DesktopMeetingDetail: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .hudRow(.icon)
+        .transcriptLine(mark)
         .contentShape(Rectangle())
         .hudGlide(segment.id, hovered: $hoveredSegment, in: transcriptSpace)
         .contextMenu {

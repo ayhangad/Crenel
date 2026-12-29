@@ -118,9 +118,14 @@ struct NotchStripActions {
     /// Try again ↩ on "No speech detected".
     var retryDictation: () -> Void = {}
 
-    func joinStartingMeeting(_ meeting: Meeting) {
+    /// Join and record ⌘R on "Starting now".
+    var recordStartingMeeting: (Meeting) -> Void = { _ in }
+
+    /// Nothing is recorded when the call couldn't be opened.
+    func joinStartingMeeting(_ meeting: Meeting, records: Bool = false) {
         guard let url = meeting.meetingURL, joinMeeting(url) else { return }
         dismissStartingMeeting(meeting)
+        if records { recordStartingMeeting(meeting) }
     }
 }
 
@@ -148,7 +153,7 @@ struct NotchClosedView: View {
         Group {
             if !showsEars {
                 if state.isStrip { NotchStripLine(scanning: isWorking) { strip } }
-            } else if case .idle = state {
+            } else if state == .idle || state == .tucked {
                 // Nothing to say: exactly the hardware notch.
                 Color.clear.frame(width: metrics.hardware.width, height: metrics.hardware.height)
             } else if state.isStrip {
@@ -194,7 +199,7 @@ struct NotchClosedView: View {
     @ViewBuilder
     private var leading: some View {
         switch state {
-        case .idle:
+        case .idle, .tucked:
             EmptyView()
         case .standby(.nextEvent(let meeting)):
             icon(meeting.notchGlyph).help(meeting.title)
@@ -292,7 +297,7 @@ struct NotchClosedView: View {
     @ViewBuilder
     private var trailing: some View {
         switch state {
-        case .idle:
+        case .idle, .tucked:
             EmptyView()
         case .standby(.nextEvent(let meeting)):
             timeLeft(until: meeting.startDate)
@@ -421,8 +426,9 @@ struct NotchClosedView: View {
         switch state {
         case .meetingStarting(let meeting):
             HudStatusShape(.warn)
-            sentence(String(localized: "Starting now"), meta: NotchClosedText.venue(meeting))
+            sentence(String(localized: "Starting now"))
             key("Later", "esc") { actions.dismissStartingMeeting(meeting) }
+            key("Join and record", "⌘R", printsKey: false) { actions.joinStartingMeeting(meeting, records: true) }
             key("Join", "↩", primary: true) { actions.joinStartingMeeting(meeting) }
 
         case .callDetected:
@@ -499,7 +505,7 @@ struct NotchClosedView: View {
             HudLamp(.teal).notchSignalTarget()
             // Without a summary there is no note yet, only the words.
             let word = meeting?.summaryNeedsAttention == true ? String(localized: "Transcript ready") : String(localized: "Note ready")
-            sentence(meeting.map { "\($0.title) · \(word)" } ?? word)
+            news(word, of: meeting?.title)
             key("Later", "esc", run: actions.dismissResult)
             if let meeting {
                 key("Open note", "↩", primary: true) { actions.openStoredMeeting(meeting) }
@@ -521,7 +527,7 @@ struct NotchClosedView: View {
                 key(answer.title, answer.key, primary: answer.isPrimary, run: answer.run)
             }
 
-        case .idle, .standby, .meeting, .recording(_, nil), .processing, .focus, .tasks, .updating, .updatePending,
+        case .idle, .tucked, .standby, .meeting, .recording(_, nil), .processing, .focus, .tasks, .updating, .updatePending,
              .restarting, .readyQuiet, .agentReading, .waiting, .setupReady:
             EmptyView()
         }
@@ -539,10 +545,13 @@ struct NotchClosedView: View {
         key("Write", "↩", primary: true, run: actions.finishDictation)
     }
 
-    /// One key of the strip, with the shortcut it prints.
+    /// One key of the strip, with the shortcut it prints. Three keys in a row leave no room
+    /// for every shortcut; the one that isn't printed is in the tooltip.
     @ViewBuilder
-    private func key(_ title: String, _ shortcut: String?, primary: Bool = false, run: @escaping () -> Void) -> some View {
-        let button = NotchStripKey(title, key: shortcut, kind: primary ? .primary : .secondary, size: .small, action: run)
+    private func key(_ title: String, _ shortcut: String?, primary: Bool = false, printsKey: Bool = true,
+                     run: @escaping () -> Void) -> some View {
+        let button = NotchStripKey(title, key: printsKey ? shortcut : nil, kind: primary ? .primary : .secondary, size: .small, action: run)
+            .help(printsKey ? "" : "\(title) (\(shortcut ?? ""))")
         switch shortcut {
         case "esc": button.keyboardShortcut(.cancelAction)
         case "↩": button.keyboardShortcut(.defaultAction)
@@ -611,6 +620,19 @@ struct NotchClosedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// News about something named: a long name gives way, the news never does.
+    private func news(_ word: String, of name: String?) -> some View {
+        HStack(spacing: 0) {
+            if let name {
+                Text(verbatim: name).lineLimit(1).truncationMode(.tail).help(name)
+                Text(verbatim: " · ").foregroundStyle(Hud.Ink.ink3).fixedSize()
+            }
+            Text(verbatim: word).fixedSize().layoutPriority(1)
+        }
+        .font(.system(size: 13, weight: .medium)).foregroundStyle(Hud.Ink.ink1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Station cells: passed ones dim, the live one blinks, the rest ghosts.
     static func cells(count: Int, current: Int) -> [HudCells.Cell] {
         (0..<count).map { $0 < current ? .done : ($0 == current ? .current : .off) }
@@ -618,7 +640,7 @@ struct NotchClosedView: View {
 
     private var accessibilityText: String {
         switch state {
-        case .idle: ""
+        case .idle, .tucked: ""
         case .standby(.nextEvent(let meeting)):
             "Next: \(meeting.title), \(NotchClosedText.dayWord(meeting.startDate)) \(HudFormat.clock(meeting.startDate)), in "
                 + NotchClosedText.timeLeft(until: meeting.startDate, now: now).map { "\($0.value) \($0.unit)" }.joined(separator: " ")
@@ -788,7 +810,7 @@ struct NotchStreamText: View {
 
 // MARK: - Helpers
 
-private extension Meeting {
+extension Meeting {
     /// The kind of thing it is: a call, a place, or just a calendar item.
     var notchGlyph: HudGlyph {
         if meetingURL != nil { return .video }

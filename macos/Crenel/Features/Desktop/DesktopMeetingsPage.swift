@@ -255,6 +255,7 @@ struct DesktopMeetingsPage: View {
             let loaded = try await actions.loadMeeting(meeting)
             guard !Task.isCancelled, selection == meeting.id else { return }
             detail = loaded
+            appState.noteOpened(meeting.id)
             index.update(loaded)
         } catch { if !Task.isCancelled, selection == meeting.id { loadError = true; detail = nil } }
     }

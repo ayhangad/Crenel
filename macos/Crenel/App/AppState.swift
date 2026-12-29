@@ -125,10 +125,24 @@ final class AppState: ObservableObject {
     @Published private(set) var notchNotice: NotchNotice?
     /// An outside agent read a meeting in the last few seconds.
     @Published var isAgentReading = false
+    /// A video plays in the app in front: the closed notch shows only what can't wait.
+    @Published var isWatchingVideo = false
     /// Setup has just finished: the mark and a green lamp, for a moment.
     @Published var isSetupReady = false
     /// A note that finished and has not been opened yet.
     @Published var quietReadyMeeting: StoredMeeting?
+    /// The last deletion, while Undo is on screen.
+    @Published var pendingDeletion: PendingDeletion?
+    /// Deleted but still on disk until the time to undo is over: a reload must not show them.
+    private var hiddenMeetings: [UUID: HiddenMeeting] = [:]
+    private var hiddenTaskIDs: Set<UUID> = []
+
+    private struct HiddenMeeting {
+        let meeting: StoredMeeting
+        let jobs: [ProcessingJob]
+        let actionItems: Int?
+        let wasQuietlyReady: Bool
+    }
     private var noticeExpiry: Task<Void, Never>?
 
     func show(_ notice: NotchNotice) {
@@ -208,7 +222,6 @@ final class AppState: ObservableObject {
         recordingScreenshotSavedAt = nil
         recordingScreenshotThumbnail = nil
         recordingScreenshotOffset = nil
-        quietReadyMeeting = nil
         send(.recordingStarted(at: session.startedAt))
     }
 
@@ -241,7 +254,7 @@ final class AppState: ObservableObject {
     }
 
     func replaceStoredMeetings(_ meetings: [StoredMeeting]) {
-        storedMeetings = meetings.sorted { $0.startedAt > $1.startedAt }
+        storedMeetings = meetings.filter { hiddenMeetings[$0.id] == nil }.sorted { $0.startedAt > $1.startedAt }
         if let quiet = quietReadyMeeting, !meetings.contains(where: { $0.id == quiet.id }) { quietReadyMeeting = nil }
         applyProcessingStatuses()
     }
@@ -259,8 +272,50 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Takes a meeting off every list; `showStoredMeeting` brings it back as it was.
+    func hideStoredMeeting(_ meeting: StoredMeeting) {
+        hiddenMeetings[meeting.id] = HiddenMeeting(
+            meeting: storedMeetings.first { $0.id == meeting.id } ?? meeting,
+            jobs: processingJobs.filter { $0.meetingID == meeting.id },
+            actionItems: actionItemCounts[meeting.id],
+            wasQuietlyReady: quietReadyMeeting?.id == meeting.id
+        )
+        removeStoredMeeting(id: meeting.id)
+    }
+
+    func showStoredMeeting(id: UUID) {
+        guard let hidden = hiddenMeetings.removeValue(forKey: id) else { return }
+        if let count = hidden.actionItems { actionItemCounts[id] = count }
+        replaceStoredMeetings(storedMeetings.filter { $0.id != id } + [hidden.meeting])
+        if hidden.wasQuietlyReady { quietReadyMeeting = hidden.meeting }
+        if !hidden.jobs.isEmpty { replaceProcessingJobs(processingJobs + hidden.jobs) }
+    }
+
+    /// It is gone from the disk too.
+    func forgetHiddenMeeting(id: UUID) { hiddenMeetings[id] = nil }
+
+    func hideTask(id: UUID) {
+        hiddenTaskIDs.insert(id)
+        removeTask(id: id)
+    }
+
+    /// False when the task came back in the meantime.
+    func forgetHiddenTask(id: UUID) -> Bool { hiddenTaskIDs.remove(id) != nil }
+
     func presentMeetingDetail(_ content: MeetingDetailContent) {
         presentedMeetingDetail = content
+    }
+
+    /// The note was opened: the closed notch stops saying that it is ready.
+    func noteOpened(_ id: UUID) {
+        if quietReadyMeeting?.id == id { quietReadyMeeting = nil }
+        if completedMeeting?.id == id { resetFlow() }
+    }
+
+    /// The result strip folds; the ears keep saying it until the note is opened.
+    func foldResult() {
+        if let meeting = completedMeeting { quietReadyMeeting = meeting }
+        resetFlow()
     }
 
     func dismissMeetingDetail() {
@@ -470,11 +525,12 @@ final class AppState: ObservableObject {
     }
 
     func replaceTasks(_ tasks: [TaskItem]) {
-        self.tasks = tasks
+        self.tasks = tasks.filter { !hiddenTaskIDs.contains($0.id) }
         refreshTaskCount()
     }
 
     func upsertTask(_ task: TaskItem) {
+        hiddenTaskIDs.remove(task.id)
         if let index = tasks.firstIndex(where: { $0.id == task.id }) {
             tasks[index] = task
         } else {
@@ -495,6 +551,9 @@ final class AppState: ObservableObject {
         updateDictationPartialTranscript("")
         updateDictationLevel(0)
         storedMeetings = []
+        hiddenMeetings = [:]
+        hiddenTaskIDs = []
+        pendingDeletion = nil
         quietReadyMeeting = nil
         lastStoredMeeting = nil
         lastRecordingResult = nil

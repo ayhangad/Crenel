@@ -36,7 +36,8 @@ struct NotchRoutePage: View {
             NotchEventPage(event: meeting, isRecording: appState.meetingFlow.isRecording, onBack: back,
                            onJoin: { url in back(); onOpenMeetingURL(url) },
                            onRecord: { back(); onStartRecording() },
-                           onOpenInCalendar: { actions.openInCalendar(meeting) })
+                           onOpenInCalendar: { actions.openInCalendar(meeting) },
+                           onOpenStoredMeeting: { back(); onOpenStoredMeeting($0) })
         case .search:
             NotchSearchPage(onBack: back, onOpenMeeting: { back(); onOpenStoredMeeting($0) })
         case .archive:
@@ -48,7 +49,7 @@ struct NotchRoutePage: View {
                 NotchPageTitle(title: String(localized: "Delete meeting?"), onBack: back)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: meeting.title).hud(.body).lineLimit(1)
-                    Text("Audio, transcript and notes will be deleted permanently.").hud(.meta)
+                    Text("Audio, transcript and notes move to the Trash.").hud(.meta)
                 }
                 NotchControls {
                     HudButton("Cancel", kind: .ghost, action: back)
@@ -94,7 +95,11 @@ struct NotchEventPage: View {
     let onJoin: (URL) -> Void
     let onRecord: () -> Void
     let onOpenInCalendar: () -> Void
+    var onOpenStoredMeeting: (StoredMeeting) -> Void = { _ in }
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.crenelActions) private var actions
     @State private var copied = false
+    @State private var lastTime: MeetingPreparation?
 
     var body: some View {
         NotchPage {
@@ -105,6 +110,7 @@ struct NotchEventPage: View {
                 if event.responseStatus == .pending { fact(.bell, String(localized: "Waiting for your answer. Answer in Calendar.")) }
                 if !event.attendees.isEmpty { fact(.people, event.attendees.prefix(6).joined(separator: ", ")) }
             }
+            if let lastTime { left(by: lastTime).transition(.hudFade) }
             NotchControls {
                 HStack(spacing: 2) {
                     HudButton("Calendar", glyph: .calendar, kind: .ghost, size: .small, action: onOpenInCalendar).help("Open in Calendar")
@@ -121,6 +127,36 @@ struct NotchEventPage: View {
                 if !isRecording { HudButton("Record", action: onRecord) }
                 if let url = event.meetingURL {
                     HudButton("Join meeting", kind: .primary) { onJoin(url) }.hudShortcut(.defaultAction)
+                }
+            }
+        }
+        .hudMove(lastTime)
+        .task(id: event.id) { lastTime = await actions.preparation(event) }
+    }
+
+    /// The last meeting of this series: what was decided and what is still open.
+    @ViewBuilder private func left(by last: MeetingPreparation) -> some View {
+        let open = MeetingPreparation.openTasks(from: last.previous, in: appState.tasks)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("Last time").hud(.label, Hud.Ink.ink1).accessibilityAddTraits(.isHeader)
+                Text(verbatim: DesktopFormat.dayGroup(last.previous.startedAt, now: now)).hud(.meta)
+                Spacer(minLength: 0)
+                HudButton("Open note", glyph: .transcript, kind: .ghost, size: .small) { onOpenStoredMeeting(last.previous) }
+                    .padding(.trailing, -10)
+            }
+            ForEach(Array(last.decisions.enumerated()), id: \.offset) { _, decision in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: "•").foregroundStyle(Hud.Ink.ink3).accessibilityHidden(true)
+                    Text(verbatim: decision).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                .hud(.read)
+            }
+            if !open.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(open) { task in
+                        TaskRowView(task: task, now: now, compact: true, showSource: false).driveRule(task.id != open.last?.id)
+                    }
                 }
             }
         }

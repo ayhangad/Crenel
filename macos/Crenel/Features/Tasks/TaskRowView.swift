@@ -45,7 +45,7 @@ struct TaskRowView: View {
                 if inNotch { edit(asksToDelete: true) } else { deleting = true }
             }
         }
-        .alert("Delete “\(task.title)” permanently?", isPresented: $deleting) {
+        .alert("Delete “\(task.title)”?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { actions.tasks.delete(task) }
         }

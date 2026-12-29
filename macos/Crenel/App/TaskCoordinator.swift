@@ -220,6 +220,9 @@ final class TaskCoordinator {
         }
     }
 
+    /// Every change so far has reached the store.
+    func settled() async { await mutationTail?.value }
+
     func clearHistory() {
         let history = appState.taskPresentation(now: now(), calendar: calendar).history.flatMap(\.tasks)
         guard !history.isEmpty else { return }

@@ -216,6 +216,52 @@ final class DesktopGalleryTests: XCTestCase {
         }
     }
 
+    func testFindClosesInTheWindow() async throws {
+        let audio = try makeAudio(seconds: 6, speechLike: true)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        try await render("d-find-closed", section: .meetings, selected: 0, samples: sampleMeetings(), audio: audio,
+                         arrange: { _, navigation in navigation.meetingSection = .transcript }, use: { window in
+            func press(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                                               context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            }
+            for query in ["", "the"] {
+                XCTAssertTrue(window.performKeyEquivalent(with: try press("f", 3, .command)))
+                try await Task.sleep(for: .milliseconds(400))
+                let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+                editor.insertText(query, replacementRange: NSRange(location: NSNotFound, length: 0))
+                try await Task.sleep(for: .milliseconds(300))
+                window.sendEvent(try press("\u{1b}", 53))
+                try await Task.sleep(for: .milliseconds(600))
+                XCTAssertFalse(window.firstResponder is NSTextView, "esc closes the search")
+            }
+        })
+    }
+
+    func testGalleryRendersFindAndUndo() async throws {
+        let audio = try makeAudio(seconds: 6, speechLike: true)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        let samples = sampleMeetings()
+        for light in [false, true] {
+            let suffix = light ? "-light" : ""
+            try await render("d-find\(suffix)", section: .meetings, selected: 0, samples: samples, audio: audio, light: light,
+                             arrange: { _, navigation in navigation.meetingSection = .transcript }, use: { window in
+                let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                                           windowNumber: window.windowNumber, context: nil, characters: "f",
+                                                           charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3))
+                XCTAssertTrue(window.performKeyEquivalent(with: event), "⌘F opens the search")
+                try await Task.sleep(for: .milliseconds(400))
+                let editor = try XCTUnwrap(window.firstResponder as? NSTextView, "the search is ready to type in")
+                editor.insertText("the", replacementRange: NSRange(location: NSNotFound, length: 0))
+                try await Task.sleep(for: .milliseconds(600))
+            })
+            try await render("d-undo\(suffix)", section: .meetings, samples: samples, audio: audio, light: light, arrange: { state, _ in
+                state.pendingDeletion = PendingDeletion(id: UUID(), text: "Meeting deleted",
+                    name: "Quarterly planning with the whole design and product team", isInNotch: false, undo: {})
+            })
+        }
+    }
+
     /// Settings is a page of the window: the app's sidebar stays, its own rail is beside it.
     func testGalleryRendersSettingsInTheWindow() async throws {
         let audio = try makeAudio(seconds: 1, speechLike: true)
@@ -241,7 +287,8 @@ final class DesktopGalleryTests: XCTestCase {
     private func render(_ name: String, section: DesktopSection, selected: Int? = nil, samples: [Sample], audio: URL,
                         recording: Bool = false, load: Load = .works, light: Bool = false,
                         questions: MeetingQuestionModel? = nil, size: CGSize = Hud.Window.size,
-                        arrange: (AppState, DesktopNavigation) -> Void = { _, _ in }) async throws {
+                        arrange: (AppState, DesktopNavigation) -> Void = { _, _ in },
+                        use: ((NSWindow) async throws -> Void)? = nil) async throws {
         let state = AppState(initialFlow: recording ? .recording(startedAt: now.addingTimeInterval(-754)) : .idle)
         allOn(state)
         state.updateUpcomingMeetings([
@@ -306,6 +353,7 @@ final class DesktopGalleryTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(80))
         }
+        try await use?(window)
         host.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)

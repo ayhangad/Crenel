@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let microphoneDeviceService = MicrophoneDeviceService()
     private let applicationRelauncher = ApplicationRelauncher()
     private let microphoneGateHotKey = GlobalHotKeyMonitor()
+    private let videoWatchMonitor = VideoWatchMonitor()
     private let launchAtLoginService: any LaunchAtLoginServicing = LaunchAtLoginService()
     private lazy var calendarProvider = EventKitMeetingProvider()
     private lazy var meetingMonitor = MeetingMonitor(provider: calendarProvider)
@@ -50,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var recordingLibrary = FileMeetingRepository()
     private lazy var meetingRepository: any MeetingRepository = recordingLibrary
     private lazy var meetingLibrary = MeetingLibrary(repository: meetingRepository)
+    private lazy var deletions = DeletionCoordinator(appState: appState)
     private lazy var agentAccess: AgentAccess = {
         let access = AgentAccess(library: meetingLibrary)
         access.onReading = { [weak self] in self?.appState.isAgentReading = $0 }
@@ -343,7 +345,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dismissUpdateReady: { [weak self] in self?.appState.dismissUpdateReady() },
             acknowledgeUpdateDuringRecording: { [weak self] in self?.appState.acknowledgeUpdateDuringRecording() },
             showReleaseNotes: { [weak self] version in self?.updateCoordinator.showReleaseNotes(version) },
-            takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() }
+            takeScreenshot: { [weak self] in self?.takeRecordingScreenshot() },
+            recordStartingMeeting: { [weak self] meeting in self?.beginRecording(of: meeting) }
         )
     }
 
@@ -427,7 +430,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let transcript = try await meetingRepository.loadTranscription(for: meeting.id)
         let markdown = try await meetingRepository.loadMarkdown(for: meeting.id)
         let audio = await meetingRepository.audioFileURL(for: meeting)
-        if appState.quietReadyMeeting?.id == meeting.id { appState.quietReadyMeeting = nil }
         return MeetingDetailContent(meeting: meeting, storedTranscription: transcript,
             markdown: markdown, audioURL: audio)
     }
@@ -614,7 +616,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard appState.requiresTerminationConfirmation else {
-            return .terminateNow
+            guard deletions.isBusy else { return .terminateNow }
+            // Something was deleted a moment ago: finish it instead of bringing it back.
+            Task { [deletions] in
+                await deletions.finish()
+                NSApp.reply(toApplicationShouldTerminate: true)
+            }
+            return .terminateLater
         }
 
         AppLogger.terminationRequiresConfirmation(phase: appState.meetingFlow.phase)
@@ -643,6 +651,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             await self.recordingCoordinator.cancel()
+            await self.deletions.finish()
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -876,6 +885,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .failed(message: "You can't delete all data while recording or processing.")
         }
 
+        await deletions.finish()
         processingTask?.cancel()
         if let processingTask {
             await processingTask.value
@@ -1111,6 +1121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 snapshot,
                 shouldPresent: shouldPresent
             )
+            self.offerLastTime()
             guard willPresent else { return }
             self.presentMeetingReminder()
             self.offerPreparation(for: snapshot)
@@ -1287,6 +1298,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let folder = notesFolder, path = preferences.crenel.notesFolder
         Task { await folder.use(path) }
         agentAccess.apply(preferences.crenel.agentAccess)
+        videoWatchMonitor.onChange = { [weak self] in self?.appState.isWatchingVideo = $0 }
+        videoWatchMonitor.setEnabled(preferences.crenel.hidesDuringVideo)
         refreshMeetingAgentTool(preferred: preferences.crenel.agent.provider)
         if agentWindowController != nil {
             let model = agentWorkspaceModel
@@ -1614,7 +1627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ears does.
         notch.onRequestExpand = { [weak self] in
             guard let self else { return }
-            if let meeting = self.appState.quietReadyMeeting { self.openStoredMeeting(meeting) }
+            // Only when the ears say so: they may be showing something more pressing.
+            if case .readyQuiet(let meeting) = self.appState.closedNotchState(now: Date()) { self.openStoredMeeting(meeting) }
             self.presentNotch(followPointer: false)
         }
         notch.onRequestCompact = { [weak self] in
@@ -1854,7 +1868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 setPriority: { tasks.setPriority($0, to: $1) },
                 archive: { tasks.archive($0) },
                 restore: { tasks.restore($0) },
-                delete: { tasks.delete($0) },
+                delete: { [weak self] in self?.deleteTask($0, inNotch: true) },
                 clearHistory: { tasks.clearHistory() },
                 connectReminders: { [weak self] in self?.connectReminders() },
                 openSourceMeeting: { [weak self] meetingID in self?.openStoredMeeting(id: meetingID) }
@@ -1899,7 +1913,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.notchHoverController.update(isHovering: self.notch.pointerIsStillOnNotch())
                 }
             },
-            deleteMeeting: { [weak self] in self?.deleteStoredMeetingConfirmed($0) },
+            deleteMeeting: { [weak self] in self?.deleteStoredMeetingConfirmed($0, inNotch: true) },
+            preparation: { [weak self] in await self?.preparation(for: $0) },
             permissions: CrenelActions.PermissionActions(
                 openSettings: { [weak self] in self?.permissionGuide.openSettings() },
                 skip: { [weak self] in self?.permissionGuide.skip() },
@@ -1960,9 +1975,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func beginRecording(direct: Bool = false) {
+    /// `meeting`: the event it was started from, when it is known.
+    private func beginRecording(direct: Bool = false, of meeting: Meeting? = nil) {
         permissionGuide.cancelRecordingQuestion()
-        let sourceMeeting = RecordingMeetingContext.resolve(
+        let sourceMeeting = meeting ?? RecordingMeetingContext.resolve(
             meetings: appState.upcomingMeetings,
             session: appState.meetingSessionDetection?.session,
             now: Date()
@@ -2152,6 +2168,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lifetime: 60
         ))
     }
+
+    /// Minutes before a meeting of a series, once: what the last one decided and left open.
+    private func offerLastTime() {
+        guard let event = MeetingPreparation.due(in: appState.upcomingMeetings, now: Date()), mayOfferLastTime else { return }
+        let key = "\(event.id)|\(event.startDate.timeIntervalSince1970)"
+        guard !preparedEvents.contains(key) else { return }
+        Task { [weak self] in
+            guard let self, let preparation = await self.preparation(for: event), self.mayOfferLastTime,
+                  let sentence = MeetingPreparation.sentence(
+                    decisions: preparation.decisions.count,
+                    openTasks: MeetingPreparation.openTasks(from: preparation.previous, in: self.appState.tasks).count
+                  ), self.preparedEvents.insert(key).inserted else { return }
+            let minutes = max(1, Int((event.startDate.timeIntervalSinceNow / 60).rounded()))
+            self.appState.show(NotchNotice(
+                id: "last.time", glyph: event.notchGlyph, title: event.title, detail: String(localized: "in \(minutes) min"),
+                sentence: sentence,
+                answers: [
+                    .init(title: String(localized: "Not now"), key: "esc") { [weak self] in self?.appState.dismissNotice("last.time") },
+                    .init(title: String(localized: "Show"), key: "↩", isPrimary: true) { [weak self] in
+                        self?.appState.dismissNotice("last.time")
+                        self?.appState.notchRoute = .event(event)
+                        self?.presentNotch(followPointer: false)
+                    }
+                ],
+                lifetime: 60, isPatient: true
+            ))
+        }
+    }
+
+    private var mayOfferLastTime: Bool {
+        appState.setup == nil && appState.accessRequest == nil && appState.notchNotice == nil
+            && !appState.isWatchingVideo && !appState.requiresTerminationConfirmation
+    }
+
+    /// The last meeting of the event's series; nil when it left nothing.
+    private func preparation(for event: Meeting) async -> MeetingPreparation? {
+        guard let previous = MeetingPreparation.previous(of: event, in: appState.storedMeetings) else { return nil }
+        let summary = (try? await meetingRepository.loadTranscription(for: previous.id))?.summary
+        let preparation = MeetingPreparation(previous: previous, decisions: summary?.decisions ?? [])
+        let hasTasks = !MeetingPreparation.openTasks(from: previous, in: appState.tasks).isEmpty
+        return preparation.decisions.isEmpty && !hasTasks ? nil : preparation
+    }
+
+    /// Events whose last time was already offered.
+    private var preparedEvents: Set<String> = []
 
     private static let preparationOfferedKey = "crenel.preparationOffered"
 
@@ -2431,8 +2492,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openStoredMeeting(_ meeting: StoredMeeting) {
-        if appState.quietReadyMeeting?.id == meeting.id { appState.quietReadyMeeting = nil }
         appState.notchRoute = nil
+        loadMeetingDetail(meeting, isOpening: true)
+    }
+
+    /// `isOpening` is false when a note that is already loaded changed on disk: with the
+    /// notch closed nobody has seen the new one yet.
+    private func loadMeetingDetail(_ meeting: StoredMeeting, isOpening: Bool) {
         meetingDetailTask?.cancel()
         meetingDetailTask = Task { [weak self] in
             guard let self else { return }
@@ -2457,6 +2523,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 markdown = nil
             }
             guard !Task.isCancelled else { return }
+            if isOpening || self.notchHoverController.presentationState == .expanded {
+                self.appState.noteOpened(meeting.id)
+            }
             self.appState.presentMeetingDetail(
                 MeetingDetailContent(
                     meeting: meeting,
@@ -2532,11 +2601,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Delete meeting?"
-        alert.informativeText = "Audio, transcript and notes will be deleted permanently."
+        alert.informativeText = "Audio, transcript and notes move to the Trash."
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        deleteStoredMeetingConfirmed(meeting)
+        deleteStoredMeetingConfirmed(meeting, inNotch: false)
+    }
+
+    func deleteTask(_ task: TaskItem, inNotch: Bool) {
+        appState.hideTask(id: task.id)
+        deletions.delete(String(localized: "Task deleted"), name: task.title, inNotch: inNotch) { [appState] in
+            appState.upsertTask(task)
+        } commit: { [appState, taskCoordinator] in
+            guard appState.forgetHiddenTask(id: task.id) else { return }
+            taskCoordinator.delete(task)
+            await taskCoordinator.settled()
+        }
     }
 
     private func canDelete(_ meeting: StoredMeeting) -> Bool {
@@ -2544,19 +2624,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && !appState.processingJobs.contains { $0.meetingID == meeting.id && $0.state != .failed }
     }
 
-    private func deleteStoredMeetingConfirmed(_ meeting: StoredMeeting) {
+    private func deleteStoredMeetingConfirmed(_ meeting: StoredMeeting, inNotch: Bool) {
         guard canDelete(meeting) else { return }
-        Task { [weak self] in
-            guard let self else { return }
+        appState.hideStoredMeeting(meeting)
+        deletions.delete(String(localized: "Meeting deleted"), name: meeting.title, inNotch: inNotch) { [appState] in
+            appState.showStoredMeeting(id: meeting.id)
+        } commit: { [appState, meetingRepository, processingQueue] in
             do {
-                try? await self.processingQueue.remove(meetingID: meeting.id)
-                try await self.meetingRepository.delete(id: meeting.id)
-                self.appState.removeStoredMeeting(id: meeting.id)
+                try await meetingRepository.moveToTrash(id: meeting.id)
+                try? await processingQueue.remove(meetingID: meeting.id)
+                appState.forgetHiddenMeeting(id: meeting.id)
             } catch {
-                AppLogger.persistenceFailed(
-                    operation: "delete-meeting",
-                    error: error
-                )
+                AppLogger.persistenceFailed(operation: "delete-meeting", error: error)
+                appState.showStoredMeeting(id: meeting.id)
+                appState.show(NotchNotice(
+                    id: "delete.failed", glyph: .trash, title: meeting.title, status: .warn,
+                    sentence: String(localized: "The meeting couldn’t be moved to the Trash."), lifetime: 6
+                ))
             }
         }
     }
@@ -2727,7 +2811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .completed(let meeting, let actionItemCount):
             appState.processingCompleted(meeting, actionItemCount: actionItemCount)
             if appState.presentedMeetingDetail?.id == meeting.id {
-                openStoredMeeting(meeting)
+                loadMeetingDetail(meeting, isOpening: false)
             }
             if appState.processingJobs.isEmpty {
                 presentTransientStatus(appState.meetingFlow)
@@ -2756,13 +2840,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
 
-            guard self.appState.meetingFlow == state else { return }
-            guard !self.notch.isHovering, !self.appState.isNotchPinned else { return }
-            if NotchTransientStatusPolicy.shouldResetAfterTimeout(state) {
-                // The ears keep saying it until the note is opened.
-                self.appState.quietReadyMeeting = self.appState.completedMeeting
-                self.appState.resetFlow()
+            guard NotchTransientStatusPolicy.shouldResetAfterTimeout(state) else { return }
+            // With the pointer on it, it stays; it folds once the pointer has left.
+            while self.appState.meetingFlow == state, self.notch.isHovering || self.appState.isNotchPinned {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
+            guard self.appState.meetingFlow == state else { return }
+            // The ears keep saying it until the note is opened.
+            self.appState.foldResult()
         }
     }
 

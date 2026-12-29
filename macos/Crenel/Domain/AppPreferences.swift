@@ -207,6 +207,8 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
     var liveTranscript = true
     /// Lets agents on this Mac read finished meetings. Off until it is turned on.
     var agentAccess = false
+    /// The closed notch folds under the camera while a video plays in the app in front.
+    var hidesDuringVideo = true
 
     static let `default` = CrenelPreferences()
 
@@ -214,7 +216,7 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case taskStorage, dictationEnabled, dictationTrigger, dictationLanguage
-        case dictationVocabulary, agent, meetingProcessing, notesFolder, liveTranscript, agentAccess
+        case dictationVocabulary, agent, meetingProcessing, notesFolder, liveTranscript, agentAccess, hidesDuringVideo
     }
 
     init(from decoder: Decoder) throws {
@@ -230,5 +232,6 @@ struct CrenelPreferences: Codable, Equatable, Sendable {
         notesFolder = try container.decodeIfPresent(String.self, forKey: .notesFolder)
         liveTranscript = try container.decodeIfPresent(Bool.self, forKey: .liveTranscript) ?? fallback.liveTranscript
         agentAccess = try container.decodeIfPresent(Bool.self, forKey: .agentAccess) ?? fallback.agentAccess
+        hidesDuringVideo = try container.decodeIfPresent(Bool.self, forKey: .hidesDuringVideo) ?? fallback.hidesDuringVideo
     }
 }

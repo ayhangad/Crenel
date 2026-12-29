@@ -180,6 +180,11 @@ struct MeetingPlayerView: View {
                 HudTunerScale(minutes: Int((player.duration / 60).rounded()))
             }
             .padding(.top, 2)
+            Button(action: player.nextRate) { Text(verbatim: PlaybackRate.label(player.rate)).monospacedDigit().frame(minWidth: 32) }
+                .buttonStyle(HudButtonStyle(kind: .secondary, size: .mini))
+                .help("Playback speed")
+                .accessibilityLabel(Text(verbatim: "Playback speed \(PlaybackRate.label(player.rate))"))
+                .padding(.top, 5)
         }
         .padding(.horizontal, Hud.Layout.rowPad)
     }
@@ -519,17 +524,19 @@ struct MeetingInTasksWord: View {
 /// from here.
 struct MeetingTranscriptRow: View, Equatable {
     let segment: TranscriptSegment
+    var mark = TranscriptLineMark()
     let allowsInlineTextSelection: Bool
     let onPlay: () -> Void
     let onCopy: () -> Void
 
     var body: some View {
         MeetingTimestampedRow(time: segment.startTime, onPlay: onPlay) {
-            Text(displaySpeakerName).hud(.label, Hud.Ink.ink2).lineLimit(1)
+            Text(displaySpeakerName).hud(.label, mark.isSpoken ? Hud.Ink.signal : Hud.Ink.ink2).lineLimit(1)
             segmentText
         } trailing: {
             EmptyView()
         }
+        .transcriptLine(mark)
         .contextMenu {
             Button("Copy", action: onCopy)
             Button("Play from here", action: onPlay)
@@ -539,7 +546,7 @@ struct MeetingTranscriptRow: View, Equatable {
 
     @ViewBuilder
     private var segmentText: some View {
-        let text = Text(segment.text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let text = mark.text(segment.text.trimmingCharacters(in: .whitespacesAndNewlines))
             .hud(.read)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -551,7 +558,7 @@ struct MeetingTranscriptRow: View, Equatable {
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.segment == rhs.segment && lhs.allowsInlineTextSelection == rhs.allowsInlineTextSelection
+        lhs.segment == rhs.segment && lhs.mark == rhs.mark && lhs.allowsInlineTextSelection == rhs.allowsInlineTextSelection
     }
 
     private var displaySpeakerName: String {

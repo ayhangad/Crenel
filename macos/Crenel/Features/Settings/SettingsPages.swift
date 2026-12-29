@@ -19,6 +19,10 @@ extension SettingsView {
                     SettingsToggle("Open at login", isOn: generalBinding($launchAtLogin))
                         .disabled(isLoadingGeneralSettings)
                 }
+                SettingsRow(glyph: .video, title: "Hide during video",
+                            detail: Text("Only events about to start, calls and recording show in the notch")) {
+                    SettingsToggle("Hide during video", isOn: crenel.binding(\.hidesDuringVideo, actions: crenelSettings))
+                }
                 SettingsRow(glyph: .sliders, title: "First run", detail: Text("Walk through permissions again")) {
                     HudButton("View setup", size: .small, action: resetOnboarding)
                         .accessibilityLabel("Open setup guide")

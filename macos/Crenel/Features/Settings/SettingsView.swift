@@ -609,7 +609,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     /// Row titles of the section, for search.
     var searchTitles: [String] {
         switch self {
-        case .general: ["Appearance", "Light", "Dark", "Open at login", "First run", "View setup", "Permissions",
+        case .general: ["Appearance", "Light", "Dark", "Open at login", "Hide during video", "First run", "View setup", "Permissions",
                           "Calendar", "Reminders", "Microphone", "System audio", "Screen recording", "Accessibility", "Input monitoring",
                           "Updates", "Version", "Check for Updates"]
         case .dictation: ["Dictation", "Input Monitoring", "Shortcut", "Mode", "Double-tap for hands-free",

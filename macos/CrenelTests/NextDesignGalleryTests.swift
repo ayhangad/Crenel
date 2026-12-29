@@ -146,6 +146,20 @@ final class NextDesignGalleryTests: XCTestCase {
         detail.selectedTab = .recordings
         detail.presentMeetingDetail(note())
         try render(detail, "note", chat: true)
+        for section in [MeetingSection.transcript, .details] {
+            try render(detail, "note-\(section.rawValue.lowercased())", chat: true, brief: .init(section: section))
+        }
+    }
+
+    /// Each Copy takes exactly what its name says.
+    func testCopySummaryAndCopyTranscriptAreSeparate() throws {
+        let content = note()
+        let summary = try XCTUnwrap(content.summaryText), transcript = try XCTUnwrap(content.transcriptText)
+        XCTAssertTrue(summary.contains("The first try is on Friday"))
+        XCTAssertTrue(summary.contains("Turkish first."))
+        XCTAssertFalse(summary.contains("How many people join"))
+        XCTAssertTrue(transcript.contains("How many people join"))
+        XCTAssertFalse(transcript.contains("The first try is on Friday"))
     }
 
     /// What used to be a sheet, a popover or an alert is a page of the notch.

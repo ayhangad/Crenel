@@ -120,7 +120,7 @@ struct TaskEditCard: View {
                 HudButton(creating ? "Add task" : "Save", kind: .primary) { save(archive: false) }.keyboardShortcut(.defaultAction).disabled(!canSave)
             }.padding(.top, 10)
         }.padding(22).frame(width: 456).background(Hud.Layer.sheet)
-        .alert("Delete “\(task.title)” permanently?", isPresented: $deleting) {
+        .alert("Delete “\(task.title)”?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { actions.tasks.delete(task); onClose() }
         }
@@ -188,7 +188,7 @@ struct TaskEditCard: View {
                 }.padding(.leading, -12)
             }
             if deleting {
-                HudConfirm(question: String(localized: "Delete this task permanently?"), action: "Delete") { deleting = false } onConfirm: {
+                HudConfirm(question: String(localized: "Delete this task?"), action: "Delete") { deleting = false } onConfirm: {
                     actions.tasks.delete(task)
                     onClose()
                 }.transition(.hudFade)

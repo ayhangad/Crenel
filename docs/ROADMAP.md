@@ -12,11 +12,10 @@ Yönün ayrıntısı [design/MAC-DIRECTION.md](design/MAC-DIRECTION.md) dosyası
 
 ## Sonraki fikirler
 
-1. Toplantı öncesi hazırlık. Toplantıdan birkaç dakika önce notch'ta önceki toplantının kararları ve kullanıcının açık görevleri görünür.
-2. Kayıt sırasında işaretleme. Tek tuşla an işaretlenir (Önemli, Karar, Görev, Sonra incele). Özet bu işaretleri öne alır.
-3. Günlük özet. Gün sonunda toplantılar, kararlar ve yeni görevler tek kartta toplanır.
-4. Dikte geliştirmeleri. Türkçe ve İngilizce arasında otomatik dil algılama, kullanıcının düzeltmelerinden sözlük öğrenme, uygulamaya özel üslup tercihleri, daha güçlü sesli düzenleme komutları.
-5. Toplantı sonrası hazır çıktılar. İnceleyip kopyalamak için follow-up e-postası, Slack mesajı ya da haftalık rapor taslağı.
+1. Kayıt sırasında işaretleme. Tek tuşla an işaretlenir (Önemli, Karar, Görev, Sonra incele). Özet bu işaretleri öne alır.
+2. Günlük özet. Gün sonunda toplantılar, kararlar ve yeni görevler tek kartta toplanır.
+3. Dikte geliştirmeleri. Türkçe ve İngilizce arasında otomatik dil algılama, kullanıcının düzeltmelerinden sözlük öğrenme, uygulamaya özel üslup tercihleri, daha güçlü sesli düzenleme komutları.
+4. Toplantı sonrası hazır çıktılar. İnceleyip kopyalamak için follow-up e-postası, Slack mesajı ya da haftalık rapor taslağı.
 
 ## Cihazda doğrulanacaklar
 
@@ -33,5 +32,7 @@ Otomatik testlerin çalıştıramadığı ve henüz gerçek cihazda kabul edilme
 - Whisper modelinin inmesi, duraklatılması, hazırlanması ve Türkçe toplantı kalitesi. Cihazda konuşmacı ayrımı.
 - Bütün toplantılara soru: Apple'ın yerel modeli, OpenAI, Anthropic, Claude Code ve Codex ile gerçek cevap.
 - MCP sunucusuna Claude Code ve Codex ile bağlanma, notch'taki okuma işareti.
+- Silinen toplantının Çöp Sepeti'ne gitmesi ve oradan geri konması, gerçek çağrıda Join and record, ses çalarken transkriptin izlenmesi.
+- Tarayıcıda ve video oynatıcıda notch'un çekilip geri gelmesi.
 - Notch efektleri: boşta ve kayıt sırasında CPU, GPU ve pil ölçümü, Hareketi Azalt.
 - Drive arayüzünün uygulamada kullanıcı tarafından gözden geçirilmesi.

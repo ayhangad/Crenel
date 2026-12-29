@@ -23,6 +23,8 @@ struct NotchNotice: Equatable, Identifiable {
     var answers: [Answer] = []
     /// Seconds until it leaves on its own; nil waits for an answer.
     var lifetime: TimeInterval?
+    /// Not worth interrupting a video.
+    var isPatient = false
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.sentence == rhs.sentence && lhs.detail == rhs.detail && lhs.status == rhs.status

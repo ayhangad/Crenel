@@ -24,8 +24,10 @@ struct CrenelActions {
     var retryMeeting: (StoredMeeting) -> Void = { _ in }
     /// Unsaved changes on a notch page: the panel stays open when the pointer leaves it.
     var holdNotchOpen: (Bool) -> Void = { _ in }
-    /// Deletes for good; whoever calls it has already asked.
+    /// Moves it to the Trash, with a moment to undo; whoever calls it has already asked.
     var deleteMeeting: (StoredMeeting) -> Void = { _ in }
+    /// What the last meeting of an event's series left behind.
+    var preparation: (Meeting) async -> MeetingPreparation? = { _ in nil }
     var permissions = PermissionActions()
     var speechModel = SpeechModelActions()
     /// Starts one of the optional on-device downloads.

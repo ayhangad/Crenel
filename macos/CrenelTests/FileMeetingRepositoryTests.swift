@@ -140,6 +140,26 @@ final class FileMeetingRepositoryTests: XCTestCase {
         ))
     }
 
+    /// The whole folder goes, under its own name, so putting it back restores the meeting.
+    func testDeletedMeetingsGoToTheTrash() async throws {
+        let bin = root.appending(path: "Trash", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        // Through the protocol, as the app calls it.
+        let repository: any MeetingRepository = FileMeetingRepository(rootURL: root, trash: {
+            try FileManager.default.moveItem(at: $0, to: bin.appending(path: $0.lastPathComponent))
+        })
+        let stored = try await repository.saveCapture(try makeCapture(title: "Delete", startedAt: .now))
+        try await repository.moveToTrash(id: stored.id)
+        let left = try await repository.loadAll()
+        XCTAssertTrue(left.isEmpty)
+        let trashed = bin.appending(path: stored.id.uuidString)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: trashed.appending(path: stored.audioFileName).path))
+        try FileManager.default.moveItem(at: trashed, to: root.appending(path: "Meetings/\(stored.id.uuidString)"))
+        let back = try await repository.loadAll()
+        XCTAssertEqual(back.map(\.id), [stored.id])
+        try await repository.moveToTrash(id: UUID())
+    }
+
     func testSaveTranscriptionPersistsSummaryAndMarkdownAtomically() async throws {
         let meeting = try await repository.saveCapture(
             try makeCapture(title: "Markdown Meeting", startedAt: .now)

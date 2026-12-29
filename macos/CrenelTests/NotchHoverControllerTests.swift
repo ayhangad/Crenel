@@ -139,6 +139,23 @@ final class NotchHoverControllerTests: XCTestCase {
         XCTAssertEqual(CrenelNotchController.expandedHoverBounds(previous: .null, current: short), short)
     }
 
+    func testAMenuHoldsThePanelUntilShortlyAfterItCloses() {
+        let menu = NSObject(), stranger = NSObject(), now = Date()
+        var hold = CrenelNotchMenuHold()
+        XCTAssertFalse(hold.holds(now: now))
+        hold.began(ObjectIdentifier(menu))
+        XCTAssertTrue(hold.holds(now: now.addingTimeInterval(600)))
+        hold.ended(ObjectIdentifier(stranger), now: now)
+        XCTAssertTrue(hold.holds(now: now.addingTimeInterval(600)), "another menu's end is not this one's")
+        hold.ended(ObjectIdentifier(menu), now: now)
+        XCTAssertTrue(hold.holds(now: now.addingTimeInterval(1)))
+        XCTAssertFalse(hold.holds(now: now.addingTimeInterval(CrenelNotchMenuHold.grace + 0.1)))
+        hold.began(ObjectIdentifier(menu))
+        hold.ended(ObjectIdentifier(menu), now: now)
+        hold.pointerReturned()
+        XCTAssertFalse(hold.holds(now: now))
+    }
+
     func testStationaryPointerIsResampledBeforeCompaction() async throws {
         let probe = NotchTransitionProbe()
         let controller = makeController(probe: probe, compactionDelay: .milliseconds(100))

@@ -16,6 +16,8 @@ enum NotchClosedState: Equatable {
     /// Nothing to say: exactly the hardware notch. Only when there is no later event and
     /// no dictation key to point at.
     case idle
+    /// A video is being watched: nothing at all, also on a screen without a notch.
+    case tucked
     /// Nothing today, but the notch still answers one question: the mark on the left, and
     /// on the right the next event on another day or the key that starts dictation.
     case standby(NotchStandby)
@@ -51,7 +53,7 @@ enum NotchClosedState: Equatable {
     case dictationFailed(DictationFailure)
     /// Strip: "Notes and 3 action items" · Later · Open. `actionItems` is nil when unknown.
     case ready(StoredMeeting?, actionItems: Int?)
-    /// Ears only, for a while after the ready strip has left: the note is waiting.
+    /// Ears only, after the ready strip has folded and until the note is opened.
     case readyQuiet(StoredMeeting)
     /// An outside agent is reading meetings through the MCP server.
     case agentReading
@@ -67,7 +69,7 @@ enum NotchClosedState: Equatable {
     /// Strip states drop one line under the ears and never open the panel on hover.
     var isStrip: Bool {
         switch self {
-        case .idle, .standby, .meeting, .processing, .focus, .tasks, .updating, .updatePending, .restarting,
+        case .idle, .tucked, .standby, .meeting, .processing, .focus, .tasks, .updating, .updatePending, .restarting,
              .readyQuiet, .agentReading, .waiting, .setupReady:
             false
         case .updateReady, .updated:
@@ -84,6 +86,7 @@ enum NotchClosedState: Equatable {
     var identity: String {
         switch self {
         case .idle: "idle"
+        case .tucked: "tucked"
         case .standby(let standby): "standby.\(standby.kind)"
         case .updating(let progress): progress == nil ? "update.preparing" : "update.downloading"
         case .updateReady: "update.ready"
@@ -166,6 +169,7 @@ struct NotchClosedInput {
     var quietReady: StoredMeeting?
     /// The running job sends its audio to a service.
     var uploadsAudio = true
+    var isWatchingVideo = false
     var now = Date()
 }
 
@@ -173,7 +177,38 @@ enum NotchClosedResolver {
     /// The "Starting now" strip shows from a minute before the start until this long after.
     static let startingWindowAfterStart: TimeInterval = 2 * 60
 
+    /// While a video is watched, an event shows from this long before it starts…
+    static let watchingLead: TimeInterval = 2 * 60
+    /// …until this long after.
+    static let watchingTail: TimeInterval = 60
+
     static func state(_ input: NotchClosedInput) -> NotchClosedState {
+        let state = fullState(input)
+        return input.isWatchingVideo && !interruptsVideo(state, input) ? .tucked : state
+    }
+
+    /// What can't wait for the end of the video: an event about to start, a call, a
+    /// recording, dictation, a question and a failure.
+    private static func interruptsVideo(_ state: NotchClosedState, _ input: NotchClosedInput) -> Bool {
+        switch state {
+        case .meeting(let agenda):
+            guard agenda.item.id != input.dismissedStartingMeetingID else { return false }
+            return switch agenda.phase {
+            case .upcoming(let startsIn): startsIn <= watchingLead
+            case .ongoing: input.now.timeIntervalSince(agenda.item.startDate) <= watchingTail
+            }
+        case .notice(let notice):
+            return !notice.isPatient && (notice.status != nil || !notice.answers.isEmpty)
+        case .meetingStarting, .callDetected, .recording, .dictationListening, .dictationWorking, .dictationInserted,
+             .dictationFailed, .failed, .waiting, .restarting:
+            return true
+        case .idle, .tucked, .standby, .updating, .updateReady, .updatePending, .updated, .processing, .focus, .tasks,
+             .ready, .readyQuiet, .agentReading, .setupReady:
+            return false
+        }
+    }
+
+    private static func fullState(_ input: NotchClosedInput) -> NotchClosedState {
         // macOS is asking something: the notch steps back and says it is waiting.
         if let wait = input.wait {
             var since: Date?
@@ -252,9 +287,11 @@ enum NotchClosedResolver {
             if isStartingNow(agenda, dismissedID: input.dismissedStartingMeetingID, now: input.now) {
                 return .meetingStarting(agenda.item)
             }
+            if let meeting = input.quietReady, letsNoteSpeak(agenda, meeting) { return .readyQuiet(meeting) }
             if let notice = updateNotice(input) { return notice }
             return .meeting(agenda)
         case .focus(let task):
+            if let meeting = input.quietReady { return .readyQuiet(meeting) }
             if let notice = updateNotice(input) { return notice }
             return .focus(task)
         case .tasks(let count):
@@ -263,6 +300,13 @@ enum NotchClosedResolver {
             if let quiet = updateQuiet(input) { return quiet }
             return .tasks(count: count)
         }
+    }
+
+    /// The waiting note gives way only to an event that needs you: starting within ten
+    /// minutes, or under way. The event the note came from may still be running.
+    private static func letsNoteSpeak(_ agenda: NotchAgendaStatus, _ meeting: StoredMeeting) -> Bool {
+        if agenda.phase.isOngoing { return meeting.sourceMeeting?.id == agenda.item.id }
+        return agenda.urgency == .calm
     }
 
     /// Strips about updates: "Updated" after a relaunch, then "ready" until Later.
@@ -405,7 +449,7 @@ extension NotchClosedState {
     }
 
     func traits(now: Date) -> CrenelNotchClosedTraits {
-        CrenelNotchClosedTraits(isStrip: isStrip, fuse: fuse(now: now))
+        CrenelNotchClosedTraits(isStrip: isStrip, isTucked: self == .tucked, fuse: fuse(now: now))
     }
 }
 
@@ -418,19 +462,6 @@ enum NotchClosedText {
         case .googleMeetChrome: "Google Meet"
         case .unsupported, nil: String(localized: "Call")
         }
-    }
-
-    /// The call service or the place, in one or two words.
-    static func venue(_ meeting: Meeting) -> String? {
-        if let host = meeting.meetingURL?.host()?.lowercased() {
-            if host.contains("meet.google") { return "Google Meet" }
-            if host.contains("zoom") { return "Zoom" }
-            if host.contains("teams") { return "Teams" }
-            if host.contains("webex") { return "Webex" }
-            return String(localized: "Video call")
-        }
-        if let location = meeting.location, !location.isEmpty { return location }
-        return meeting.calendarTitle
     }
 
     /// "Wed" — the day word beside a start time on another day.

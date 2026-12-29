@@ -201,6 +201,14 @@ struct DesktopWorkspaceView: View {
                 .keyboardShortcut("s", modifiers: [.command, .control])
         }
         .hudMove(navigation.sidebarHidden)
+        .overlay(alignment: .bottom) {
+            if let deletion = appState.pendingDeletion, !deletion.isInNotch {
+                DeletionUndoBar(deletion: deletion).padding(.bottom, 22)
+                    .padding(.leading, navigation.sidebarHidden ? 0 : Hud.Window.sidebarWidth)
+                    .id(deletion.id).transition(.hudFade)
+            }
+        }
+        .hudMove(appState.pendingDeletion)
         .background {
             Group {
                 Button("Search Crenel") { navigation.searching = true }.keyboardShortcut("k", modifiers: .command)
@@ -252,6 +260,7 @@ struct DesktopWorkspaceView: View {
 
     private var desktopControls: CrenelActions {
         var result = controls
+        result.tasks.delete = actions.deleteTask
         result.tasks.openSourceMeeting = { [weak navigation] id in
             navigation?.selectedMeeting = id
             navigation?.section = .meetings
@@ -282,6 +291,25 @@ struct DesktopWorkspaceView: View {
     private func openSettings(_ category: SettingsCategory) {
         navigation.settingsCategory = category
         navigation.section = .settings
+    }
+}
+
+/// What was just deleted, with the way back; it leaves on its own.
+private struct DeletionUndoBar: View {
+    let deletion: PendingDeletion
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HudIcon(.trash, size: 14).foregroundStyle(Hud.Ink.ink2)
+            Text(verbatim: deletion.text).hud(.label, Hud.Ink.ink1).fixedSize()
+            Text(verbatim: deletion.name).hud(.meta).lineLimit(1).frame(maxWidth: 260).fixedSize(horizontal: true, vertical: false)
+            HudButton("Undo", kind: .secondary, size: .small, action: deletion.undo)
+        }
+        .padding(.leading, 16).padding(.trailing, 7).frame(height: 44)
+        .background(Hud.Layer.sheet, in: Capsule())
+        .overlay { Capsule().strokeBorder(Hud.Layer.ring) }
+        .shadow(color: .black.opacity(0.28), radius: 18, y: 6)
+        .accessibilityElement(children: .contain)
     }
 }
 

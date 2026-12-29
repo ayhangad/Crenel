@@ -31,7 +31,9 @@ Notch'un üç hali vardır. Kapalıyken kameranın iki yanında birer bilgi duru
 
 Açık panelde üç sekme vardır: Today, Meetings, Tasks. Today sonraki günlerin etkinliklerini de Upcoming altında hep açık gösterir, masaüstündeki Today de öyledir. Dikte sekme değil, doğrudan çalışır. Ayrıntılı ayarlar ana penceredir. Esc notch'u kapatır. Kayıt iptali ve durdurma Esc'ten ayrıdır (`⌘.`). Notch kapanınca klavye odağı ön plandaki uygulamaya geri döner.
 
-Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan not, hazır olan transkript, not klasörüne yazılamayan dosya. Dış bir agent toplantı okurken okuma işareti görünür.
+Dikte ve kayıt dışında kapalı notch kısa haberleri de taşır: hazır olan not, hazır olan transkript, not klasörüne yazılamayan dosya. Later denince şerit kapanır, kulakta küçük "Note ready" yazısı kalır. Yaklaşan toplantı bu yazının önüne geçer. Not notch'ta ya da masaüstünde açılınca hazır haberi tamamen kalkar. Dış bir agent toplantı okurken okuma işareti görünür.
+
+Öndeki uygulamada video oynarken kapalı notch kameranın altına çekilir, boştaki hali de görünmez. Notch'suz ekranda tamamen kaybolur. Video durunca birkaç saniye içinde geri gelir. İzlerken yalnızca bekleyemeyecek şeyler görünür: başlamasına 2 dakika kalan etkinlik, algılanan çağrı, kayıt, dikte, izin sorusu, hata ve cevap bekleyen uyarı. Hazır olan not videodan sonra haber verilir. Görüşmeler video sayılmaz. İmleç kameranın üstüne gelince panel yine açılır. Settings → General → Hide during video ile kapatılır, varsayılan açıktır.
 
 ### İlk kurulum
 
@@ -56,7 +58,11 @@ Kurulumda verilmeyen izinler gerektiği anda istenir:
 
 Reddedilmiş izinde notch nedenini yazar ve Sistem Ayarları'nın ilgili sayfasını açar. İzin açılınca bekleyen iş kendiliğinden sürer. Bütün izinlerin durumu Settings → General sayfasındadır. Takvim izni verilmiş ama Mac'te yalnızca boş iCloud ya da yerel takvim varsa Today, Google ya da Outlook hesabını eklemeyi önerir. Google hesabından gelen etkinlik Google Calendar'da açılır.
 
-Notch'taki toplantı notunda özet, kararlar ve görevler görünür. Görev satırında kişi, tarih ve sesin o anını çalan düğme bulunur. Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, saat, tekrar, öncelik ve durum sayfanın üzerinde seçilir. Gün değişince saat korunur. Satırdaki halka tek tıkla görevi tamamlar, bir daha tıklayınca geri açar. Diğer durumlar sağ tık menüsünde ve görevin sayfasındadır. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
+Notch'taki toplantı notunda başlığın altında Summary ve Transcript sekmeleri durur. Yanlarındaki düğme açık olan sekmeyi kopyalar ve adını yazar: Copy summary ya da Copy transcript. Üç nokta menüsünde iki kopyalama ayrı ayrı bulunur, dosyaya kaydetme özet ile transkripti birlikte yazar. Menü açıkken notch kapanmaz. Summary sekmesinde özet, kararlar ve görevler görünür. Sekmeler arasında geçince her biri bırakıldığı yerden açılır.
+
+Transkriptte arama vardır (⌘F). Yazdıkça ilk eşleşen satıra gidilir, eşleşmeler boyanır, ↩ sonrakine, ⇧↩ öncekine geçer. Ses çalarken konuşulan satır yanar ve liste onu izler. Kullanıcı başka bir yere kaydırdıysa liste yerinde kalır. Oynatma hızı da oradan değişir. Arama, izleme ve hız masaüstünde aynı çalışır.
+
+Görev satırında kişi, tarih ve sesin o anını çalan düğme bulunur. Notch'tan açılan her şey notch'un içinde kalır; üstüne sheet, popover ya da uyarı penceresi gelmez. Göreve tıklayınca düzenleme kendi sayfasında açılır; tarih, saat, tekrar, öncelik ve durum sayfanın üzerinde seçilir. Gün değişince saat korunur. Satırdaki halka tek tıkla görevi tamamlar, bir daha tıklayınca geri açar. Diğer durumlar sağ tık menüsünde ve görevin sayfasındadır. Toplantının kayıt düzenleme, duraklatma listesi, konuşmacı adı ve ekran görüntüsü sayfaları toplantının içindedir. Silme sorusu da sayfada ya da satırda sorulur. Kaydedilmemiş değişiklik varken imleç dışarı çıksa da notch kapanmaz.
 
 ### Masaüstü penceresi
 
@@ -68,7 +74,9 @@ Meetings sayfasındaki tek alan hem arar hem soru sorar. Yazdıkça liste süzü
 
 ### Takvim
 
-Etkinlikler Apple Takvim'den (EventKit) okunur. iCloud, Google ve Exchange hesapları macOS İnternet Hesapları üzerinden gelir, ayrı Google girişi yoktur. Kapalı notch'ta sıradaki etkinliğe kalan süre, başlamışsa bitişe kalan süre görünür. Etkinlik saatler ya da günler sonra olsa da saat yerine kalan süre yazar ("3 h 48 min", "2 d 4 h"). Çağrı başlayınca Join düğmesi çıkar. Yanıt bekleyen davetler işaretlenir. İsteğe bağlı olarak toplantıdan önce macOS bildirimi gelir.
+Etkinlikler Apple Takvim'den (EventKit) okunur. iCloud, Google ve Exchange hesapları macOS İnternet Hesapları üzerinden gelir, ayrı Google girişi yoktur. Kapalı notch'ta sıradaki etkinliğe kalan süre, başlamışsa bitişe kalan süre görünür. Etkinlik saatler ya da günler sonra olsa da saat yerine kalan süre yazar ("3 h 48 min", "2 d 4 h"). Çağrı başlayınca Join düğmesi çıkar. Yanındaki Join and record çağrıyı açar ve kaydı başlatır, çağrı açılamazsa kayıt başlamaz. Yanıt bekleyen davetler işaretlenir. İsteğe bağlı olarak toplantıdan önce macOS bildirimi gelir.
+
+Tekrar eden bir toplantıya 5 dakika kala notch geçen seferi bir kez hatırlatır: kaç karar alındı, o toplantıdan kaç görev açık kaldı. Show etkinliğin sayfasını açar. Orada "Last time" altında kararlar, açık görevler ve eski notun düğmesi durur. Aynı takvim serisi ya da aynı adı ve ortak bir katılımcısı olan toplantı geçen sefer sayılır. Kayıt sırasında, video izlerken ve söylenecek bir şey yoksa çıkmaz.
 
 ### Dikte
 
@@ -159,6 +167,10 @@ Agent'ın okuduğu metin, o agent'ın kullandığı modele gidebilir.
 Tek satırlık giriş: "yarın 15'te annemi ara", "her pazartesi", "acil". Tarih, tekrar ve öncelik yazarken önerilir. Tab kabul eder, Enter düz kaydeder.
 
 Görevler Apple Hatırlatıcılar'da Crenel listesinde durur, iPhone ve Watch'a da gider. Mac'e özel bilgiler (üzerinde çalışılıyor, sıralama) yerel yan dosyadadır. İzin yoksa görevler yerel dosyada kalır. Tamamlanan görev listede kalır. Arşivleme ve geri yükleme sağ tık menüsünden ve görev detayından yapılır.
+
+### Silme ve geri alma
+
+Silinen toplantı ya da görev listeden hemen kalkar ve 6 saniye boyunca Undo görünür. Notch'ta silinen notch'ta, pencerede silinen pencerede geri alınır. Süre dolunca toplantının klasörü Mac'in Çöp Sepeti'ne gider, görev silinir. Bu sürede Crenel kapanırsa silme tamamlanır. Klasör taşınamazsa toplantı listeye döner ve uyarı çıkar. Saklama süresi dolan kayıtlar ve "Delete all data" kalıcı siler.
 
 ### Dosyalar ve dışa aktarma
 

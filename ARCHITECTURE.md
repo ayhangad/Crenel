@@ -43,7 +43,8 @@ iPhone uygulaması Crenel Pocket ayrı ve kapalı kaynak bir projedir; bu repoda
 ```text
 macos/Crenel/
   App/              AppDelegate, AppState ve koordinatörler
-                    (SetupCoordinator, PermissionGuide, TaskCoordinator, DictationCoordinator)
+                    (SetupCoordinator, PermissionGuide, TaskCoordinator, DictationCoordinator,
+                    DeletionCoordinator)
   Domain/           Saf modeller ve durum makineleri: Meeting, MeetingSession,
                     MeetingFlowState, RecordingTimeline, Transcript, Tasks/, Dictation/, Agent/
   Features/
@@ -110,6 +111,14 @@ Kapalı notch önceliği (`NotchStatusResolver.compactStatus`, `NotchClosedState
 dikte > toplantı akışı (kayıt, işleme, tamamlandı, hata, hatırlatma) > yakın ya da süren
 takvim öğesi > üzerinde çalışılan görev > sakin takvim öğesi > açık görev sayısı > boş.
 
+Hazır notun şeridi `AppState.foldResult()` ile `.readyQuiet` kulağına iner ve not açılana kadar
+kalır; sakin takvim öğesinin ve görevin önünde, yaklaşan etkinliğin arkasındadır.
+
+Video izlerken `NotchClosedResolver` bekleyebilen durumları `.tucked` yapar. `VideoWatchMonitor`
+ayar açıkken 2 saniyede bir macOS'un ekranı açık tutan uygulama listesine (IOKit power
+assertions) bakar; izin gerekmez, sayfa ya da pencere içeriği okunmaz. Yalnız öndeki uygulamanın
+kaydı sayılır, görüşme ve ekran paylaşımı kayıtları `VideoWatchPolicy` ile elenir.
+
 Takvim geri sayımı `NotchAgendaStatus.resolve` ile 12 saatlik ufukta hesaplanır. Süren öğe
 varken sıradaki öğe başlamadan 10 dk önce devralır; çakışan süren öğelerden en son başlayan
 gösterilir.
@@ -127,6 +136,14 @@ Performans:
   toplantı içindeki araç sayfasını tutar. Paylaşılan görünümler notch'ta olduklarını `hudRelief`
   ile anlar. `.holdsNotchOpen` kaydedilmemiş değişikliği `CrenelActions.holdNotchOpen` ile bildirir,
   `NotchHoverController` bu sürede paneli kapatmaz.
+- Açık panelden çıkan menü ayrı penceredir ve panelin dışına taşar. `CrenelNotchMenuHold` menü
+  açıkken ve kapandıktan sonraki 2 saniyede paneli açık tutar.
+- `NotchScroller` sayfaların kaldığı yeri tutar. Transkriptin satırları tembel kurulduğu için yer,
+  piksel yerine satır kimliğiyle saklanır. `TranscriptReading.swift` arama, konuşulan satır ve hız
+  mantığını notch ile masaüstü için ortak tutar. Liste, önceki konuşulan satır hâlâ görünüyorsa
+  sesi izler (`TranscriptFollow.moves`).
+- `MeetingPreparation` tekrar eden toplantının önceki kaydını bulur. `AppDelegate.offerLastTime`
+  her takvim yenilemesinde bakar ve etkinlik başına bir kez `last.time` bildirimi gösterir.
 
 ## Masaüstü penceresi
 
@@ -322,6 +339,14 @@ kuyrukta sürerken yeni kayıt başlatılabilir.
   `summaryNeedsAttention` ayrı bir durumdur.
 - Başarıdan sonra ayrı ham parçalar silinir, birleşik M4A kalır. "Delete audio after
   transcript" açıksa birleşik ses de silinir.
+
+### Silme
+
+`DeletionCoordinator` toplantıyı ya da görevi `AppState` içinde gizler, disk ve Hatırlatıcılar'a
+geri alma süresi (6 sn) dolunca dokunur. Undo bu yüzden hiçbir şeyi yeniden kurmaz. Yeni bir silme
+bekleyeni tamamlar, çıkış da bekleyen silmeyi bitirir. Toplantı `moveToTrash` ile Çöp Sepeti'ne
+gider. Protokolde bunun varsayılan uygulaması yoktur: Swift async çağrıda deponun kendi metodu
+yerine async varsayılanı seçer.
 
 ### Transkripsiyon
 

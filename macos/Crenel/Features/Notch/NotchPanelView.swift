@@ -91,6 +91,8 @@ struct NotchPanelView: View {
             (appState.selectedTab != .meetings || appState.presentedMeetingDetail != nil || appState.notchRoute != nil)
         let extraHeight: CGFloat = (showsLiveStrip ? 46 : 0) +
             (asksAboutMeeting ? 50 : 0) +
+            (showsMeetingTabs ? MeetingDetailToolbar.tabsHeight : 0) +
+            (undoableDeletion == nil ? 0 : NotchUndoLine.height) +
             (appState.updatePhase.isReady && !appState.meetingFlow.isRecording && appState.presentedMeetingDetail == nil ? 32 : 0)
 
         VStack(alignment: .leading, spacing: 0) {
@@ -102,7 +104,7 @@ struct NotchPanelView: View {
                     MeetingDetailToolbar(content: detail, onBack: {
                         if brief.tool != nil { brief.tool = nil }
                         else if brief.isChatting { brief.isChatting = false }
-                        else if brief.section != .notes { brief.section = .notes }
+                        else if brief.section == .details { brief.section = .notes }
                         else { appState.dismissMeetingDetail() }
                     }, onCopyText: onCopyText, brief: $brief)
                         .padding(.horizontal, Hud.Layout.edge)
@@ -167,7 +169,11 @@ struct NotchPanelView: View {
                 MeetingQuestionField(meetingID: detail.id, model: model) { brief.isChatting = true }
                     .padding(.horizontal, Hud.Layout.edge).padding(.top, 10)
             }
+            if let deletion = undoableDeletion {
+                NotchUndoLine(deletion: deletion).padding(.horizontal, Hud.Layout.edge).id(deletion.id).transition(.hudFade)
+            }
         }
+        .hudMove(undoableDeletion)
         .padding(.bottom, Hud.Notch.openBottom)
         .frame(width: layout.width)
         .environment(\.colorScheme, .dark)
@@ -204,6 +210,15 @@ struct NotchPanelView: View {
             && appState.presentedMeetingDetail?.storedTranscription != nil
     }
 
+    private var showsMeetingTabs: Bool {
+        !coversTabs && appState.presentedMeetingDetail.map(brief.showsTabs) ?? false
+    }
+
+    /// Something deleted here a moment ago.
+    private var undoableDeletion: PendingDeletion? {
+        isTakenOver ? nil : appState.pendingDeletion.flatMap { $0.isInNotch ? $0 : nil }
+    }
+
     /// Setup or a permission question holds the whole panel.
     private var isTakenOver: Bool { appState.accessRequest != nil || appState.setup != nil }
     private var coversTabs: Bool { isTakenOver || appState.notchRoute != nil }
@@ -215,6 +230,7 @@ struct NotchPanelView: View {
         if let route = appState.notchRoute { return "route.\(route.id)" }
         if let detail = appState.presentedMeetingDetail {
             if let tool = brief.tool { return "meeting.\(detail.id).\(tool.id)" }
+            if !brief.isChatting, brief.section == .transcript { return NotchScroller.transcriptPage(detail.id) }
             let depth = brief.isChatting ? 3 : MeetingSection.allCases.firstIndex(of: brief.section) ?? 0
             return "meeting.\(detail.id).\(depth)"
         }
@@ -379,10 +395,10 @@ private extension NotchClosedState {
 /// One scroll container for all content, so view state (an open task card, a typed
 /// draft) survives content growing past the cap.
 struct NotchPanelScrollableContent<Content: View>: View {
-    /// A new page starts at its top; one you come back to is where you left it.
+    /// Its name changes with every page; `NotchScroller` knows where each was left.
     let pageID: String
     @State private var position = ScrollPosition(edge: .top)
-    @State private var offsets = NotchScrollOffsets()
+    @State private var scroller = NotchScroller()
     let maximumHeight: CGFloat
     let bottomContentInset: CGFloat
     let content: Content
@@ -400,18 +416,28 @@ struct NotchPanelScrollableContent<Content: View>: View {
     }
 
     var body: some View {
-        ScrollView {
-            content
-                .padding(.bottom, bottomContentInset)
+        ScrollViewReader { proxy in
+            ScrollView {
+                content
+                    .padding(.bottom, bottomContentInset)
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in scroller.offset = y }
+            .onScrollTargetVisibilityChange(idType: UUID.self, threshold: 0.2) { ids in
+                if !ids.isEmpty { scroller.visible = Set(ids) }
+            }
+            .onChange(of: pageID) { old, new in
+                scroller.leave(old)
+                switch scroller.enter(new) {
+                case .offset(let y): position.scrollTo(y: y)
+                case .line(let line, let centered): proxy.scrollTo(line, anchor: centered ? .center : .top)
+                }
+            }
+            .onAppear { scroller.scrollTo = { proxy.scrollTo($0, anchor: $1) } }
         }
-        .scrollIndicators(.never)
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollPosition($position)
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, y in offsets.current = y }
-        .onChange(of: pageID) { old, new in
-            offsets.saved[old] = offsets.current
-            position.scrollTo(y: new.hasPrefix("tab.") ? offsets.saved[new] ?? 0 : 0)
-        }
+        .environment(\.notchScroller, scroller)
         // On macOS the scroll view has the ideal height of its document. Ask for that
         // size with the viewport cap in the same layout pass, including on first mount.
         .frame(maxHeight: maximumHeight)
@@ -419,10 +445,22 @@ struct NotchPanelScrollableContent<Content: View>: View {
     }
 }
 
-/// Kept out of the view's state so scrolling never redraws the panel.
-private final class NotchScrollOffsets {
-    var current: CGFloat = 0
-    var saved: [String: CGFloat] = [:]
+/// What was just deleted, at the foot of the panel, with the way back.
+struct NotchUndoLine: View {
+    let deletion: PendingDeletion
+    static let height: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HudIcon(.trash, size: 14).foregroundStyle(Hud.Ink.ink2)
+            Text(verbatim: deletion.text).hud(.label, Hud.Ink.ink1).fixedSize()
+            Text(verbatim: deletion.name).hud(.meta).lineLimit(1)
+            Spacer(minLength: 0)
+            HudButton("Undo", size: .small, action: deletion.undo).hudShortcut("z", modifiers: .command)
+        }
+        .frame(height: Self.height, alignment: .bottom)
+        .accessibilityElement(children: .contain)
+    }
 }
 
 enum DictationStatusText {
